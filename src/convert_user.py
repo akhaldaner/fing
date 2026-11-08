@@ -373,7 +373,7 @@ def main() -> None:
 
     print()
     print("Дальше запусти:")
-    print("python src/validate.py")
+    print("python3 src/validate.py")
 
 
 if __name__ == "__main__":

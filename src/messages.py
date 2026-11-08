@@ -153,3 +153,11 @@ PAYOFF_QUEUE = "Очередь гашения"
 HIGH_PROBLEMS = "Открытые проблемы, высокий приоритет"
 MEDIUM_PROBLEMS = "Открытые проблемы, средний приоритет"
 NO_PROBLEMS = "—"
+
+# --- CLI (Шаг 7) ---
+USAGE = "Использование: python3 src/fing.py прогноз|доклад|подтверди"
+UNKNOWN_COMMAND = "Неизвестная команда: {cmd}"
+SOURCE_NOT_FOUND = "Исходник журнала не найден: data/user_data.md"
+NOTHING_TO_CONFIRM = "Сегодня уже есть запись в журнале — подтверждать нечего"
+ALREADY_CONFIRMED = "Сегодня уже есть CONF-подтверждение: {row_id}"
+CONFIRM_ADDED = "Подтверждение записано в исходник:"
