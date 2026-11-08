@@ -1,0 +1,607 @@
+from __future__ import annotations
+
+import csv
+import json
+import sys
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "data"
+
+JOURNAL_FILE = DATA_DIR / "journal.csv"
+CALENDAR_FILE = DATA_DIR / "calendar.csv"
+CREDITS_FILE = DATA_DIR / "credits.csv"
+MODEL_FILE = DATA_DIR / "model.json"
+POLICY_FILE = DATA_DIR / "policy.json"
+
+ALLOWED_JOURNAL_TYPES = {
+    "INCOME",
+    "ESSENT",
+    "DEBT",
+    "REG",
+    "STOCK",
+    "RARE",
+    "ONEOFF",
+    "INFO",
+    "RECLASS",
+}
+
+ALLOWED_CALENDAR_TYPES = {
+    "INCOME",
+    "ESSENT",
+    "DEBT",
+    "ONEOFF",
+    "REG",
+    "STOCK",
+    "RARE",
+}
+
+ALLOWED_LIFECYCLES = {
+    "CONFIRMED",
+    "PLANNED",
+    "TENTATIVE",
+    "CANCELLED",
+    "CONSUMED",
+}
+
+ALLOWED_DEBT_FRESHNESS = {
+    "FRESH",
+    "STALE",
+    "NOT_APPLICABLE",
+}
+
+PLACEHOLDER_VALUES = {
+    "",
+    "—",
+    "–",
+    "-",
+    "None",
+    "null",
+    "n/a",
+    "na"
+}
+
+JOURNAL_COLUMNS = [
+    "id",
+    "date",
+    "sign",
+    "type",
+    "category",
+    "eff_category",
+    "amount",
+    "period",
+    "start",
+    "balance",
+    "cashback",
+    "ref",
+    "comment",
+]
+
+CALENDAR_COLUMNS = [
+    "date",
+    "event",
+    "amount",
+    "type",
+    "lifecycle",
+    "flag",
+    "journal_ref",
+    "comment",
+]
+
+CREDITS_COLUMNS = [
+    "no",
+    "balance",
+    "payment",
+    "rate",
+    "next_payment_date",
+    "end_date",
+    "prepay_effect",
+    "status",
+    "comment",
+]
+
+MODEL_REQUIRED_KEYS = [
+    "currency",
+    "data_as_of_date",
+    "balance_scope",
+    "debt_freshness",
+    "debt_as_of_date",
+    "debt_bank_total_balance",
+    "debt_aggregate_monthly_payment",
+    "debt_aggregate_next_payment_date",
+    "pil_critical",
+    "pil_safe",
+    "survival_floor",
+    "arithmetic_residual_tolerance",
+    "discrepancy_rounding",
+    "discrepancy_soft_max",
+    "discrepancy_medium_max",
+    "rare_service_categories",
+]
+
+ERRORS: list[str] = []
+WARNINGS: list[str] = []
+INFO: list[str] = []
+
+
+def error(message: str) -> None:
+    ERRORS.append(message)
+
+
+def warning(message: str) -> None:
+    WARNINGS.append(message)
+
+
+def info(message: str) -> None:
+    INFO.append(message)
+
+
+def check_unicode_minus(path: Path, name: str) -> None:
+    if not path.exists():
+        return
+
+    text = path.read_text(encoding="utf-8")
+    if "\u2212" in text:
+        error(f"{name}: найден юникод-минус U+2212. Замени его на обычный дефис '-'")
+
+
+def read_csv(path: Path, required_columns: list[str], name: str) -> list[dict[str, str]]:
+    if not path.exists():
+        error(f"{name}: файл не найден: {path}")
+        return []
+
+    with path.open("r", newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+
+        if reader.fieldnames is None:
+            error(f"{name}: пустой файл или нет заголовков")
+            return []
+
+        missing = [col for col in required_columns if col not in reader.fieldnames]
+        if missing:
+            error(f"{name}: отсутствуют колонки: {', '.join(missing)}")
+            return []
+
+        rows = []
+        for line_number, row in enumerate(reader, start=2):
+            row["__line"] = line_number
+            rows.append(row)
+
+        return rows
+
+
+def load_policy() -> dict:
+    if not POLICY_FILE.exists():
+        return {}
+
+    try:
+        data = json.loads(POLICY_FILE.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        error(f"POLICY: некорректный JSON: {exc}")
+        return {}
+
+    if not isinstance(data, dict):
+        error("POLICY: верхний уровень JSON должен быть объектом")
+        return {}
+
+    return data
+    
+
+def load_model() -> dict:
+    if not MODEL_FILE.exists():
+        error(f"MODEL: файл не найден: {MODEL_FILE}")
+        return {}
+
+    try:
+        data = json.loads(MODEL_FILE.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        error(f"MODEL: некорректный JSON: {exc}")
+        return {}
+
+    if not isinstance(data, dict):
+        error("MODEL: верхний уровень JSON должен быть объектом")
+        return {}
+
+    return data
+
+
+def parse_decimal(value, field: str, context: str, optional: bool = False):
+    s = str(value).strip() if value is not None else ""
+
+    if not s:
+        if optional:
+            return None
+        error(f"{context}: пустое поле '{field}'")
+        return None
+
+    try:
+        return Decimal(s)
+    except InvalidOperation:
+        error(f"{context}: не число в поле '{field}': {s!r}")
+        return None
+
+
+def parse_date(value, field: str, context: str, optional: bool = False):
+    s = str(value).strip() if value is not None else ""
+
+    if not s:
+        if optional:
+            return None
+        error(f"{context}: пустое поле '{field}'")
+        return None
+
+    try:
+        return date.fromisoformat(s)
+    except ValueError:
+        error(f"{context}: не дата в поле '{field}': {s!r}")
+        return None
+
+
+def dec_from_model(model: dict, key: str, default):
+    try:
+        return Decimal(str(model.get(key, default)))
+    except InvalidOperation:
+        error(f"MODEL: не число в ключе '{key}'")
+        return Decimal(str(default))
+
+
+def validate_model(model: dict) -> None:
+    if not model:
+        return
+
+    for key in MODEL_REQUIRED_KEYS:
+        if key not in model:
+            error(f"MODEL: отсутствует ключ '{key}'")
+
+    data_as_of = parse_date(
+        model.get("data_as_of_date"),
+        "data_as_of_date",
+        "MODEL",
+    )
+
+    if data_as_of is not None:
+        forecast_start = data_as_of + timedelta(days=1)
+        info(f"DataAsOfDate: {data_as_of.isoformat()}")
+        info(f"ForecastStartDay: {forecast_start.isoformat()}")
+
+    balance_scope = str(model.get("balance_scope", "")).strip().upper()
+    if balance_scope == "UNKNOWN":
+        error("MODEL: balance_scope = UNKNOWN. Официальный прогноз невозможен.")
+
+    debt_freshness = str(model.get("debt_freshness", "")).strip().upper()
+    if debt_freshness not in ALLOWED_DEBT_FRESHNESS:
+        error(f"MODEL: недопустимое debt_freshness: {debt_freshness}")
+    elif debt_freshness == "STALE":
+        warning("MODEL: DebtFreshness = STALE. Для P1 это hard gate, но ролловер может быть справочным.")
+
+    parse_date(model.get("debt_as_of_date"), "debt_as_of_date", "MODEL")
+
+
+def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
+    ids: set[str] = set()
+
+    if not rows:
+        return ids
+
+    # 1. Уникальность ID
+    for row in rows:
+        rid = str(row.get("id") or "").strip()
+        line = row.get("__line")
+
+        if not rid:
+            error(f"JOURNAL line {line}: пустой id")
+        elif rid in ids:
+            error(f"JOURNAL: не уникальный id {rid}")
+        else:
+            ids.add(rid)
+
+    # 2. Поля и подготовка для балансовой цепочки
+    prepared = []
+
+    for row in rows:
+        rid = str(row.get("id") or "").strip()
+        line = row.get("__line")
+        context = f"JOURNAL line {line} {rid}".strip()
+
+        typ = str(row.get("type") or "").strip().upper()
+        sign = str(row.get("sign") or "").strip()
+        eff_category = str(row.get("eff_category") or "").strip()
+        period = str(row.get("period") or "").strip()
+
+        parse_date(row.get("date"), "date", context)
+        amount = parse_decimal(row.get("amount"), "amount", context)
+        balance = parse_decimal(row.get("balance"), "balance", context, optional=True)
+
+        if typ not in ALLOWED_JOURNAL_TYPES:
+            error(f"{context}: недопустимый type: {typ}")
+
+        if sign not in {"+", "-"}:
+            error(f"{context}: sign должен быть '+' или '-'")
+
+        if amount is not None:
+            if typ in {"INFO", "RECLASS"}:
+                if amount < 0:
+                    error(f"{context}: amount для {typ} не должен быть отрицательным")
+            else:
+                if amount <= 0:
+                    error(f"{context}: amount должен быть больше 0")
+
+        if typ in {"REG", "STOCK", "RARE"} and not eff_category:
+            error(f"{context}: для type={typ} обязателен eff_category")
+
+        if typ in {"STOCK", "RARE"} and not period:
+            error(f"{context}: для type={typ} обязателен period")
+
+        signed = None
+        if amount is not None and sign in {"+", "-"}:
+            signed = amount if sign == "+" else -amount
+
+        prepared.append(
+            {
+                "id": rid,
+                "signed": signed,
+                "balance": balance,
+            }
+        )
+
+    # 3. Балансовая цепочка
+    rounding = dec_from_model(model, "discrepancy_rounding", "1")
+    soft_max = dec_from_model(model, "discrepancy_soft_max", "15")
+    medium_max = dec_from_model(model, "discrepancy_medium_max", "50")
+
+    accept_history = bool(model.get("accept_history_before_first_balance", False))
+
+    known = {}
+    known_raw = model.get("known_soft_discrepancies", [])
+    if isinstance(known_raw, list):
+        for item in known_raw:
+            if not isinstance(item, dict):
+                continue
+
+            kid = str(item.get("id") or "").strip()
+            kam = item.get("amount")
+
+            try:
+                kd = abs(Decimal(str(kam)))
+            except (InvalidOperation, ValueError, TypeError):
+                continue
+
+            if kid:
+                known[kid] = kd
+
+    started = False
+    last_balance = None
+    pending = Decimal("0")
+
+    for item in prepared:
+        rid = item["id"]
+        signed = item["signed"]
+        balance = item["balance"]
+
+        if not started:
+            if balance is not None:
+                if pending != 0:
+                    message = "JOURNAL: операции до первого подтверждённого Balance не проверены в цепочке"
+                    if accept_history:
+                        info(message + "; принято как доверенная история")
+                    else:
+                        warning(message)
+
+                started = True
+                last_balance = balance
+                pending = Decimal("0")
+            else:
+                if signed is not None:
+                    pending += signed
+        else:
+            if signed is not None:
+                pending += signed
+
+            if balance is not None:
+                expected = last_balance + pending
+                diff = balance - expected
+                abs_diff = abs(diff)
+
+                if abs_diff > rounding:
+                    message = (
+                        f"JOURNAL {rid}: расхождение остатка {diff} ₽ "
+                        f"(ожидается {expected}, факт {balance})"
+                    )
+
+                    known_amount = known.get(rid)
+
+                    if (
+                        known_amount is not None
+                        and abs_diff <= soft_max
+                        and abs(abs_diff - known_amount) <= Decimal("0.01")
+                    ):
+                        info(message + "; известное принятое расхождение")
+                    elif abs_diff <= soft_max:
+                        warning(message + "; мягкое расхождение")
+                    elif abs_diff <= medium_max:
+                        error(message + "; требуется запись в слой D, severity MEDIUM")
+                    else:
+                        error(message + "; критично, severity HIGH")
+
+                last_balance = balance
+                pending = Decimal("0")
+
+    if not started:
+        warning("JOURNAL: нет ни одного подтверждённого Balance; цепочка остатков не проверена")
+    elif pending != 0:
+        warning(f"JOURNAL: после последнего подтверждённого Balance есть непроведённые операции на {pending} ₽")
+
+    return ids
+
+
+def validate_calendar(rows: list[dict[str, str]], journal_ids: set[str]) -> None:
+    if not rows:
+        return
+
+    future_mandatory: dict[tuple[str, str, str], list[dict[str, str]]] = {}
+
+    for row in rows:
+        line = row.get("__line")
+        event = str(row.get("event") or "").strip()
+        context = f"CALENDAR line {line} {event}".strip()
+
+        dt = parse_date(row.get("date"), "date", context)
+        parse_decimal(row.get("amount"), "amount", context)
+
+        typ = str(row.get("type") or "").strip().upper()
+        lifecycle = str(row.get("lifecycle") or "").strip().upper()
+        flag = str(row.get("flag") or "").strip()
+        journal_ref = str(row.get("journal_ref") or "").strip()
+        if journal_ref in PLACEHOLDER_VALUES:
+            journal_ref = ""
+
+        if typ not in ALLOWED_CALENDAR_TYPES:
+            error(f"{context}: недопустимый type: {typ}")
+
+        if lifecycle not in ALLOWED_LIFECYCLES:
+            error(f"{context}: недопустимый lifecycle: {lifecycle}")
+
+        if lifecycle == "CONSUMED":
+            if not journal_ref:
+                error(f"{context}: CONSUMED требует journal_ref")
+            elif journal_ref not in journal_ids:
+                error(f"{context}: journal_ref {journal_ref} не найден в JOURNAL")
+
+        if journal_ref and journal_ref not in journal_ids:
+            error(f"{context}: journal_ref {journal_ref} не найден в JOURNAL")
+
+        if "EARLY_CONFIRMED" in flag and lifecycle != "CONFIRMED":
+            error(
+                f"{context}: конфликт: EARLY_CONFIRMED допустим только с lifecycle=CONFIRMED, "
+                f"сейчас lifecycle={lifecycle}"
+            )
+
+        if "EARLY_CONFIRMED" in flag and typ != "INCOME":
+            warning(f"{context}: EARLY_CONFIRMED обычно применяется только к INCOME")
+
+        if lifecycle in {"CONFIRMED", "PLANNED"} and typ in {"ESSENT", "DEBT", "ONEOFF"}:
+            date_key = dt.isoformat() if dt else str(row.get("date") or "").strip()
+            key = (date_key, event, typ)
+            future_mandatory.setdefault(key, []).append(row)
+
+    for key, duplicates in future_mandatory.items():
+        if len(duplicates) > 1:
+            date_key, event, typ = key
+            error(
+                f"CALENDAR: дубль будущего обязательства {date_key} '{event}' type={typ}, "
+                f"строк: {len(duplicates)}"
+            )
+
+
+def validate_credits(rows: list[dict[str, str]], model: dict) -> None:
+    if not rows:
+        return
+
+    total_balance = Decimal("0")
+    total_payment = Decimal("0")
+    next_dates: set[str] = set()
+
+    for row in rows:
+        line = row.get("__line")
+        no = str(row.get("no") or "").strip()
+        context = f"CREDITS line {line} No={no}".strip()
+
+        balance = parse_decimal(row.get("balance"), "balance", context)
+        payment = parse_decimal(row.get("payment"), "payment", context)
+        parse_date(row.get("next_payment_date"), "next_payment_date", context)
+        parse_date(row.get("end_date"), "end_date", context)
+
+        if balance is not None:
+            total_balance += balance
+
+        if payment is not None:
+            total_payment += payment
+
+        next_date = str(row.get("next_payment_date") or "").strip()
+        if next_date:
+            next_dates.add(next_date)
+
+    expected_balance = dec_from_model(model, "debt_bank_total_balance", "0")
+    expected_payment = dec_from_model(model, "debt_aggregate_monthly_payment", "0")
+    expected_next_date = str(model.get("debt_aggregate_next_payment_date") or "").strip()
+
+    tolerance = Decimal("0.01")
+
+    if abs(total_balance - expected_balance) > tolerance:
+        error(
+            f"CREDITS: сумма balance={total_balance}, "
+            f"но MODEL.debt_bank_total_balance={expected_balance}"
+        )
+
+    if abs(total_payment - expected_payment) > tolerance:
+        error(
+            f"CREDITS: сумма payment={total_payment}, "
+            f"но MODEL.debt_aggregate_monthly_payment={expected_payment}"
+        )
+
+    if expected_next_date and next_dates and next_dates != {expected_next_date}:
+        warning(
+            f"CREDITS: next_payment_date отличается от aggregate даты. "
+            f"MODEL={expected_next_date}, CREDITS={sorted(next_dates)}"
+        )
+
+
+def main() -> int:
+    for path, name in [
+        (JOURNAL_FILE, "JOURNAL"),
+        (CALENDAR_FILE, "CALENDAR"),
+        (CREDITS_FILE, "CREDITS"),
+        (MODEL_FILE, "MODEL"),
+    ]:
+        check_unicode_minus(path, name)
+
+    model = load_model()
+    policy = load_policy()
+    model.update(policy)
+    validate_model(model)
+
+    journal_rows = read_csv(JOURNAL_FILE, JOURNAL_COLUMNS, "JOURNAL")
+    calendar_rows = read_csv(CALENDAR_FILE, CALENDAR_COLUMNS, "CALENDAR")
+    credits_rows = read_csv(CREDITS_FILE, CREDITS_COLUMNS, "CREDITS")
+
+    journal_ids = validate_journal(journal_rows, model)
+    validate_calendar(calendar_rows, journal_ids)
+    validate_credits(credits_rows, model)
+
+    info(
+        f"Строк: JOURNAL={len(journal_rows)}, "
+        f"CALENDAR={len(calendar_rows)}, "
+        f"CREDITS={len(credits_rows)}"
+    )
+
+    print("PREFLIGHT VALIDATOR")
+    print("=" * 40)
+
+    for line in INFO:
+        print(line)
+
+    if ERRORS:
+        print()
+        print("RESULT: FAIL")
+        print()
+        print("ERRORS:")
+        for item in ERRORS:
+            print(f"- {item}")
+    else:
+        print()
+        print("RESULT: PASS")
+
+    if WARNINGS:
+        print()
+        print("WARNINGS:")
+        for item in WARNINGS:
+            print(f"- {item}")
+
+    return 1 if ERRORS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

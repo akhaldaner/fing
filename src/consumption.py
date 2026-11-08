@@ -1,0 +1,249 @@
+"""Нормативное потребление и живая потребность дня.
+
+§6.1.1 — маппинг категорий по алиасам;
+§6.4 / DD-01 — provisional-периоды не таят в официальном прогнозе;
+§10.4 — prepaid_drawdown (STOCK: amount/period_days, RARE: amount/period_months/days_in_month);
+§6.8 — дневные нормы (safe = base × (1 + buffer));
+§10.5 — living_need[c,t] = max(0, daily_norm_safe − prepaid_drawdown).
+Деньги — только Decimal, округление только на выводе (§6.9).
+"""
+
+import calendar
+from datetime import date, timedelta
+from decimal import Decimal
+
+# Машинные имена компонентов — как в спеке (§10.5).
+# LABELS — часть контракта данных: EffCategory в JOURNAL хранится на русском,
+# поэтому эти четыре слова — не «текст интерфейса», а формат данных (как имена колонок CSV).
+COMPONENTS = ("COMP_FOOD", "COMP_HOUSEHOLD", "COMP_HEALTH", "COMP_CARE")
+LABELS = {
+    "COMP_FOOD": "Еда",
+    "COMP_HOUSEHOLD": "Хозяйство",
+    "COMP_HEALTH": "Здоровье",
+    "COMP_CARE": "Уход",
+}
+
+L_NORM_KEYS = {
+    "COMP_FOOD": "l_norm_food",
+    "COMP_HOUSEHOLD": "l_norm_household",
+    "COMP_HEALTH": "l_norm_health",
+    "COMP_CARE": "l_norm_care",
+}
+
+ALIAS_KEYS = {
+    "COMP_FOOD": "food_aliases",
+    "COMP_HOUSEHOLD": "household_aliases",
+    "COMP_HEALTH": "health_aliases",
+    "COMP_CARE": "care_aliases",
+}
+
+PROVISIONAL_TAG = "[provisional-period]"
+
+
+def parse_period(raw):
+    """'21d' -> ('d', 21); '12m' -> ('m', 12); мусор -> None."""
+    raw = (raw or "").strip().lower()
+    if len(raw) >= 2 and raw[-1] in "dm" and raw[:-1].isdigit():
+        return raw[-1], int(raw[:-1])
+    return None
+
+
+def days_in_month(day):
+    """Число дней в календарном месяце даты day."""
+    return calendar.monthrange(day.year, day.month)[1]
+
+
+def add_months(year, month, n):
+    """(год, месяц) плюс n месяцев -> (год, месяц)."""
+    total = year * 12 + (month - 1) + n
+    return total // 12, total % 12 + 1
+
+
+def resolve_component(row, model):
+    """§6.1.1: EffCategory-компонент побеждает; иначе первый алиас-подстрока.
+
+    Неопределённая категория -> None: спека запрещает распределять молча.
+    """
+    eff = (row.get("eff_category") or "").strip().lower()
+    for c in COMPONENTS:
+        if eff == LABELS[c].lower():
+            return c
+    category = (row.get("category") or "").strip().lower()
+    for c in COMPONENTS:  # алиасы проверяем в порядке MODEL
+        for alias in model.get(ALIAS_KEYS[c], []):
+            if alias.strip().lower() in category:
+                return c
+    return None
+
+
+def is_provisional(row):
+    return PROVISIONAL_TAG in (row.get("comment") or "").lower()
+
+
+def is_rare_service(row, model):
+    """DD-14: RARE-service не создаёт prepaid (услуга потреблена сразу)."""
+    if (row.get("type") or "").strip().upper() != "RARE":
+        return False
+    category = (row.get("category") or "").strip().lower()
+    for service in model.get("rare_service_categories", []):
+        if service.strip().lower() in category:
+            return True
+    return "service" in (row.get("comment") or "").lower()
+
+
+def active_prepaid(journal_rows, model, start_day, h_forecast):
+    """Собрать prepaid-позиции, чьё покрытие задевает окно прогноза.
+
+    Фильтры: период задан, не provisional (§6.4), не RARE-service (DD-14),
+    категория опознана (§6.1.1), покрытие пересекается с окном прогноза.
+    """
+    items = []
+    for row in journal_rows:
+        if (row.get("type") or "").strip().upper() not in ("STOCK", "RARE"):
+            continue
+        parsed = parse_period(row.get("period", ""))
+        if parsed is None:
+            continue
+        if is_provisional(row) or is_rare_service(row, model):
+            continue
+        component = resolve_component(row, model)
+        if component is None:
+            continue  # здесь по спеке вопрос пользователю; пока пропуск
+        amount = Decimal((row.get("amount") or "0").strip())
+        unit, n = parsed
+        date_raw = (row.get("date") or "").strip()
+        start_raw = (row.get("start") or "").strip()
+
+        if unit == "d":  # STOCK: покрытие в днях (§6.3)
+            cover_start = (
+                date.fromisoformat(start_raw)
+                if start_raw
+                else date.fromisoformat(date_raw)
+            )
+            item = {
+                "component": component,
+                "kind": "STOCK",
+                "amount": amount,
+                "period": n,
+                "cover_start": cover_start,
+                "cover_end": cover_start + timedelta(days=n - 1),
+            }
+            if item["cover_end"] < start_day or cover_start > h_forecast:
+                continue
+        else:  # RARE: покрытие в целых месяцах (§6.3)
+            if start_raw:  # формат YYYY-MM
+                sy, sm = (int(x) for x in start_raw.split("-"))
+            else:  # иначе — месяц даты покупки, целиком
+                d0 = date.fromisoformat(date_raw)
+                sy, sm = d0.year, d0.month
+            item = {
+                "component": component,
+                "kind": "RARE",
+                "amount": amount,
+                "period_months": n,
+                "cover_start_month": (sy, sm),
+                "cover_end_month": add_months(sy, sm, n - 1),
+            }
+            if item["cover_end_month"] < (start_day.year, start_day.month) or item[
+                "cover_start_month"
+            ] > (h_forecast.year, h_forecast.month):
+                continue
+        items.append(item)
+    return items
+
+
+def prepaid_drawdown(items, day):
+    """§10.4: дневное таяние prepaid по каждому компоненту за день day."""
+    per = {c: Decimal("0") for c in COMPONENTS}
+    for it in items:
+        if it["kind"] == "STOCK":
+            if it["cover_start"] <= day <= it["cover_end"]:
+                per[it["component"]] += it["amount"] / it["period"]
+        else:
+            ym = (day.year, day.month)
+            if it["cover_start_month"] <= ym <= it["cover_end_month"]:
+                per[it["component"]] += (
+                    it["amount"] / it["period_months"] / days_in_month(day)
+                )
+    return per
+
+
+def full_months_count(model):
+    """Число полных месяцев калибровки из MODEL (список 'YYYY-MM')."""
+    raw = str(model.get("lnorm_completed_full_months", ""))
+    return len([m for m in raw.split(",") if m.strip()])
+
+
+def confidence_buffer(full_months):
+    """§6.8: буфер доверия по числу полных месяцев."""
+    if full_months < 3:
+        return Decimal("0.05")
+    if full_months < 6:
+        return Decimal("0.02")
+    return Decimal("0")  # >= 6 и нет HIGH: 0–2% по решению; берём 0
+
+
+def l_norm_from_model(model):
+    """Норма месяца по компонентам. Пока полных месяцев < 3 (§6.7),
+    используем текущую калибровку MODEL напрямую."""
+    return {c: Decimal(str(model[L_NORM_KEYS[c]])) for c in COMPONENTS}
+
+
+def daily_norm_safe(l_norm, day, buffer):
+    """§6.8: дневная безопасная норма по компонентам. Без округления."""
+    d = Decimal(days_in_month(day))
+    return {c: l_norm[c] / d * (1 + buffer) for c in COMPONENTS}
+
+
+def living_need(l_norm, items, day, buffer):
+    """§10.5: живая потребность дня по компонентам + итог.
+
+    prepaid одного компонента не покрывает другой; итог не уходит в минус.
+    """
+    norm = daily_norm_safe(l_norm, day, buffer)
+    prepaid = prepaid_drawdown(items, day)
+    per = {}
+    total = Decimal("0")
+    for c in COMPONENTS:
+        need = max(Decimal("0"), norm[c] - prepaid[c])
+        per[c] = need
+        total += need
+    return per, total
+
+
+def remaining_norm(journal_rows, model, as_of):
+    """Остаток по норме до конца месяца, по компонентам и итогом (§14.2).
+
+    Остаток[c] = L_norm[c] − потребление с начала месяца среза:
+    REG месяца + дневное таяние подтверждённых STOCK/RARE.
+    Provisional, RARE-service и кэшбэк не участвуют (§6.4, DD-14).
+
+    Возвращает (consumed, remaining, total_remaining) — словари по компонентам.
+    """
+    month_start = as_of.replace(day=1)
+    consumed = {c: Decimal("0") for c in COMPONENTS}
+
+    # REG — прямые траты месяца
+    for row in journal_rows:
+        when = date.fromisoformat((row.get("date") or "").strip())
+        if when < month_start or when > as_of:
+            continue
+        if (row.get("type") or "").strip().upper() != "REG":
+            continue
+        component = resolve_component(row, model)
+        if component is not None:
+            consumed[component] += Decimal((row.get("amount") or "0").strip())
+
+    # Амортизация prepaid: те же позиции и то же таяние, что в прогнозе
+    items = active_prepaid(journal_rows, model, month_start, as_of)
+    day = month_start
+    while day <= as_of:
+        draw = prepaid_drawdown(items, day)
+        for c in COMPONENTS:
+            consumed[c] += draw[c]
+        day += timedelta(days=1)
+
+    l_norm = l_norm_from_model(model)
+    remaining = {c: l_norm[c] - consumed[c] for c in COMPONENTS}
+    total_remaining = sum(remaining.values(), Decimal("0"))
+    return consumed, remaining, total_remaining

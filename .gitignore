@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+build/
+dist/
+venv/
+.venv/
+env/
+
+# Секреты
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+credentials.json
+secrets.json
+
+# IDE
+.vscode/
+.idea/
+*.iml
+
+# Личные данные и журнал — НЕ коммитить никогда
+data/*
+!data/.gitkeep
+ЖУРНАЛ.md
+
+# Obsidian
+.obsidian/
+.trash/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Логи
+*.log
+logs/
