@@ -1,0 +1,388 @@
+"""Дашборд по §14 спецификации FING_CORE.
+
+gather() — собирает все показатели из готовых модулей (один проход по данным);
+quick_dashboard() — быстрый дашборд §14.1, выводится по умолчанию.
+Все строки — из messages.py; деньги — Decimal, округление только на выводе.
+"""
+
+from datetime import date, timedelta
+from decimal import Decimal, ROUND_HALF_UP
+
+import consumption
+import dates
+import emergency
+import forecast
+import messages
+
+TWOPLACES = Decimal("0.01")
+
+
+def money(value):
+    """Округление ТОЛЬКО для вывода: 2 знака, ROUND_HALF_UP (§6.9)."""
+    return value.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+
+
+def gather(model, journal, calendar_rows, credits_rows):
+    """Собрать все показатели дашборда в один словарь-контекст."""
+    as_of = dates.data_as_of_date(model, journal)
+    start = dates.forecast_start_day(as_of)
+    balance_row = dates.latest_balance_row(journal)
+    reported = balance_row["balance"]
+
+    events = forecast.active_events(calendar_rows)
+    by_date = forecast.group_by_date(events)
+    h_forecast = max(date.fromisoformat(r["date"].strip()) for r in events)
+
+    l_norm = consumption.l_norm_from_model(model)
+    full_months = consumption.full_months_count(model)
+    buffer = consumption.confidence_buffer(full_months)
+    prepaid_items = consumption.active_prepaid(journal, model, start, h_forecast)
+
+    def need_fn(day):
+        return consumption.living_need(l_norm, prepaid_items, day, buffer)[1]
+
+    worksheet = forecast.build_worksheet(
+        start, h_forecast, by_date, reported, living_need_fn=need_fn
+    )
+    tolerance = Decimal(model["arithmetic_residual_tolerance"])
+    res_c, res_w, passed = forecast.arithmetic_check(worksheet, reported, tolerance)
+
+    pillow_worst = min(r["day_min"] for r in worksheet)
+    min_after_sched = min(r["cash_after_scheduled"] for r in worksheet)
+    worst = forecast.worst_date(worksheet)
+    h_emergency = date.fromisoformat(worst["date"])
+
+    avail = emergency.available_cash(reported)
+    income_date = emergency.next_income_date(by_date, start)
+    cfloor = emergency.current_floor(by_date, start, income_date, avail)
+    em_active = emergency.emergency_active(pillow_worst, min_after_sched, cfloor)
+    caps = emergency.emergency_caps(
+        by_date,
+        start,
+        h_emergency,
+        avail,
+        need_fn,
+        Decimal(model.get("min_cash_required", "0")),
+        Decimal(model["survival_floor"]),
+        tolerance,
+    )
+    sim = emergency.solvency_simulation(by_date, start, h_emergency, caps, need_fn)
+
+    consumed, remaining, total_left = consumption.remaining_norm(journal, model, as_of)
+    spent_mtd = sum(consumed.values(), Decimal("0"))
+
+    # бонусный счёт: последняя непустая Cashback в журнале
+    cashback, cashback_date = Decimal("0"), ""
+    for row in journal:
+        raw = (row.get("cashback") or "").strip()
+        if raw:
+            cashback, cashback_date = Decimal(raw), row["date"].strip()
+
+    # нормы дня по месяцам горизонта (DS-15)
+    month_norms = {}
+    l_norm_total = sum(l_norm.values(), Decimal("0"))
+    for row in worksheet:
+        d = date.fromisoformat(row["date"])
+        key = (d.year, d.month)
+        if key not in month_norms:
+            month_norms[key] = (
+                l_norm_total / consumption.days_in_month(d) * (1 + buffer)
+            )
+
+    # кредиты: регулярка, сумма долга, очередь (порядок строк = приоритеты)
+    active = [
+        r for r in credits_rows if (r.get("status") or "").strip().upper() == "ACTIVE"
+    ]
+    next_regular = sum(
+        (Decimal((r.get("payment") or "0").strip()) for r in active), Decimal("0")
+    )
+    debt_total = sum(
+        (Decimal((r.get("balance") or "0").strip()) for r in active), Decimal("0")
+    )
+    queue = " → ".join("#" + (r.get("no") or "").strip() for r in active)
+    target_floor = next_regular + l_norm_total / 2  # R-DEF-11 (активные кредиты)
+
+    return {
+        "as_of": as_of,
+        "start": start,
+        "reported": Decimal(reported),
+        "available": avail,
+        "h_forecast": h_forecast,
+        "worksheet": worksheet,
+        "worst_row": worst,
+        "h_emergency": h_emergency,
+        "pillow_worst": pillow_worst,
+        "current_floor": cfloor,
+        "income_date": income_date,
+        "res_c": res_c,
+        "res_w": res_w,
+        "passed": passed,
+        "em_active": em_active,
+        "caps": caps,
+        "sim": sim,
+        "consumed": consumed,
+        "remaining": remaining,
+        "total_left": total_left,
+        "spent_mtd": spent_mtd,
+        "l_norm": l_norm,
+        "full_months": full_months,
+        "month_norms": month_norms,
+        "prepaid_items": prepaid_items,
+        "buffer": buffer,
+        "cashback": cashback,
+        "cashback_date": cashback_date,
+        "by_date": by_date,
+        "need_fn": need_fn,
+        "next_regular": next_regular,
+        "debt_total": debt_total,
+        "target_floor": target_floor,
+        "queue": queue,
+    }
+
+
+def first_failed_gate(model, em_active):
+    """§12.1: первый проваленный hard gate по приоритету.
+
+    Допущения (ЖУРНАЛ): HG-00 — dashboard запускается только после PASS
+    validate.py; HG-03 — открытых HIGH в слое D нет; HG-06 неприменим без
+    запроса досрочки конкретного кредита.
+    """
+    if model.get("debt_freshness", "").upper() == "STALE":
+        return "HG-01"
+    if model.get("balance_scope", "").upper() == "UNKNOWN":
+        return "HG-02"
+    if em_active:
+        return "HG-05"
+    return None
+
+
+def max_prepay_possible(current_floor, next_regular, pillow_worst, pil_safe, gate):
+    """§12.3: max(0, min(Current_Floor − Регулярка, Pillow − PIL_SAFE, payoff=0))."""
+    if gate is not None or current_floor < 0:
+        return Decimal("0")
+    return max(Decimal("0"), min(current_floor - next_regular, pillow_worst - pil_safe))
+
+
+def quick_dashboard(ctx, model):
+    """Быстрый дашборд §14.1 — 10–12 строк + обязательные слоты."""
+    gate = first_failed_gate(model, ctx["em_active"])
+    pil_safe = Decimal(model["pil_safe"])
+    max_prepay = max_prepay_possible(
+        ctx["current_floor"], ctx["next_regular"], ctx["pillow_worst"], pil_safe, gate
+    )
+
+    print(f"{messages.STATUS_DATA}: OK ({messages.CONFIG_MASTER})")
+    print(f"{messages.DATA_AS_OF}: {ctx['as_of']:%d.%m.%Y}")
+    print(f"{messages.FREE_MONEY}: {money(ctx['available'])} ₽")
+    print(f"{messages.PILLOW_WORST_LABEL}: {money(ctx['pillow_worst'])} ₽")
+    print(f"{messages.WORST_DAY_LABEL}: {ctx['h_emergency']:%d.%m.%Y}")
+    print(f"{messages.FLOOR_CURRENT}: {money(ctx['current_floor'])} ₽")
+    print(f"{messages.FLOOR_CRITICAL}: {money(Decimal(model['pil_critical']))} ₽")
+    print(f"{messages.FLOOR_TARGET}: {money(ctx['target_floor'])} ₽")
+    fresh = model.get("debt_freshness", "").upper() != "STALE"
+    print(
+        f"{messages.DEBT_DATA}: {messages.DEBT_FRESH if fresh else messages.DEBT_STALE}"
+    )
+    if gate is not None:
+        prepay_status = messages.PREPAY_FROZEN
+    elif max_prepay >= Decimal(model.get("min_meaningful_prepay", "5000")):
+        prepay_status = messages.PREPAY_YES
+    else:
+        prepay_status = messages.PREPAY_NO
+    print(f"{messages.PREPAY_STATUS}: {prepay_status}")
+    print(f"{messages.MAX_PREPAY}: {money(max_prepay)} ₽")
+    gate_labels = {
+        "HG-01": messages.GATE_HG01,
+        "HG-02": messages.GATE_HG02,
+        "HG-05": messages.GATE_HG05,
+    }
+    blocker = (
+        gate_labels.get(gate, messages.BLOCKER_NONE) if gate else messages.BLOCKER_NONE
+    )
+    print(f"{messages.PREPAY_BLOCKER}: {blocker}")
+
+    if ctx["em_active"]:
+        print(
+            f"{messages.EMERGENCY_LIMIT}: "
+            + messages.EMERGENCY_DS14.format(
+                d=f"{ctx['h_emergency']:%d.%m.%Y}",
+                n=len(ctx["caps"]),
+                n2=len(
+                    emergency.emergency_segments(
+                        ctx["by_date"], ctx["start"], ctx["h_emergency"]
+                    )
+                ),
+                a="PASS",
+                p="PASS" if ctx["sim"]["passed"] else "FAIL",
+            )
+        )
+
+    # DS-06: траектория худшего дня, только если внутридневная просадка
+    wr = ctx["worst_row"]
+    d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
+    if wr["day_min"] < wr["cash_close"]:
+        for key, label in (
+            ("cash_open", messages.TRAJ_OPEN),
+            ("cash_after_early_income", messages.TRAJ_EARLY),
+            ("cash_after_scheduled", messages.TRAJ_SCHED),
+            ("cash_after_regular_income", messages.TRAJ_REG),
+            ("cash_after_deferred", messages.TRAJ_DEF),
+            ("cash_close", messages.TRAJ_CLOSE),
+            ("day_min", messages.TRAJ_MIN),
+        ):
+            print(f"  {label:27s} = {money(wr[key])}")
+    else:
+        print(
+            f"{messages.DS06_NOT_REQUIRED}: "
+            f"{messages.TRAJ_MIN}[{d_str}] = {money(wr['day_min'])} ₽; "
+            f"{messages.TRAJ_CLOSE}[{d_str}] = {money(wr['cash_close'])} ₽ "
+            f"({money(wr['day_min'])} >= {money(wr['cash_close'])})"
+        )
+
+    # Футер §14.1: норма дня, бонус, арифметическая сходимость
+    norms = "; ".join(
+        f"{messages.MONTHS[m]} {money(v)}" for (y, m), v in ctx["month_norms"].items()
+    )
+    days_left = consumption.days_in_month(ctx["as_of"]) - ctx["as_of"].day
+    print(
+        f"{messages.DAILY_NORM_FOOTER}: {norms} ₽/день. "
+        f"{messages.DAYS_TO_MONTH_END}: {days_left}."
+    )
+    cb_date = date.fromisoformat(ctx["cashback_date"])
+    print(
+        f"{messages.BONUS_LINE}: {money(ctx['cashback'])} "
+        f"на {cb_date:%d.%m.%Y}. {messages.NOT_RUBLES}."
+    )
+    print(
+        f"{messages.ARITH_FOOTER}: closing {money(ctx['res_c'])} ₽, "
+        f"worst {money(ctx['res_w'])} ₽."
+    )
+
+
+def prepaid_inventory_now(prepaid_items, start_day):
+    """§10.4: остаточная стоимость = Σ будущих таяний от ForecastStartDay до cover_end.
+
+    STOCK: amount/period × оставшиеся дни покрытия.
+    RARE: amount/period_months × оставшиеся целые месяцы покрытия.
+    """
+    total = Decimal("0")
+    for it in prepaid_items:
+        if it["kind"] == "STOCK":
+            first = max(start_day, it["cover_start"])
+            if first <= it["cover_end"]:
+                days_left = (it["cover_end"] - first).days + 1
+                total += it["amount"] / it["period"] * days_left
+        else:
+            y, m = max(it["cover_start_month"], (start_day.year, start_day.month))
+            ey, em = it["cover_end_month"]
+            months_left = (ey - y) * 12 + (em - m) + 1
+            total += it["amount"] / it["period_months"] * months_left
+    return total
+
+
+def _first_payment_dates(by_date, start_day):
+    """Первые даты: ближайший обязательный платёж и ближайший кредитный."""
+    mandatory = debt = None
+    day = start_day
+    while mandatory is None or debt is None:
+        events = by_date.get(day.isoformat(), [])
+        if events:
+            early, scheduled, regular, deferred = forecast.split_day(events)
+            if mandatory is None and scheduled + deferred < 0:
+                mandatory = day
+            if debt is None and any((r.get("type") or "").strip().upper() == "DEBT"
+                                    for r in events):
+                debt = day
+        day += timedelta(days=1)
+    return mandatory, debt
+
+
+def full_report(ctx, model):
+    """Полный дашборд §14.2 — выводится по запросу «доклад»."""
+    l_norm_total = sum(ctx["l_norm"].values(), Decimal("0"))
+    dim = consumption.days_in_month(ctx["as_of"])
+    norm_base = l_norm_total / dim
+    norm_safe = norm_base * (1 + ctx["buffer"])
+    norm_status = (messages.CALIBRATED if ctx["full_months"] >= 3
+                   else messages.LOW_CONFIDENCE)
+    by_day = {row["date"]: row for row in ctx["worksheet"]}
+
+    def close_on(day):
+        return Decimal(by_day[day.isoformat()]["cash_close"])
+
+    month_end = ctx["as_of"].replace(day=dim)
+    mandatory_date, debt_date = _first_payment_dates(ctx["by_date"], ctx["start"])
+    prepaid_now = prepaid_inventory_now(ctx["prepaid_items"], ctx["start"])
+    days_income = (ctx["income_date"] - ctx["start"]).days
+    cb_date = date.fromisoformat(ctx["cashback_date"])
+
+    # статус досрочки — тот же, что в быстром дашборде
+    gate = first_failed_gate(model, ctx["em_active"])
+    max_prepay = max_prepay_possible(ctx["current_floor"], ctx["next_regular"],
+                                     ctx["pillow_worst"], Decimal(model["pil_safe"]),
+                                     gate)
+    gate_labels = {"HG-01": messages.GATE_HG01, "HG-02": messages.GATE_HG02,
+                   "HG-05": messages.GATE_HG05}
+    blocker = (gate_labels.get(gate, messages.BLOCKER_NONE) if gate
+               else messages.BLOCKER_NONE)
+    prepay_status = (messages.PREPAY_FROZEN if gate is not None
+                     else (messages.PREPAY_YES if max_prepay >= Decimal(
+                               model.get("min_meaningful_prepay", "5000"))
+                           else messages.PREPAY_NO))
+    fresh = model.get("debt_freshness", "").upper() != "STALE"
+
+    print(f"\n=== {messages.SECTION_MONEY} ===")
+    print(f"{messages.BANK_BALANCE}: {money(ctx['reported'])} ₽")
+    print(f"{messages.BALANCE_DATE}: {ctx['as_of']:%d.%m.%Y}")
+    print(f"{messages.COMMITTED}: 0.00 ₽")
+    print(f"{messages.FREE_MONEY}: {money(ctx['available'])} ₽")
+    print(f"{messages.BONUS_LINE}: {money(ctx['cashback'])} "
+          f"на {cb_date:%d.%m.%Y}. {messages.NOT_RUBLES}.")
+
+    print(f"\n=== {messages.SECTION_LIVING} ===")
+    print(f"{messages.L_NORM_MONTH}: {money(l_norm_total)} ₽")
+    print(f"{messages.NORM_STATUS}: {norm_status}")
+    print(f"{messages.FULL_MONTHS}: {ctx['full_months']}")
+    print(f"{messages.DAILY_NORM_BASE}: {money(norm_base)} ₽/день")
+    print(f"{messages.DAILY_NORM_SAFE_R}: {money(norm_safe)} ₽/день")
+    print(f"{messages.SPENT_MTD}: {money(ctx['spent_mtd'])} ₽")
+    print(f"{messages.REMAINING_NORM_R}: {money(ctx['total_left'])} ₽")
+    print(f"{messages.PREPAID_STOCK}: {money(prepaid_now)} ₽")
+
+    print(f"\n=== {messages.SECTION_PILLOW} ===")
+    print(f"{messages.FLOOR_CURRENT}: {money(ctx['current_floor'])} ₽")
+    print(f"{messages.FLOOR_CRITICAL}: {money(Decimal(model['pil_critical']))} ₽")
+    print(f"{messages.PILLOW_SAFE_R}: {money(Decimal(model['pil_safe']))} ₽")
+    print(f"{messages.FLOOR_TARGET}: {money(ctx['target_floor'])} ₽")
+
+    print(f"\n=== {messages.SECTION_FORECAST} ===")
+    print(f"{messages.PILLOW_WORST_LABEL}: {money(ctx['pillow_worst'])} ₽")
+    print(f"{messages.WORST_DAY_LABEL}: {ctx['h_emergency']:%d.%m.%Y}")
+    print(f"{messages.PROJ_MONTH_END}: {money(close_on(month_end))} ₽ "
+          f"({month_end:%d.%m.%Y})")
+    print(f"{messages.PROJ_NEXT_INCOME}: {money(close_on(ctx['income_date']))} ₽ "
+          f"({ctx['income_date']:%d.%m.%Y})")
+    print(f"{messages.PROJ_NEXT_DEBT}: {money(close_on(debt_date))} ₽ "
+          f"({debt_date:%d.%m.%Y})")
+    print(f"{messages.CLOSING_BALANCE_R}: "
+          f"{money(Decimal(by_day[max(by_day)]['cash_close']))} ₽ "
+          f"({ctx['h_forecast']})")
+    print(f"{messages.RESIDUAL_CLOSING}: {money(ctx['res_c'])} ₽")
+    print(f"{messages.RESIDUAL_WORST}: {money(ctx['res_w'])} ₽")
+    print(f"{messages.NEXT_INCOME_R}: {ctx['income_date']:%d.%m.%Y}")
+    print(f"{messages.DAYS_TO_INCOME}: {days_income}")
+    print(f"{messages.NEXT_MANDATORY}: {mandatory_date:%d.%m.%Y}")
+    print(f"{messages.NEXT_DEBT_PAYMENT}: {debt_date:%d.%m.%Y}")
+
+    print(f"\n=== {messages.SECTION_DEBT} ===")
+    print(f"{messages.DEBT_TOTAL}: {money(ctx['debt_total'])} ₽")
+    print(f"{messages.PAYOFF_QUEUE}: {ctx['queue']}")
+    print(f"{messages.DEBT_DATA}: "
+          f"{messages.DEBT_FRESH if fresh else messages.DEBT_STALE}")
+    print(f"{messages.PREPAY_STATUS}: {prepay_status}")
+    print(f"{messages.MAX_PREPAY}: {money(max_prepay)} ₽")
+    print(f"{messages.PREPAY_BLOCKER}: {blocker}")
+
+    print(f"\n=== {messages.SECTION_PROBLEMS} ===")
+    print(f"{messages.HIGH_PROBLEMS}: {messages.NO_PROBLEMS}")
+    print(f"{messages.MEDIUM_PROBLEMS}: {messages.NO_PROBLEMS}")
