@@ -39,3 +39,117 @@ REMAINING = "осталось"
 REMAINING_TOTAL = "Итого по норме"
 DAILY_EQUIVALENT = "в день до конца месяца"
 OVERDRAFT_DAYS = "Дней в минусе"
+
+# --- Аварийный режим (§11) ---
+EMERGENCY = "Аварийный режим"
+EMERGENCY_ACTIVE = "активен"
+EMERGENCY_INACTIVE = "не активен"
+AVAILABLE_CASH = "AvailableCash"
+CURRENT_FLOOR = "Current_Floor"
+NEXT_INCOME = "Ближайший доход"
+H_EMERGENCY = "Горизонт аварии (H_emergency)"
+SEGMENTS_TITLE = "Аварийные сегменты"
+SEG_CAP_FLOOR = "лимит (₽/день, вниз до 1 ₽)"
+SEG_CAP_EXACT = "точный лимит"
+SEG_DAYS = "дней"
+SEG_BUDGET = "бюджет сегмента"
+SEG_BASELINE = "базовая норма сегмента"
+SEG_BASIS = "основание резерва"
+SEG_STATUS = "статус"
+SEG_CASH_AFTER = "остаток после сегмента"
+SIM_TITLE = "Проверка solvency (§11.3.1)"
+SIM_MIN_SCHED = "мин. cash_after_scheduled"
+SIM_MIN_DAY = "мин. day_min"
+SIM_PASSED = "пройдена"
+SIM_FAILED = "НЕ пройдена"
+
+# --- Дашборд (§14) ---
+STATUS_DATA = "Статус данных"
+CONFIG_MASTER = "Config status: CANONICAL_MASTER"
+FREE_MONEY = "Свободные деньги"
+PILLOW_WORST_LABEL = "Прогноз на худший день"
+WORST_DAY_LABEL = "Худший день"
+FLOOR_CURRENT = "Подушка накопительная"
+FLOOR_CRITICAL = "Подушка минимально допустимая"
+FLOOR_TARGET = "Подушка оптимальная"
+DEBT_DATA = "Данные о долгах"
+DEBT_FRESH = "Свежие"
+DEBT_STALE = "Устарели"
+PREPAY_STATUS = "Досрочка"
+PREPAY_YES = "Да"
+PREPAY_NO = "Нет"
+PREPAY_FROZEN = "Заморожена"
+MAX_PREPAY = "Сколько максимум можно досрочно"
+PREPAY_BLOCKER = "Что мешает досрочке"
+BLOCKER_NONE = "—"
+GATE_HG01 = "HG-01 (данные о долгах устарели)"
+GATE_HG02 = "HG-02 (balance_scope не подтверждён)"
+GATE_HG05 = "HG-05 (аварийный режим активен)"
+EMERGENCY_LIMIT = "Аварийный лимит"
+EMERGENCY_DS14 = (
+    "H_emergency = {d}; сегментов: {n} (expected {n2}); "
+    "boundary audit: {a}; solvency proof: {p}"
+)
+DAILY_NORM_FOOTER = "Норма дня с запасом"
+DAYS_TO_MONTH_END = "Дней до конца месяца"
+BONUS_LINE = "Бонусный счёт справочно"
+NOT_RUBLES = "Не рубли"
+ARITH_FOOTER = "Арифметическая сходимость"
+DS06_NOT_REQUIRED = "DS-06 not required"
+TRAJ_OPEN = "cash_open"
+TRAJ_EARLY = "cash_after_early_income"
+TRAJ_SCHED = "cash_after_scheduled"
+TRAJ_REG = "cash_after_regular_income"
+TRAJ_DEF = "cash_after_deferred"
+TRAJ_CLOSE = "cash_close"
+TRAJ_MIN = "day_min"
+MONTHS = (
+    "",
+    "январь",
+    "февраль",
+    "март",
+    "апрель",
+    "май",
+    "июнь",
+    "июль",
+    "август",
+    "сентябрь",
+    "октябрь",
+    "ноябрь",
+    "декабрь",
+)
+
+# --- Полный доклад (§14.2) ---
+SECTION_MONEY = "Деньги"
+SECTION_LIVING = "Расходы на жизнь"
+SECTION_PILLOW = "Подушка безопасности"
+SECTION_FORECAST = "Прогноз"
+SECTION_DEBT = "Долги"
+SECTION_PROBLEMS = "Проблемы"
+BANK_BALANCE = "Остаток на счёте, как в банке"
+BALANCE_DATE = "Дата остатка"
+COMMITTED = "Зарезервировано"
+L_NORM_MONTH = "Средний расход на жизнь за месяц"
+NORM_STATUS = "Статус нормы"
+LOW_CONFIDENCE = "low-confidence"
+CALIBRATED = "calibrated"
+FULL_MONTHS = "Полных месяцев"
+DAILY_NORM_BASE = "Норма дня базовая"
+DAILY_NORM_SAFE_R = "Норма дня с запасом"
+SPENT_MTD = "Потрачено на жизнь в этом месяце"
+REMAINING_NORM_R = "Осталось по норме до конца месяца"
+PREPAID_STOCK = "Закуплено впрок, подтверждённое"
+PILLOW_SAFE_R = "Порог для безопасной досрочки"
+PROJ_MONTH_END = "Прогноз к концу месяца"
+PROJ_NEXT_INCOME = "Прогноз к ближайшему доходу"
+PROJ_NEXT_DEBT = "Прогноз к ближайшей кредитной регулярке"
+CLOSING_BALANCE_R = "Остаток на конец горизонта"
+NEXT_INCOME_R = "Ближайший доход"
+DAYS_TO_INCOME = "Дней до дохода"
+NEXT_MANDATORY = "Ближайший обязательный платёж"
+NEXT_DEBT_PAYMENT = "Ближайший кредитный платёж"
+DEBT_TOTAL = "Общая сумма долгов"
+PAYOFF_QUEUE = "Очередь гашения"
+HIGH_PROBLEMS = "Открытые проблемы, высокий приоритет"
+MEDIUM_PROBLEMS = "Открытые проблемы, средний приоритет"
+NO_PROBLEMS = "—"
