@@ -1,0 +1,380 @@
+from __future__ import annotations
+
+import csv
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "data"
+
+INPUT_FILE = DATA_DIR / "user_data.md"
+
+JOURNAL_OUT = DATA_DIR / "journal.csv"
+CALENDAR_OUT = DATA_DIR / "calendar.csv"
+CREDITS_OUT = DATA_DIR / "credits.csv"
+MODEL_OUT = DATA_DIR / "model.json"
+
+UNICODE_MINUS = "\u2212"
+
+PLACEHOLDER_VALUES = {"", "—", "–", "-", "None", "null", "n/a", "na"}
+
+JOURNAL_COLUMNS = [
+    "id",
+    "date",
+    "sign",
+    "type",
+    "category",
+    "eff_category",
+    "amount",
+    "period",
+    "start",
+    "balance",
+    "cashback",
+    "ref",
+    "comment",
+]
+
+CALENDAR_COLUMNS = [
+    "date",
+    "event",
+    "amount",
+    "type",
+    "lifecycle",
+    "flag",
+    "journal_ref",
+    "comment",
+]
+
+CREDITS_COLUMNS = [
+    "no",
+    "balance",
+    "payment",
+    "rate",
+    "next_payment_date",
+    "end_date",
+    "prepay_effect",
+    "status",
+    "comment",
+]
+
+JOURNAL_MAP = {
+    "ID": "id",
+    "Date": "date",
+    "Sign": "sign",
+    "Type": "type",
+    "Category": "category",
+    "EffCategory": "eff_category",
+    "Amount": "amount",
+    "Period": "period",
+    "Start": "start",
+    "Balance": "balance",
+    "Cashback": "cashback",
+    "Ref": "ref",
+    "Comment": "comment",
+}
+
+CALENDAR_MAP = {
+    "Date": "date",
+    "Event": "event",
+    "Amount": "amount",
+    "Type": "type",
+    "Lifecycle": "lifecycle",
+    "Flag": "flag",
+    "JournalRef": "journal_ref",
+    "Comment": "comment",
+}
+
+CREDITS_MAP = {
+    "No": "no",
+    "Balance": "balance",
+    "Payment": "payment",
+    "Rate": "rate",
+    "NextPaymentDate": "next_payment_date",
+    "EndDate": "end_date",
+    "PrepayEffect": "prepay_effect",
+    "Status": "status",
+    "Comment": "comment",
+}
+
+PARAM_MAP = {
+    "Currency": "currency",
+    "balance_scope": "balance_scope",
+    "DebtFreshness": "debt_freshness",
+    "DebtAsOfDate": "debt_as_of_date",
+    "DebtAggregateNextPaymentDate": "debt_aggregate_next_payment_date",
+    "DebtAggregateMonthlyPayment": "debt_aggregate_monthly_payment",
+    "PIL_CRITICAL": "pil_critical",
+    "PIL_SAFE": "pil_safe",
+    "SURVIVAL_FLOOR": "survival_floor",
+    "ARITHMETIC_RESIDUAL_TOLERANCE": "arithmetic_residual_tolerance",
+    "DataAsOfDate": "data_as_of_date",
+    "L_norm": "l_norm",
+    "L_norm_food": "l_norm_food",
+    "L_norm_household": "l_norm_household",
+    "L_norm_health": "l_norm_health",
+    "L_norm_care": "l_norm_care",
+    "LnormCompletedFullMonths": "lnorm_completed_full_months",
+}
+
+
+def clean(value: str) -> str:
+    return value.replace(UNICODE_MINUS, "-").strip()
+
+
+def split_row(line: str) -> list[str] | None:
+    line = line.strip()
+    if not line.startswith("|"):
+        return None
+
+    inner = line.strip("|")
+    return [clean(cell) for cell in inner.split("|")]
+
+
+def is_separator(cells: list[str]) -> bool:
+    return bool(cells) and all(re.fullmatch(r":?-+:?", cell) for cell in cells)
+
+
+def write_csv(path: Path, rows: list[dict[str, str]], columns: list[str]) -> None:
+    with path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+        writer.writeheader()
+
+        for row in rows:
+            writer.writerow({column: row.get(column, "") for column in columns})
+
+
+def parse_user_data(
+    text: str,
+) -> tuple[list[dict], list[dict], list[dict], dict, dict, list[dict]]:
+    journal_rows: list[dict[str, str]] = []
+    calendar_rows: list[dict[str, str]] = []
+    credits_rows: list[dict[str, str]] = []
+
+    model_params: dict[str, str] = {}
+    debt_rollforward: dict[str, str] = {}
+    open_layer_d: list[dict[str, str]] = []
+
+    section = None
+    subsection = None
+
+    targets = {
+        "journal": {"header": None, "rows": journal_rows, "map": JOURNAL_MAP},
+        "calendar": {"header": None, "rows": calendar_rows, "map": CALENDAR_MAP},
+        "credits": {"header": None, "rows": credits_rows, "map": CREDITS_MAP},
+    }
+
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+
+        if line.startswith("## 1."):
+            section = "journal"
+            subsection = None
+            continue
+
+        if line.startswith("## 2."):
+            section = "credits"
+            subsection = None
+            continue
+
+        if line.startswith("## 3."):
+            section = "calendar"
+            subsection = None
+            continue
+
+        if line.startswith("## 4."):
+            section = "model"
+            subsection = None
+            continue
+
+        if line.startswith("### 4.1"):
+            subsection = "params"
+            continue
+
+        if line.startswith("### 4.2"):
+            subsection = "layer_d_open"
+            continue
+
+        if line.startswith("### 4.3"):
+            subsection = "decisions"
+            continue
+
+        if line.startswith("### 4.4"):
+            subsection = "debt_rollforward"
+            continue
+
+        if line.startswith("### 4.5"):
+            subsection = "payoff"
+            continue
+
+        if not line.startswith("|"):
+            continue
+
+        cells = split_row(line)
+        if not cells or is_separator(cells):
+            continue
+
+        if section in targets:
+            target = targets[section]
+
+            if target["header"] is None:
+                target["header"] = [
+                    target["map"].get(cell, cell.lower().replace(" ", "_"))
+                    for cell in cells
+                ]
+            else:
+                header = target["header"]
+
+                if len(cells) < len(header):
+                    cells.extend([""] * (len(header) - len(cells)))
+
+                row_dict = dict(zip(header, cells))
+
+                if (
+                    section == "calendar"
+                    and row_dict.get("journal_ref") in PLACEHOLDER_VALUES
+                ):
+                    row_dict["journal_ref"] = ""
+
+                if section == "journal" and row_dict.get("ref") in PLACEHOLDER_VALUES:
+                    row_dict["ref"] = ""
+
+                target["rows"].append(row_dict)
+
+            continue
+
+        if section == "model":
+            if subsection == "params":
+                if cells[0].lower() == "parameter":
+                    continue
+
+                if len(cells) >= 2:
+                    model_params[clean(cells[0])] = clean(cells[1])
+
+            elif subsection == "debt_rollforward":
+                if cells[0].lower() == "field":
+                    continue
+
+                if len(cells) >= 2:
+                    debt_rollforward[clean(cells[0])] = clean(cells[1])
+
+            elif subsection == "layer_d_open":
+                if cells[0].upper() == "ID":
+                    continue
+
+                if len(cells) > 5 and cells[5].upper() in {"OPEN", "IN_PROGRESS"}:
+                    open_layer_d.append(
+                        {
+                            "id": cells[0],
+                            "status": cells[5],
+                            "severity": cells[4] if len(cells) > 4 else "",
+                            "event": cells[2] if len(cells) > 2 else "",
+                        }
+                    )
+
+    return (
+        journal_rows,
+        calendar_rows,
+        credits_rows,
+        model_params,
+        debt_rollforward,
+        open_layer_d,
+    )
+
+
+def build_model_json(
+    model_params: dict[str, str], debt_rollforward: dict[str, str]
+) -> dict:
+    model: dict[str, object] = {}
+
+    for source_key, target_key in PARAM_MAP.items():
+        if source_key in model_params:
+            model[target_key] = model_params[source_key]
+
+    if "DebtBankTotalBalance" in debt_rollforward:
+        model["debt_bank_total_balance"] = debt_rollforward["DebtBankTotalBalance"]
+
+    model.setdefault("currency", "RUB")
+    model.setdefault("balance_scope", "ALL")
+    model.setdefault("debt_freshness", "FRESH")
+    model.setdefault("data_as_of_date", "")
+    model.setdefault("debt_as_of_date", "")
+    model.setdefault("debt_aggregate_next_payment_date", "")
+    model.setdefault("debt_aggregate_monthly_payment", "0")
+    model.setdefault("debt_bank_total_balance", "0")
+    model.setdefault("pil_critical", "10000")
+    model.setdefault("pil_safe", "15000")
+    model.setdefault("survival_floor", "400")
+    model.setdefault("arithmetic_residual_tolerance", "1.00")
+
+    # Эти пороги пока не лежат в USER DATA, но нужны validator'у.
+    # Позже вынесём их в отдельный config.
+    model.setdefault("discrepancy_rounding", "1.00")
+    model.setdefault("discrepancy_soft_max", "15.00")
+    model.setdefault("discrepancy_medium_max", "50.00")
+
+    rare_raw = model_params.get("RAREServiceCategories", "")
+    model["rare_service_categories"] = [
+        item.strip() for item in rare_raw.split(",") if item.strip()
+    ]
+
+    for source_key, target_key in (
+        ("FoodAliases", "food_aliases"),
+        ("HouseholdAliases", "household_aliases"),
+        ("HealthAliases", "health_aliases"),
+        ("CareAliases", "care_aliases"),
+    ):
+        raw = model_params.get(source_key, "")
+        model[target_key] = [item.strip() for item in raw.split(",") if item.strip()]
+
+    return model
+
+
+def main() -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+    if not INPUT_FILE.exists():
+        print(f"Не найден файл: {INPUT_FILE}")
+        print("Создай data/user_data.md и вставь туда блок USER DATA.")
+        return
+
+    text = INPUT_FILE.read_text(encoding="utf-8")
+
+    (
+        journal_rows,
+        calendar_rows,
+        credits_rows,
+        model_params,
+        debt_rollforward,
+        open_layer_d,
+    ) = parse_user_data(text)
+
+    write_csv(JOURNAL_OUT, journal_rows, JOURNAL_COLUMNS)
+    write_csv(CALENDAR_OUT, calendar_rows, CALENDAR_COLUMNS)
+    write_csv(CREDITS_OUT, credits_rows, CREDITS_COLUMNS)
+
+    model = build_model_json(model_params, debt_rollforward)
+    MODEL_OUT.write_text(
+        json.dumps(model, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+    print("CONVERTER")
+    print("=" * 40)
+    print(f"JOURNAL rows: {len(journal_rows)}")
+    print(f"CALENDAR rows: {len(calendar_rows)}")
+    print(f"CREDITS rows: {len(credits_rows)}")
+    print(f"MODEL keys: {len(model)}")
+
+    if open_layer_d:
+        print()
+        print("WARNING: открытый слой D не пуст:")
+        for item in open_layer_d:
+            print(f"- {item.get('id')} {item.get('status')} {item.get('event')}")
+
+    print()
+    print("Дальше запусти:")
+    print("python src/validate.py")
+
+
+if __name__ == "__main__":
+    main()
