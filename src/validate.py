@@ -256,10 +256,13 @@ def validate_model(model: dict) -> None:
         if key not in model:
             error(f"MODEL: отсутствует ключ '{key}'")
 
+    # R-DEF-03: пустой data_as_of_date = авто-режим —
+    # дату среза выводит dates.data_as_of_date() из последнего баланса журнала
     data_as_of = parse_date(
         model.get("data_as_of_date"),
         "data_as_of_date",
         "MODEL",
+        optional=True,
     )
 
     if data_as_of is not None:
