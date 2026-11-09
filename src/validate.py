@@ -7,7 +7,6 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 
@@ -53,16 +52,7 @@ ALLOWED_DEBT_FRESHNESS = {
     "NOT_APPLICABLE",
 }
 
-PLACEHOLDER_VALUES = {
-    "",
-    "—",
-    "–",
-    "-",
-    "None",
-    "null",
-    "n/a",
-    "na"
-}
+PLACEHOLDER_VALUES = {"", "—", "–", "-", "None", "null", "n/a", "na"}
 
 JOURNAL_COLUMNS = [
     "id",
@@ -148,7 +138,9 @@ def check_unicode_minus(path: Path, name: str) -> None:
         error(f"{name}: найден юникод-минус U+2212. Замени его на обычный дефис '-'")
 
 
-def read_csv(path: Path, required_columns: list[str], name: str) -> list[dict[str, str]]:
+def read_csv(
+    path: Path, required_columns: list[str], name: str
+) -> list[dict[str, str]]:
     if not path.exists():
         error(f"{name}: файл не найден: {path}")
         return []
@@ -188,7 +180,7 @@ def load_policy() -> dict:
         return {}
 
     return data
-    
+
 
 def load_model() -> dict:
     if not MODEL_FILE.exists():
@@ -278,7 +270,9 @@ def validate_model(model: dict) -> None:
     if debt_freshness not in ALLOWED_DEBT_FRESHNESS:
         error(f"MODEL: недопустимое debt_freshness: {debt_freshness}")
     elif debt_freshness == "STALE":
-        warning("MODEL: DebtFreshness = STALE. Для P1 это hard gate, но ролловер может быть справочным.")
+        warning(
+            "MODEL: DebtFreshness = STALE. Для P1 это hard gate, но ролловер может быть справочным."
+        )
 
     parse_date(model.get("debt_as_of_date"), "debt_as_of_date", "MODEL")
 
@@ -375,6 +369,7 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
             if kid:
                 known[kid] = kd
 
+    known_accepted = []
     started = False
     last_balance = None
     pending = Decimal("0")
@@ -421,7 +416,7 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
                         and abs_diff <= soft_max
                         and abs(abs_diff - known_amount) <= Decimal("0.01")
                     ):
-                        info(message + "; известное принятое расхождение")
+                        known_accepted.append((rid, abs_diff))
                     elif abs_diff <= soft_max:
                         warning(message + "; мягкое расхождение")
                     elif abs_diff <= medium_max:
@@ -432,10 +427,17 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
                 last_balance = balance
                 pending = Decimal("0")
 
+    if known_accepted:
+        items = "; ".join(f"{rid} = {amount} ₽" for rid, amount in known_accepted)
+        info(f"JOURNAL: известные принятые расхождения: {items}")
     if not started:
-        warning("JOURNAL: нет ни одного подтверждённого Balance; цепочка остатков не проверена")
+        warning(
+            "JOURNAL: нет ни одного подтверждённого Balance; цепочка остатков не проверена"
+        )
     elif pending != 0:
-        warning(f"JOURNAL: после последнего подтверждённого Balance есть непроведённые операции на {pending} ₽")
+        warning(
+            f"JOURNAL: после последнего подтверждённого Balance есть непроведённые операции на {pending} ₽"
+        )
 
     return ids
 
@@ -485,7 +487,11 @@ def validate_calendar(rows: list[dict[str, str]], journal_ids: set[str]) -> None
         if "EARLY_CONFIRMED" in flag and typ != "INCOME":
             warning(f"{context}: EARLY_CONFIRMED обычно применяется только к INCOME")
 
-        if lifecycle in {"CONFIRMED", "PLANNED"} and typ in {"ESSENT", "DEBT", "ONEOFF"}:
+        if lifecycle in {"CONFIRMED", "PLANNED"} and typ in {
+            "ESSENT",
+            "DEBT",
+            "ONEOFF",
+        }:
             date_key = dt.isoformat() if dt else str(row.get("date") or "").strip()
             key = (date_key, event, typ)
             future_mandatory.setdefault(key, []).append(row)
@@ -529,7 +535,9 @@ def validate_credits(rows: list[dict[str, str]], model: dict) -> None:
 
     expected_balance = dec_from_model(model, "debt_bank_total_balance", "0")
     expected_payment = dec_from_model(model, "debt_aggregate_monthly_payment", "0")
-    expected_next_date = str(model.get("debt_aggregate_next_payment_date") or "").strip()
+    expected_next_date = str(
+        model.get("debt_aggregate_next_payment_date") or ""
+    ).strip()
 
     tolerance = Decimal("0.01")
 
