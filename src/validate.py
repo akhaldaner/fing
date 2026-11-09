@@ -381,12 +381,15 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
 
         if not started:
             if balance is not None:
-                if pending != 0:
-                    message = "JOURNAL: операции до первого подтверждённого Balance не проверены в цепочке"
-                    if accept_history:
-                        info(message + "; принято как доверенная история")
-                    else:
-                        warning(message)
+                # accept_history=true (policy.json): доверенная история — молча.
+                # При false — warning: граница доверия зафиксирована в policy,
+                # а не дублируется в каждом прогоне.
+                if pending != 0 and not accept_history:
+                    warning(
+                        "JOURNAL: операции до первого подтверждённого Balance "
+                        "не проверены в цепочке (доверенная история отключена "
+                        "в policy.json)"
+                    )
 
                 started = True
                 last_balance = balance
