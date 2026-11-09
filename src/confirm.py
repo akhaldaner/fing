@@ -40,6 +40,15 @@ def fields(row_line):
     return [cell.strip() for cell in row_line.strip().strip("|").split("|")]
 
 
+def convert_and_validate(root):
+    """Запустить convert_user.py, затем validate.py; вернуть код возврата."""
+    for script in ("convert_user.py", "validate.py"):
+        result = subprocess.run([sys.executable, str(root / "src" / script)])
+        if result.returncode != 0:
+            return result.returncode
+    return 0
+
+
 def run(root):
     """Дописать CONF-строку за сегодня, затем конвертировать и проверить."""
     src = root / "data" / SOURCE_NAME
@@ -83,8 +92,4 @@ def run(root):
     print(f"  {new_line.strip()}")
 
     # цепочка: исходник -> convert_user.py -> validate.py
-    for script in ("convert_user.py", "validate.py"):
-        result = subprocess.run([sys.executable, str(root / "src" / script)])
-        if result.returncode != 0:
-            return result.returncode
-    return 0
+    return convert_and_validate(root)

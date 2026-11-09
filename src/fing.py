@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import confirm
+import entry
 import dashboard
 import messages
 
@@ -33,11 +34,13 @@ def main(argv):
         print(messages.USAGE)
         return 2
     command = argv[1].strip().lower()
-    if command not in ("прогноз", "доклад", "подтверди"):
+    if command not in ("прогноз", "доклад", "подтверди", "запись"):
         print(messages.UNKNOWN_COMMAND.format(cmd=command))
         return 2
     if command == "подтверди":
         return confirm.run(ROOT)
+    if command == "запись":
+        return entry.run(ROOT)
 
     model, journal, calendar_rows, credits_rows = load_data()
     ctx = dashboard.gather(model, journal, calendar_rows, credits_rows)
