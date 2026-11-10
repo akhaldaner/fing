@@ -1,8 +1,11 @@
 """Команда «запись»: интерактивное добавление операции (Шаги 8.1–8.3, Фаза А.1).
 
-Типы: расход REG, доход INCOME, закупка впрок STOCK/RARE.
+Типы: расход REG, доход INCOME, закупка впрок STOCK/RARE,
+обязательное ESSENT, разовая ONEOFF, снимок бонусов INFO (А.2–А.3).
 Расход и закупка: категория опознаётся по алиасам MODEL (consumption);
 для закупки дополнительно спрашиваются период (21d/12m) и дата начала.
+ESSENT/ONEOFF — свободный текст; INFO: Amount=0, баланс не меняется,
+новое значение бонусного счёта — в колонку Cashback (§9.2).
 Строка дописывается в data/user_data.md, затем convert -> validate.
 
 Фаза А.1: сборка строки вынесена в чистые функции build_line / next_balance /
@@ -100,11 +103,14 @@ TYPE_ALIASES = {
     "обязательный": "ESSENT",
     "разовая": "ONEOFF",
     "разовое": "ONEOFF",
+    "кэшбэк": "INFO",
+    "бонус": "INFO",
+    "info": "INFO",
 }
 
 
 def resolve_type(raw):
-    """'обязательство' -> 'ESSENT'; None — алиас не опознан."""
+    """Алиас -> канонический тип ('кэшбэк' -> 'INFO'); None — не опознан."""
     return TYPE_ALIASES.get(raw.strip().lower())
 
 
@@ -129,6 +135,24 @@ def ask_amount(prompt):
         print(messages.AMOUNT_NOT_POSITIVE)
         return None
     return amount
+
+
+def ask_cashback():
+    """Снимок бонусного счёта (§9.2); None — ввод невалиден.
+
+    Нуль допустим: банк вправе показать пустой бонусный счёт —
+    это валидный снимок. Отрицательное отвергаем.
+    """
+    raw = input(messages.CASHBACK_PROMPT).strip().replace(",", ".")
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
+        print(messages.NOT_A_NUMBER.format(raw=raw))
+        return None
+    if value < 0:
+        print(messages.CASHBACK_NEGATIVE)
+        return None
+    return raw
 
 
 def ask_period():
@@ -206,7 +230,7 @@ def run(root):
     model = json.loads((root / "data" / "model.json").read_text(encoding="utf-8"))
 
     sign = "+"
-    period, start = "", ""
+    period, start, cashback = "", "", ""
     if op_type == "INCOME":
         category = input(messages.INCOME_CATEGORY_PROMPT).strip()
         eff_category = "—"
@@ -217,6 +241,14 @@ def run(root):
         eff_category = "—"
         sign = "-"
         amount = ask_amount(messages.AMOUNT_PROMPT)
+    elif op_type == "INFO":
+        # §9.2: Amount = 0, Balance не меняется, Cashback = новый снимок
+        category = "кэшбэк"
+        eff_category = "—"
+        cashback = ask_cashback()
+        if cashback is None:
+            return 1
+        amount = Decimal("0.00")
     else:
         category = input(messages.CATEGORY_PROMPT).strip()
         component = consumption.resolve_component({"category": category}, model)
@@ -261,6 +293,7 @@ def run(root):
         period=period,
         start=start,
         balance=new_balance,
+        cashback=cashback,
         comment=comment,
     )
     return append_and_publish(root, src, lines, rows, new_line)
