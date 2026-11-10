@@ -155,7 +155,10 @@ MEDIUM_PROBLEMS = "Открытые проблемы, средний приор�
 NO_PROBLEMS = "—"
 
 # --- CLI (Шаг 7) ---
-USAGE = "Использование: python3 src/fing.py прогноз|доклад|подтверди|запись"
+USAGE = (
+    "Использование: python3 src/fing.py "
+    "прогноз|доклад|подтверди|запись|исправь|перекласс"
+)
 UNKNOWN_COMMAND = "Неизвестная команда: {cmd}"
 SOURCE_NOT_FOUND = "Исходник журнала не найден: data/user_data.md"
 NOTHING_TO_CONFIRM = "Сегодня уже есть запись в журнале — подтверждать нечего"
@@ -187,6 +190,23 @@ INCOME_CATEGORY_PROMPT = "Источник дохода: "
 AMOUNT_INCOME_PROMPT = "Сумма дохода (руб): "
 CASHBACK_PROMPT = "Снимок бонусного счёта, ₽ (только число): "
 CASHBACK_NEGATIVE = "Снимок не может быть отрицательным"
+
+# --- Команды исправлений §9.7 (А.4.3) ---
+CORRECT_ID_PROMPT = "ID исходной строки (A-ГГГГММДД-NN): "
+CORRECT_NOT_FOUND = "Строка {rid} не найдена в журнале — исправление отменено"
+CORRECT_IS_CORRECTION = (
+    "Строка {rid} — сама корректировка; исправлять можно только исходные операции"
+)
+CORRECT_BAD_TYPE = "Тип {typ} не исправляется (у INFO нет суммы операции)"
+CORRECT_AMOUNT_PROMPT = "Правильная сумма (руб): "
+CORRECT_SAME_AMOUNT = "Сумма совпадает с исходной — исправление не нужно"
+CORRECT_ADDED = "Исправление записано (reverse+new, §9.7):"
+RECLASS_ID_PROMPT = "ID исходной строки (только REG/STOCK/RARE): "
+RECLASS_BAD_TYPE = "Тип {typ} не переклассифицируется (только REG/STOCK/RARE)"
+RECLASS_EFF_PROMPT = "Новая категория (Еда/Хозяйство/Здоровье/Уход): "
+RECLASS_EFF_UNKNOWN = "Неизвестная категория: {raw} — введи одну из: {options}"
+RECLASS_SAME_EFF = "Категория совпадает с исходной — RECLASS не нужен"
+RECLASS_ADDED = "Переклассификация записана (RECLASS, §9.7):"
 PERIOD_PROMPT = "Период потребления (например 21d — дни, 12m — месяцы): "
 PERIOD_INVALID = (
     "Период не распознан: {raw} — формат: число + d или m (например 21d, 12m)"
