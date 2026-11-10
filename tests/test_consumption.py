@@ -217,5 +217,83 @@ class RareCoverageTest(unittest.TestCase):
                 self.assertLess(diff, Decimal("0.01"))
 
 
+class ReclassLFactTest(unittest.TestCase):
+    """§17-21: RECLASS по ID — банк не меняется, эффективная категория меняется."""
+
+    AS_OF = date(2027, 1, 31)
+
+    def test_reclass_moves_reg_to_new_component(self):
+        """REG 100 ₽ была «Едой»; RECLASS → «Хозяйство»: consumed по еде 0,
+        по хозяйству 100. Суммарно потребление 100 — RECLASS сам денег
+        не добавляет (банк не меняется)."""
+        journal = [
+            dict(jrow("REG", "synfood", "Еда", "100.00", day="2027-01-10"), id="SYN-1"),
+            dict(
+                jrow(
+                    "RECLASS", "synfood→synhouse", "Хозяйство", "0.00", day="2027-01-20"
+                ),
+                id="SYN-R1",
+                sign="",
+                ref="SYN-1",
+            ),
+        ]
+        consumed, _, _ = consumption.remaining_norm(journal, MODEL, self.AS_OF)
+        self.assertEqual(consumed["COMP_FOOD"], ZERO)
+        self.assertEqual(consumed["COMP_HOUSEHOLD"], Decimal("100"))
+        total = sum(consumed.values(), ZERO)
+        self.assertEqual(total, Decimal("100"))
+
+    def test_last_reclass_wins(self):
+        """§9.7: два RECLASS на одну строку — действует последний
+        по порядку внесения в JOURNAL."""
+        journal = [
+            dict(jrow("REG", "synfood", "Еда", "100.00", day="2027-01-10"), id="SYN-1"),
+            dict(
+                jrow("RECLASS", "", "Хозяйство", "0.00", day="2027-01-20"),
+                id="SYN-R1",
+                sign="",
+                ref="SYN-1",
+            ),
+            dict(
+                jrow("RECLASS", "", "Здоровье", "0.00", day="2027-01-21"),
+                id="SYN-R2",
+                sign="",
+                ref="SYN-1",
+            ),
+        ]
+        consumed, _, _ = consumption.remaining_norm(journal, MODEL, self.AS_OF)
+        self.assertEqual(consumed["COMP_HEALTH"], Decimal("100"))
+        self.assertEqual(consumed["COMP_HOUSEHOLD"], ZERO)
+
+    def test_reclass_moves_prepaid_drawdown(self):
+        """RECLASS на STOCK: едовая закупка становится хозяйственной —
+        таяние идёт уже по новому компоненту (EffCategory для L_fact, §9.7)."""
+        journal = [
+            dict(
+                jrow(
+                    "STOCK",
+                    "synfood",
+                    "Еда",
+                    "3100.00",
+                    period="31d",
+                    start="2027-01-01",
+                    day="2027-01-01",
+                ),
+                id="SYN-1",
+            ),
+            dict(
+                jrow("RECLASS", "", "Хозяйство", "0.00", day="2027-01-02"),
+                id="SYN-R1",
+                sign="",
+                ref="SYN-1",
+            ),
+        ]
+        items = consumption.active_prepaid(
+            journal, MODEL, date(2027, 1, 1), date(2027, 1, 31)
+        )
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["component"], "COMP_HOUSEHOLD")
+
+
 if __name__ == "__main__":
     unittest.main()

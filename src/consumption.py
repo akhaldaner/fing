@@ -76,6 +76,33 @@ def resolve_component(row, model):
     return None
 
 
+def reclass_overrides(journal_rows):
+    """§9.7: {id исходной строки: EffCategory последнего RECLASS}.
+
+    RECLASS не трогает деньги — он переназначает категорию, которую модель
+    использует для L_fact. Порядок журнала = порядок внесения: на одну
+    исходную строку побеждает последний RECLASS.
+    """
+    overrides = {}
+    for row in journal_rows:
+        if (row.get("type") or "").strip().upper() != "RECLASS":
+            continue
+        ref = (row.get("ref") or "").strip()
+        eff = (row.get("eff_category") or "").strip()
+        if ref and eff:
+            overrides[ref] = eff
+    return overrides
+
+
+def apply_reclass(row, overrides):
+    """Строка с eff_category последнего RECLASS (§9.7) — для L_fact."""
+    rid = (row.get("id") or "").strip()
+    if rid in overrides:
+        row = dict(row)
+        row["eff_category"] = overrides[rid]
+    return row
+
+
 def is_provisional(row):
     return PROVISIONAL_TAG in (row.get("comment") or "").lower()
 
@@ -98,6 +125,7 @@ def active_prepaid(journal_rows, model, start_day, h_forecast):
     категория опознана (§6.1.1), покрытие пересекается с окном прогноза.
     """
     items = []
+    overrides = reclass_overrides(journal_rows)  # §9.7: последний RECLASS
     for row in journal_rows:
         if (row.get("type") or "").strip().upper() not in ("STOCK", "RARE"):
             continue
@@ -106,7 +134,7 @@ def active_prepaid(journal_rows, model, start_day, h_forecast):
             continue
         if is_provisional(row) or is_rare_service(row, model):
             continue
-        component = resolve_component(row, model)
+        component = resolve_component(apply_reclass(row, overrides), model)
         if component is None:
             continue  # здесь по спеке вопрос пользователю; пока пропуск
         amount = Decimal((row.get("amount") or "0").strip())
@@ -223,14 +251,15 @@ def remaining_norm(journal_rows, model, as_of):
     month_start = as_of.replace(day=1)
     consumed = {c: Decimal("0") for c in COMPONENTS}
 
-    # REG — прямые траты месяца
+    # REG — прямые траты месяца (категория — с учётом RECLASS, §9.7)
+    overrides = reclass_overrides(journal_rows)
     for row in journal_rows:
         when = date.fromisoformat((row.get("date") or "").strip())
         if when < month_start or when > as_of:
             continue
         if (row.get("type") or "").strip().upper() != "REG":
             continue
-        component = resolve_component(row, model)
+        component = resolve_component(apply_reclass(row, overrides), model)
         if component is not None:
             consumed[component] += Decimal((row.get("amount") or "0").strip())
 
