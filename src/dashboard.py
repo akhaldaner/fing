@@ -22,6 +22,22 @@ def money(value):
     return value.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
 
 
+def latest_cashback(journal):
+    """Последний зафиксированный снимок бонусного счёта (§9.2, DS-16).
+
+    Пустая Cashback — «не зафиксировано», а не ноль: такая строка не
+    затирает предыдущий снимок (§17-30: пустой не наследуется
+    принудительно). Возвращает (Decimal, дата-строка); если снимков
+    нет — (0, "").
+    """
+    cashback, cashback_date = Decimal("0"), ""
+    for row in journal:
+        raw = (row.get("cashback") or "").strip()
+        if raw:
+            cashback, cashback_date = Decimal(raw), row["date"].strip()
+    return cashback, cashback_date
+
+
 def gather(model, journal, calendar_rows, credits_rows):
     """Собрать все показатели дашборда в один словарь-контекст."""
     as_of = dates.data_as_of_date(model, journal)
@@ -71,12 +87,8 @@ def gather(model, journal, calendar_rows, credits_rows):
     consumed, remaining, total_left = consumption.remaining_norm(journal, model, as_of)
     spent_mtd = sum(consumed.values(), Decimal("0"))
 
-    # бонусный счёт: последняя непустая Cashback в журнале
-    cashback, cashback_date = Decimal("0"), ""
-    for row in journal:
-        raw = (row.get("cashback") or "").strip()
-        if raw:
-            cashback, cashback_date = Decimal(raw), row["date"].strip()
+    # бонусный счёт: последняя непустая Cashback в журнале (§9.2, DS-16)
+    cashback, cashback_date = latest_cashback(journal)
 
     # нормы дня по месяцам горизонта (DS-15)
     month_norms = {}
@@ -290,8 +302,9 @@ def _first_payment_dates(by_date, start_day):
             early, scheduled, regular, deferred = forecast.split_day(events)
             if mandatory is None and scheduled + deferred < 0:
                 mandatory = day
-            if debt is None and any((r.get("type") or "").strip().upper() == "DEBT"
-                                    for r in events):
+            if debt is None and any(
+                (r.get("type") or "").strip().upper() == "DEBT" for r in events
+            ):
                 debt = day
         day += timedelta(days=1)
     return mandatory, debt
@@ -303,8 +316,9 @@ def full_report(ctx, model):
     dim = consumption.days_in_month(ctx["as_of"])
     norm_base = l_norm_total / dim
     norm_safe = norm_base * (1 + ctx["buffer"])
-    norm_status = (messages.CALIBRATED if ctx["full_months"] >= 3
-                   else messages.LOW_CONFIDENCE)
+    norm_status = (
+        messages.CALIBRATED if ctx["full_months"] >= 3 else messages.LOW_CONFIDENCE
+    )
     by_day = {row["date"]: row for row in ctx["worksheet"]}
 
     def close_on(day):
@@ -318,17 +332,30 @@ def full_report(ctx, model):
 
     # статус досрочки — тот же, что в быстром дашборде
     gate = first_failed_gate(model, ctx["em_active"])
-    max_prepay = max_prepay_possible(ctx["current_floor"], ctx["next_regular"],
-                                     ctx["pillow_worst"], Decimal(model["pil_safe"]),
-                                     gate)
-    gate_labels = {"HG-01": messages.GATE_HG01, "HG-02": messages.GATE_HG02,
-                   "HG-05": messages.GATE_HG05}
-    blocker = (gate_labels.get(gate, messages.BLOCKER_NONE) if gate
-               else messages.BLOCKER_NONE)
-    prepay_status = (messages.PREPAY_FROZEN if gate is not None
-                     else (messages.PREPAY_YES if max_prepay >= Decimal(
-                               model.get("min_meaningful_prepay", "5000"))
-                           else messages.PREPAY_NO))
+    max_prepay = max_prepay_possible(
+        ctx["current_floor"],
+        ctx["next_regular"],
+        ctx["pillow_worst"],
+        Decimal(model["pil_safe"]),
+        gate,
+    )
+    gate_labels = {
+        "HG-01": messages.GATE_HG01,
+        "HG-02": messages.GATE_HG02,
+        "HG-05": messages.GATE_HG05,
+    }
+    blocker = (
+        gate_labels.get(gate, messages.BLOCKER_NONE) if gate else messages.BLOCKER_NONE
+    )
+    prepay_status = (
+        messages.PREPAY_FROZEN
+        if gate is not None
+        else (
+            messages.PREPAY_YES
+            if max_prepay >= Decimal(model.get("min_meaningful_prepay", "5000"))
+            else messages.PREPAY_NO
+        )
+    )
     fresh = model.get("debt_freshness", "").upper() != "STALE"
 
     print(f"\n=== {messages.SECTION_MONEY} ===")
@@ -336,8 +363,10 @@ def full_report(ctx, model):
     print(f"{messages.BALANCE_DATE}: {ctx['as_of']:%d.%m.%Y}")
     print(f"{messages.COMMITTED}: 0.00 ₽")
     print(f"{messages.FREE_MONEY}: {money(ctx['available'])} ₽")
-    print(f"{messages.BONUS_LINE}: {money(ctx['cashback'])} "
-          f"на {cb_date:%d.%m.%Y}. {messages.NOT_RUBLES}.")
+    print(
+        f"{messages.BONUS_LINE}: {money(ctx['cashback'])} "
+        f"на {cb_date:%d.%m.%Y}. {messages.NOT_RUBLES}."
+    )
 
     print(f"\n=== {messages.SECTION_LIVING} ===")
     print(f"{messages.L_NORM_MONTH}: {money(l_norm_total)} ₽")
@@ -358,15 +387,23 @@ def full_report(ctx, model):
     print(f"\n=== {messages.SECTION_FORECAST} ===")
     print(f"{messages.PILLOW_WORST_LABEL}: {money(ctx['pillow_worst'])} ₽")
     print(f"{messages.WORST_DAY_LABEL}: {ctx['h_emergency']:%d.%m.%Y}")
-    print(f"{messages.PROJ_MONTH_END}: {money(close_on(month_end))} ₽ "
-          f"({month_end:%d.%m.%Y})")
-    print(f"{messages.PROJ_NEXT_INCOME}: {money(close_on(ctx['income_date']))} ₽ "
-          f"({ctx['income_date']:%d.%m.%Y})")
-    print(f"{messages.PROJ_NEXT_DEBT}: {money(close_on(debt_date))} ₽ "
-          f"({debt_date:%d.%m.%Y})")
-    print(f"{messages.CLOSING_BALANCE_R}: "
-          f"{money(Decimal(by_day[max(by_day)]['cash_close']))} ₽ "
-          f"({ctx['h_forecast']})")
+    print(
+        f"{messages.PROJ_MONTH_END}: {money(close_on(month_end))} ₽ "
+        f"({month_end:%d.%m.%Y})"
+    )
+    print(
+        f"{messages.PROJ_NEXT_INCOME}: {money(close_on(ctx['income_date']))} ₽ "
+        f"({ctx['income_date']:%d.%m.%Y})"
+    )
+    print(
+        f"{messages.PROJ_NEXT_DEBT}: {money(close_on(debt_date))} ₽ "
+        f"({debt_date:%d.%m.%Y})"
+    )
+    print(
+        f"{messages.CLOSING_BALANCE_R}: "
+        f"{money(Decimal(by_day[max(by_day)]['cash_close']))} ₽ "
+        f"({ctx['h_forecast']})"
+    )
     print(f"{messages.RESIDUAL_CLOSING}: {money(ctx['res_c'])} ₽")
     print(f"{messages.RESIDUAL_WORST}: {money(ctx['res_w'])} ₽")
     print(f"{messages.NEXT_INCOME_R}: {ctx['income_date']:%d.%m.%Y}")
@@ -377,8 +414,10 @@ def full_report(ctx, model):
     print(f"\n=== {messages.SECTION_DEBT} ===")
     print(f"{messages.DEBT_TOTAL}: {money(ctx['debt_total'])} ₽")
     print(f"{messages.PAYOFF_QUEUE}: {ctx['queue']}")
-    print(f"{messages.DEBT_DATA}: "
-          f"{messages.DEBT_FRESH if fresh else messages.DEBT_STALE}")
+    print(
+        f"{messages.DEBT_DATA}: "
+        f"{messages.DEBT_FRESH if fresh else messages.DEBT_STALE}"
+    )
     print(f"{messages.PREPAY_STATUS}: {prepay_status}")
     print(f"{messages.MAX_PREPAY}: {money(max_prepay)} ₽")
     print(f"{messages.PREPAY_BLOCKER}: {blocker}")

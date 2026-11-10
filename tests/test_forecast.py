@@ -133,5 +133,23 @@ class ArithmeticCheckTest(unittest.TestCase):
         self.assertEqual(res_w, Decimal("0"))
 
 
+class CashbackNotInForecastTest(unittest.TestCase):
+    """§17-30: бонусы не участвуют в рублёвом прогнозе."""
+
+    def test_info_event_not_a_flow(self):
+        """INFO нет среди FLOW_TYPES — событие-кэшбэк даже
+        с lifecycle=CONFIRMED не входит в денежный поток."""
+        events = [event(DAY1, "INFO", "0")]
+        self.assertEqual(forecast.active_events(events), [])
+
+    def test_cashback_field_does_not_move_cash(self):
+        """Поле cashback в событии игнорируется расчётом: деньги двигает
+        только amount. Огромный «бонусный счёт» не спасает от расхода."""
+        events = [event(DAY1, "ESSENT", "-100")]
+        events[0]["cashback"] = "99999"
+        row = worksheet_for(events, DAY1, 1)[0]
+        self.assertEqual(row["cash_close"], Decimal("1900"))
+
+
 if __name__ == "__main__":
     unittest.main()

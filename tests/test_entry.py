@@ -135,5 +135,44 @@ class ResolveTypeTest(unittest.TestCase):
         self.assertIsNone(entry.resolve_type("спам"))
 
 
+class InfoEntryTest(unittest.TestCase):
+    """А.3, §17-16: INFO-кэшбэк — рублёвый остаток не меняется,
+    снимок бонусов живёт в своей колонке (§9.2)."""
+
+    def test_info_aliases(self):
+        """'кэшбэк' и 'бонус' опознаются как INFO."""
+        self.assertEqual(entry.resolve_type("кэшбэк"), "INFO")
+        self.assertEqual(entry.resolve_type("бонус"), "INFO")
+
+    def test_info_line_layout(self):
+        """INFO-строка: Amount = 0.00, баланс прежний, Cashback = снимок,
+        13 колонок — формат совместим с парсером (§9.1)."""
+        line = entry.build_line(
+            "SYN-INFO-01",
+            "2027-01-02",
+            "+",
+            "INFO",
+            "кэшбэк",
+            "—",
+            Decimal("0.00"),
+            balance="5000.00",
+            cashback="1234.56",
+            comment="начисление за январь",
+        )
+        cells = confirm.fields(line)
+        self.assertEqual(len(cells), 13)
+        self.assertEqual(cells[6], "0.00")  # Amount не двигает деньги
+        self.assertEqual(cells[9], "5000.00")  # Balance не изменился
+        self.assertEqual(cells[10], "1234.56")  # Cashback = новый снимок
+
+    def test_info_keeps_balance(self):
+        """§17-16: нулевая сумма не двигает остаток ни в одну сторону."""
+        for sign in ("+", "-"):
+            self.assertEqual(
+                entry.next_balance("5000.00", sign, Decimal("0.00")),
+                Decimal("5000.00"),
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
