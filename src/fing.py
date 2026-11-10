@@ -10,8 +10,9 @@ import sys
 from pathlib import Path
 
 import confirm
-import entry
+import correct
 import dashboard
+import entry
 import messages
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,13 +35,24 @@ def main(argv):
         print(messages.USAGE)
         return 2
     command = argv[1].strip().lower()
-    if command not in ("прогноз", "доклад", "подтверди", "запись"):
+    if command not in (
+        "прогноз",
+        "доклад",
+        "подтверди",
+        "запись",
+        "исправь",
+        "перекласс",
+    ):
         print(messages.UNKNOWN_COMMAND.format(cmd=command))
         return 2
     if command == "подтверди":
         return confirm.run(ROOT)
     if command == "запись":
         return entry.run(ROOT)
+    if command == "исправь":
+        return correct.run_fix(ROOT)
+    if command == "перекласс":
+        return correct.run_reclass(ROOT)
 
     model, journal, calendar_rows, credits_rows = load_data()
     ctx = dashboard.gather(model, journal, calendar_rows, credits_rows)

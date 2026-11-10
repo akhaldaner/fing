@@ -225,8 +225,11 @@ def parse_user_data(
             else:
                 header = target["header"]
 
-                if len(cells) < len(header):
-                    cells.extend([""] * (len(header) - len(cells)))
+                if len(cells) != len(header):
+                    raise SystemExit(
+                        f"ОШИБКА: секция {section.upper()}, ячеек {len(cells)} "
+                        f"вместо {len(header)}: {line.strip()[:80]}"
+                    )
 
                 row_dict = dict(zip(header, cells))
 
