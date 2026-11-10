@@ -89,17 +89,32 @@ def last_balance(rows):
     return balance
 
 
+TYPE_ALIASES = {
+    "расход": "REG",
+    "-": "REG",
+    "доход": "INCOME",
+    "+": "INCOME",
+    "закупка": "PREPAID",
+    "впрок": "PREPAID",
+    "обязательство": "ESSENT",
+    "обязательный": "ESSENT",
+    "разовая": "ONEOFF",
+    "разовое": "ONEOFF",
+}
+
+
+def resolve_type(raw):
+    """'обязательство' -> 'ESSENT'; None — алиас не опознан."""
+    return TYPE_ALIASES.get(raw.strip().lower())
+
+
 def ask_type():
-    """'расход' -> 'REG', 'доход' -> 'INCOME', 'закупка' -> 'PREPAID'."""
-    raw = input(messages.TYPE_PROMPT).strip().lower()
-    if raw in ("расход", "-"):
-        return "REG"
-    if raw in ("доход", "+"):
-        return "INCOME"
-    if raw in ("закупка", "впрок"):
-        return "PREPAID"
-    print(messages.TYPE_UNKNOWN.format(raw=raw))
-    return None
+    """Спросить тип операции; None — алиас не опознан."""
+    raw = input(messages.TYPE_PROMPT).strip()
+    op_type = resolve_type(raw)
+    if op_type is None:
+        print(messages.TYPE_UNKNOWN.format(raw=raw))
+    return op_type
 
 
 def ask_amount(prompt):
@@ -196,6 +211,12 @@ def run(root):
         category = input(messages.INCOME_CATEGORY_PROMPT).strip()
         eff_category = "—"
         amount = ask_amount(messages.AMOUNT_INCOME_PROMPT)
+    elif op_type in ("ESSENT", "ONEOFF"):
+        # §9: категория — свободный текст, по алиасам MODEL не опознаётся
+        category = input(messages.CATEGORY_PROMPT).strip()
+        eff_category = "—"
+        sign = "-"
+        amount = ask_amount(messages.AMOUNT_PROMPT)
     else:
         category = input(messages.CATEGORY_PROMPT).strip()
         component = consumption.resolve_component({"category": category}, model)
