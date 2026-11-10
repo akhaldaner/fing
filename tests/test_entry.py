@@ -1,0 +1,124 @@
+"""Тесты Фазы А.1 для src/entry.py: чистые сборщики строк журнала."""
+
+import sys
+import unittest
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]  # корень проекта (папка fing)
+sys.path.insert(0, str(ROOT / "src"))  # чтобы видеть модули src/
+
+import confirm  # noqa: E402
+import entry  # noqa: E402
+
+
+class BuildLineTest(unittest.TestCase):
+    """Сборка строки JOURNAL в формате §9.1."""
+
+    def test_minimal_reg_row(self):
+        """Минимальная REG-строка: только обязательные колонки."""
+        line = entry.build_line(
+            "A-20270110-01",
+            "2027-01-10",
+            "-",
+            "REG",
+            "synfood",
+            "Еда",
+            Decimal("1500.00"),
+            balance="98500.00",
+            comment="тест",
+        )
+        self.assertEqual(
+            line,
+            "| A-20270110-01 | 2027-01-10 | - | REG | synfood | Еда "
+            "| 1500.00 |  |  | 98500.00 |  |  | тест |",
+        )
+
+    def test_stock_row_with_period_and_start(self):
+        """STOCK-строка: период и дата начала покрытия на месте."""
+        line = entry.build_line(
+            "A-20270112-01",
+            "2027-01-12",
+            "-",
+            "STOCK",
+            "synhouse",
+            "Хозяйство",
+            Decimal("6200.00"),
+            period="31d",
+            start="2027-01-12",
+            balance="92300.00",
+        )
+        self.assertEqual(
+            line,
+            "| A-20270112-01 | 2027-01-12 | - | STOCK | synhouse "
+            "| Хозяйство | 6200.00 | 31d | 2027-01-12 | 92300.00 "
+            "|  |  |  |",
+        )
+
+    def test_row_splits_into_13_cells(self):
+        """Собранная строка режется на 13 ячеек — формат совместим с парсером."""
+        line = entry.build_line(
+            "A-20270110-01",
+            "2027-01-10",
+            "-",
+            "REG",
+            "synfood",
+            "Еда",
+            Decimal("1500.00"),
+            balance="98500.00",
+            comment="тест",
+        )
+        cells = confirm.fields(line)
+        self.assertEqual(len(cells), 13)
+        self.assertEqual(cells[0], "A-20270110-01")
+        self.assertEqual(cells[9], "98500.00")  # Balance — десятая колонка
+
+
+class NextBalanceTest(unittest.TestCase):
+    """Баланс после операции (D-002: Decimal из строк)."""
+
+    def test_expense_decreases(self):
+        self.assertEqual(
+            entry.next_balance("100000.00", "-", Decimal("1500.00")),
+            Decimal("98500.00"),
+        )
+
+    def test_income_increases(self):
+        self.assertEqual(
+            entry.next_balance("98500.00", "+", Decimal("50000.00")),
+            Decimal("148500.00"),
+        )
+
+    def test_accepts_string_balance(self):
+        """last_balance() возвращает строку из файла — функция переваривает."""
+        self.assertEqual(
+            entry.next_balance("100.50", "-", Decimal("0.50")),
+            Decimal("100.00"),
+        )
+
+
+class ParseEconDateTest(unittest.TestCase):
+    """Валидация экономической даты (подключится в А.2)."""
+
+    def test_today_accepted(self):
+        today = date(2027, 1, 10)
+        self.assertEqual(entry.parse_econ_date("2027-01-10", today), today)
+
+    def test_past_accepted(self):
+        today = date(2027, 1, 10)
+        self.assertEqual(entry.parse_econ_date("2027-01-05", today), date(2027, 1, 5))
+
+    def test_future_rejected(self):
+        today = date(2027, 1, 10)
+        self.assertIsNone(entry.parse_econ_date("2027-01-11", today))
+
+    def test_garbage_rejected(self):
+        today = date(2027, 1, 10)
+        for raw in ("вчера", "2027-13-01", "10.01.2027", ""):
+            with self.subTest(raw=raw):
+                self.assertIsNone(entry.parse_econ_date(raw, today))
+
+
+if __name__ == "__main__":
+    unittest.main()
