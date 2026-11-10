@@ -277,6 +277,69 @@ def validate_model(model: dict) -> None:
     parse_date(model.get("debt_as_of_date"), "debt_as_of_date", "MODEL")
 
 
+def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
+    """Проверки исправлений §9.7 (чистая функция, §17-20/21/36).
+
+    R-JOURNAL-03: Ref обязателен при отмене ошибки или RECLASS и должен
+    указывать на существующую строку журнала. RECLASS: Sign пустой,
+    Amount = 0, Balance пустой (не меняет остаток), EffCategory обязателен.
+    Любая корректировка по Ref не фиксирует Balance (пустой, D-021).
+    Возвращает список сообщений об ошибках — без печати и глобалок.
+    """
+    problems = []
+
+    for row in rows:
+        rid = str(row.get("id") or "").strip()
+        typ = str(row.get("type") or "").strip().upper()
+        sign = str(row.get("sign") or "").strip()
+        ref = str(row.get("ref") or "").strip()
+        eff = str(row.get("eff_category") or "").strip()
+        balance_raw = str(row.get("balance") or "").strip()
+
+        amount_raw = str(row.get("amount") or "").strip()
+        try:
+            amount = Decimal(amount_raw) if amount_raw else None
+        except InvalidOperation:
+            amount = None  # нечисловой amount ловит parse_decimal раньше
+
+        if typ == "RECLASS":
+            if sign:
+                problems.append(
+                    f"JOURNAL {rid}: RECLASS — Sign должен быть пустым (§9.7)"
+                )
+            if amount is not None and amount != 0:
+                problems.append(
+                    f"JOURNAL {rid}: RECLASS — Amount должен быть 0.00 (§17-36)"
+                )
+            if balance_raw:
+                problems.append(
+                    f"JOURNAL {rid}: RECLASS — Balance должен быть пустым "
+                    f"(RECLASS не меняет остаток, §17-36)"
+                )
+            if not eff:
+                problems.append(
+                    f"JOURNAL {rid}: RECLASS — обязателен EffCategory (§9.7)"
+                )
+            if not ref:
+                problems.append(
+                    f"JOURNAL {rid}: RECLASS — обязателен Ref на исходную "
+                    f"строку (R-JOURNAL-03)"
+                )
+
+        if ref:
+            if ref not in ids:
+                problems.append(
+                    f"JOURNAL {rid}: Ref={ref} не найден в JOURNAL (R-JOURNAL-03)"
+                )
+            elif balance_raw:
+                problems.append(
+                    f"JOURNAL {rid}: корректировка по Ref не должна "
+                    f"фиксировать Balance — пустой (§9.7, D-021)"
+                )
+
+    return problems
+
+
 def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
     ids: set[str] = set()
 
@@ -295,7 +358,11 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
         else:
             ids.add(rid)
 
-    # 2. Поля и подготовка для балансовой цепочки
+    # 2. Исправления §9.7 (R-JOURNAL-03): RECLASS и корректировки по Ref
+    for problem in correction_errors(rows, ids):
+        error(problem)
+
+    # 3. Поля и подготовка для балансовой цепочки
     prepared = []
 
     for row in rows:
@@ -315,8 +382,8 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
         if typ not in ALLOWED_JOURNAL_TYPES:
             error(f"{context}: недопустимый type: {typ}")
 
-        if sign not in {"+", "-"}:
-            error(f"{context}: sign должен быть '+' или '-'")
+        if sign not in {"+", "-"} and typ != "RECLASS":
+            error(f"{context}: sign должен быть '+' или '-' (у RECLASS — пустой)")
 
         if amount is not None:
             if typ in {"INFO", "RECLASS"}:
@@ -344,7 +411,7 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
             }
         )
 
-    # 3. Балансовая цепочка
+    # 4. Балансовая цепочка
     rounding = dec_from_model(model, "discrepancy_rounding", "1")
     soft_max = dec_from_model(model, "discrepancy_soft_max", "15")
     medium_max = dec_from_model(model, "discrepancy_medium_max", "50")
