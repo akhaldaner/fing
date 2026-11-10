@@ -1,9 +1,13 @@
-"""Команда «запись»: интерактивное добавление операции (Шаги 8.1–8.3).
+"""Команда «запись»: интерактивное добавление операции (Шаги 8.1–8.3, Фаза А.1).
 
 Типы: расход REG, доход INCOME, закупка впрок STOCK/RARE.
 Расход и закупка: категория опознаётся по алиасам MODEL (consumption);
 для закупки дополнительно спрашиваются период (21d/12m) и дата начала.
 Строка дописывается в data/user_data.md, затем convert -> validate.
+
+Фаза А.1: сборка строки вынесена в чистые функции build_line / next_balance /
+parse_econ_date — их покрывают тесты tests/test_entry.py. Поведение CLI
+не изменилось (D-010: ввод-вывод только на краях).
 """
 
 import json
@@ -15,6 +19,53 @@ import consumption
 import messages
 
 SOURCE_NAME = "user_data.md"
+
+
+def build_line(
+    row_id,
+    day,
+    sign,
+    op_type,
+    category,
+    eff_category,
+    amount,
+    period="",
+    start="",
+    balance="",
+    cashback="",
+    ref="",
+    comment="",
+):
+    """Собрать строку JOURNAL в каноническом формате §9.1 (чистая функция).
+
+    Вход — значения колонок, выход — готовая строка таблицы.
+    Без ввода-вывода и обращений к диску: тестируется напрямую.
+    """
+    return (
+        f"| {row_id} | {day} | {sign} | {op_type} | {category} "
+        f"| {eff_category} | {amount} | {period} | {start} | {balance} "
+        f"| {cashback} | {ref} | {comment} |"
+    )
+
+
+def next_balance(last_balance, sign, amount):
+    """Баланс после операции: последний баланс + сумма со знаком (D-002)."""
+    return Decimal(last_balance) + (amount if sign == "+" else -amount)
+
+
+def parse_econ_date(raw, today):
+    """Экономическая дата операции из строки; None — невалидна или в будущем.
+
+    Формат ISO YYYY-MM-DD. Будущие даты отклоняются: операция не может
+    случиться позже дня внесения. Пока не подключена к диалогу (Фаза А.2).
+    """
+    try:
+        day = date.fromisoformat(raw.strip())
+    except ValueError:
+        return None
+    if day > today:
+        return None
+    return day
 
 
 def next_id(rows, today):
@@ -176,12 +227,19 @@ def run(root):
     ):
         print(messages.SERVICE_NO_PREPAID)
 
-    signed = amount if sign == "+" else -amount
-    new_balance = Decimal(last_balance(rows)) + signed
+    new_balance = next_balance(last_balance(rows), sign, amount)
 
-    new_line = (
-        f"| {next_id(rows, today)} | {today.isoformat()} | {sign} | {op_type} "
-        f"| {category} | {eff_category} | {amount} | {period} | {start} "
-        f"| {new_balance} | | | {comment} |"
+    new_line = build_line(
+        row_id=next_id(rows, today),
+        day=today.isoformat(),
+        sign=sign,
+        op_type=op_type,
+        category=category,
+        eff_category=eff_category,
+        amount=amount,
+        period=period,
+        start=start,
+        balance=new_balance,
+        comment=comment,
     )
     return append_and_publish(root, src, lines, rows, new_line)
