@@ -120,5 +120,20 @@ class ParseEconDateTest(unittest.TestCase):
                 self.assertIsNone(entry.parse_econ_date(raw, today))
 
 
+class ResolveTypeTest(unittest.TestCase):
+    """А.2: алиасы типов (расход/доход/закупка/обязательство/разовая)."""
+
+    def test_expense_aliases(self):
+        self.assertEqual(entry.resolve_type("расход"), "REG")
+        self.assertEqual(entry.resolve_type("-"), "REG")
+
+    def test_essent_and_oneoff_aliases(self):
+        self.assertEqual(entry.resolve_type("обязательство"), "ESSENT")
+        self.assertEqual(entry.resolve_type("разовая"), "ONEOFF")
+
+    def test_unknown_returns_none(self):
+        self.assertIsNone(entry.resolve_type("спам"))
+
+
 if __name__ == "__main__":
     unittest.main()
