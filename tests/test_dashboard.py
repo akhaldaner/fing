@@ -127,5 +127,88 @@ class OverdueRisksTest(unittest.TestCase):
         self.assertEqual(dashboard.overdue_risks(events, worksheet), [])
 
 
+class MoneyUntilIncomeTest(unittest.TestCase):
+    """Б.7: деньги до дохода — обязательства, жизнь, остаток."""
+
+    def test_obligations_living_left(self):
+        """Обязательства окна суммируются, жизнь = Σ living_need,
+        остаток = доступно − обязательства − жизнь."""
+        by_date = {
+            "2027-02-10": [
+                crow("2027-02-10", "ЖКХ", "-3500", "ESSENT"),
+                crow("2027-02-10", "Зарплата", "90000", "INCOME"),
+            ],
+            "2027-02-12": [crow("2027-02-12", "Кредит", "-12000", "DEBT")],
+        }
+        plan = dashboard.money_until_income(
+            Decimal("20000"),
+            by_date,
+            lambda day: Decimal("100"),
+            date(2027, 2, 10),
+            date(2027, 2, 12),
+        )
+        self.assertEqual(plan["obligations"], Decimal("15500"))  # 3500 + 12000
+        self.assertEqual(plan["living"], Decimal("300"))  # 3 дня × 100
+        self.assertEqual(plan["left"], Decimal("4200"))  # 20000 − 15500 − 300
+
+    def test_income_event_not_reserved(self):
+        """Доход внутри окна — не обязательство и в резерв не идёт."""
+        by_date = {"2027-02-10": [crow("2027-02-10", "Зарплата", "90000", "INCOME")]}
+        plan = dashboard.money_until_income(
+            Decimal("0"),
+            by_date,
+            lambda day: Decimal("0"),
+            date(2027, 2, 10),
+            date(2027, 2, 10),
+        )
+        self.assertEqual(plan["obligations"], Decimal("0"))
+
+    def test_shortage_is_negative(self):
+        """Денег меньше, чем нужно, — остаток отрицательный (не хватает).
+        Окно 10–11.02 = 2 дня × 600 = 1200 жизни; 1000 − 1200 = −200."""
+        plan = dashboard.money_until_income(
+            Decimal("1000"),
+            {},
+            lambda day: Decimal("600"),
+            date(2027, 2, 10),
+            date(2027, 2, 11),
+        )
+        self.assertEqual(plan["left"], Decimal("-200"))
+
+
+class PillowStatusTest(unittest.TestCase):
+    """Б.7: статус подушки — не сформирована / сформирована / оптимальна."""
+
+    def test_not_formed(self):
+        status, amount = dashboard.pillow_status(
+            Decimal("500"), Decimal("10000"), Decimal("46000")
+        )
+        self.assertEqual((status, amount), ("not_formed", Decimal("9500")))
+
+    def test_formed(self):
+        status, amount = dashboard.pillow_status(
+            Decimal("20000"), Decimal("10000"), Decimal("46000")
+        )
+        self.assertEqual((status, amount), ("formed", Decimal("26000")))
+
+    def test_optimal(self):
+        status, amount = dashboard.pillow_status(
+            Decimal("50000"), Decimal("10000"), Decimal("46000")
+        )
+        self.assertEqual((status, amount), ("optimal", Decimal("4000")))
+
+
+class BlockerAdviceTest(unittest.TestCase):
+    """Б.7: блокер досрочки человеческим языком, с ближайшим шагом."""
+
+    def test_hg05_has_date_and_step(self):
+        advice = dashboard.blocker_advice("HG-05", date(2027, 2, 12))
+        self.assertIn("12.02.2027", advice)
+        self.assertIn("баланс", advice)
+
+    def test_no_gate_no_advice(self):
+        self.assertIsNone(dashboard.blocker_advice(None, date(2027, 2, 12)))
+
+
 if __name__ == "__main__":
     unittest.main()

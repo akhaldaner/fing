@@ -88,6 +88,48 @@ def print_overdue_risks(risks):
         )
 
 
+def money_until_income(available, by_date, need_fn, start_day, income_date):
+    """Б.7: распределение денег до следующего дохода (чистая функция).
+
+    Обязательства — активные ESSENT/DEBT/ONEOFF от start_day до дохода
+    включительно; жизнь — сумма living_need за те же дни; остаток =
+    available − обязательства − жизнь (отрицательный — не хватает)."""
+    obligations = Decimal("0")
+    living = Decimal("0")
+    for day in emergency.days_range(start_day, income_date):
+        for row in by_date.get(day.isoformat(), []):
+            if row.get("type", "").strip() in MANDATORY_TYPES:
+                obligations += abs(Decimal(row["amount"].strip()))
+        living += need_fn(day)
+    return {
+        "obligations": obligations,
+        "living": living,
+        "left": available - obligations - living,
+    }
+
+
+def pillow_status(pillow, minimum, optimal):
+    """Б.7: статус подушки: 'not_formed' | 'formed' | 'optimal' + сумма
+    (нехватка до минимума/оптимума либо избыток сверх оптимума)."""
+    if pillow < minimum:
+        return "not_formed", minimum - pillow
+    if pillow < optimal:
+        return "formed", optimal - pillow
+    return "optimal", pillow - optimal
+
+
+def blocker_advice(gate, h_emergency):
+    """Б.7: блокер досрочки человеческим языком, с ближайшим шагом;
+    None — блокеров нет."""
+    if gate == "HG-01":
+        return messages.BLOCKER_ADVICE_HG01
+    if gate == "HG-02":
+        return messages.BLOCKER_ADVICE_HG02
+    if gate == "HG-05":
+        return messages.BLOCKER_ADVICE_HG05.format(date=f"{h_emergency:%d.%m.%Y}")
+    return None
+
+
 def gather(model, journal, calendar_rows, credits_rows):
     """Собрать все показатели дашборда в один словарь-контекст."""
     as_of = dates.data_as_of_date(model, journal)
@@ -231,23 +273,120 @@ def max_prepay_possible(current_floor, next_regular, pillow_worst, pil_safe, gat
     return max(Decimal("0"), min(current_floor - next_regular, pillow_worst - pil_safe))
 
 
+def print_money_block(ctx, plan):
+    """Б.7: блок «Деньги до дохода» — что занято, что остаётся."""
+    n_days = (ctx["income_date"] - ctx["start"]).days + 1
+    print(
+        messages.MONEY_BLOCK_TITLE.format(
+            date=f"{ctx['income_date']:%d.%m.%Y}", n=n_days
+        )
+    )
+    print(
+        messages.MONEY_ON_ACCOUNT.format(
+            amount=money(ctx["reported"]), date=f"{ctx['as_of']:%d.%m.%Y}"
+        )
+    )
+    print(messages.MONEY_OBLIGATIONS.format(amount=money(plan["obligations"])))
+    print(messages.MONEY_LIVING.format(amount=money(plan["living"])))
+    if plan["left"] >= 0:
+        print(messages.MONEY_LEFT.format(amount=money(plan["left"])))
+    else:
+        print(
+            messages.MONEY_SHORTAGE.format(
+                amount=money(-plan["left"]),
+                date=f"{ctx['income_date']:%d.%m.%Y}",
+            )
+        )
+
+
+def print_worst_day_advice(ctx):
+    """Б.7: минус по кассе при норме трат + конкретный дневной лимит,
+    приводящий траекторию к нулю на худшем дне (§11, первый сегмент)."""
+    d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
+    print(
+        messages.WORST_DAY_MINUS.format(date=d_str, amount=money(-ctx["pillow_worst"]))
+    )
+    cap = ctx["caps"][0]["daily_cap_floor"]
+    if cap > 0:
+        print(messages.WORST_DAY_CAP.format(n=cap, date=d_str))
+    else:
+        print(messages.WORST_DAY_STRUCTURAL)
+
+
+def print_pillow_block(ctx, model, prepay_day):
+    """Б.7: подушка статусом — без пугающей строки «минимально допустимая»."""
+    status, amount = pillow_status(
+        ctx["current_floor"], Decimal(model["pil_critical"]), ctx["target_floor"]
+    )
+    print(f"{messages.PILLOW_NOW}: {money(ctx['current_floor'])} ₽")
+    if status == "not_formed":
+        print(messages.PILLOW_NOT_FORMED.format(lack=money(amount)))
+    elif status == "formed":
+        print(messages.PILLOW_FORMED.format(lack=money(amount)))
+    elif prepay_day:
+        print(messages.PILLOW_OPTIMAL.format(excess=money(amount), day=prepay_day))
+    else:
+        print(messages.PILLOW_OPTIMAL_NO_DAY.format(excess=money(amount)))
+
+
+def print_emergency_instructions(ctx):
+    """Б.7: аварийный режим инструкцией — по сколько тратить в каждом
+    сегменте и когда режим закончится. Лимиты не публикуем, если
+    solvency-проверка не сошлась (известное правило из ЖУРНАЛА)."""
+    print(
+        messages.EMERGENCY_INSTRUCTION_TITLE.format(
+            date=f"{ctx['h_emergency']:%d.%m.%Y}"
+        )
+    )
+    if not ctx["sim"]["passed"]:
+        print(messages.EMERGENCY_NO_CAPS)
+        return
+    for seg in ctx["caps"]:
+        if seg["start"] == seg["end"]:
+            days_str = f"{seg['start']:%d.%m.%Y}"
+        else:
+            days_str = f"{seg['start']:%d.%m.%Y}–{seg['end']:%d.%m.%Y}"
+        print(
+            messages.EMERGENCY_INSTRUCTION_LINE.format(
+                days=days_str, n=seg["daily_cap_floor"]
+            )
+        )
+    early, scheduled, regular, deferred = forecast.split_day(
+        ctx["by_date"].get(ctx["income_date"].isoformat(), [])
+    )
+    income = early + regular
+    if income > 0:
+        print(
+            messages.EMERGENCY_INSTRUCTION_END.format(
+                date=f"{ctx['income_date']:%d.%m.%Y}", amount=money(income)
+            )
+        )
+
+
 def quick_dashboard(ctx, model):
-    """Быстрый дашборд §14.1 — 10–12 строк + обязательные слоты."""
+    """Быстрый дашборд §14.1 — человеческий слой (Б.7): без кодов и
+    шифровок; каждое предупреждение — с ближайшим шагом."""
     gate = first_failed_gate(model, ctx["em_active"])
     pil_safe = Decimal(model["pil_safe"])
     max_prepay = max_prepay_possible(
         ctx["current_floor"], ctx["next_regular"], ctx["pillow_worst"], pil_safe, gate
     )
+    prepay_day = model.get("prepay_day")
+    plan = money_until_income(
+        ctx["available"],
+        ctx["by_date"],
+        ctx["need_fn"],
+        ctx["start"],
+        ctx["income_date"],
+    )
 
-    print(f"{messages.STATUS_DATA}: OK ({messages.CONFIG_MASTER})")
+    print(f"{messages.STATUS_DATA}: OK")
     print(f"{messages.DATA_AS_OF}: {ctx['as_of']:%d.%m.%Y}")
-    print(f"{messages.FREE_MONEY}: {money(ctx['available'])} ₽")
-    print(f"{messages.COMMITTED}: {money(ctx['reserved'])} ₽")
-    print(f"{messages.PILLOW_WORST_LABEL}: {money(ctx['pillow_worst'])} ₽")
-    print(f"{messages.WORST_DAY_LABEL}: {ctx['h_emergency']:%d.%m.%Y}")
-    print(f"{messages.FLOOR_CURRENT}: {money(ctx['current_floor'])} ₽")
-    print(f"{messages.FLOOR_CRITICAL}: {money(Decimal(model['pil_critical']))} ₽")
-    print(f"{messages.FLOOR_TARGET}: {money(ctx['target_floor'])} ₽")
+    print_money_block(ctx, plan)
+    if ctx["pillow_worst"] < 0:
+        print_worst_day_advice(ctx)
+    print_pillow_block(ctx, model, prepay_day)
+
     fresh = model.get("debt_freshness", "").upper() != "STALE"
     print(
         f"{messages.DEBT_DATA}: {messages.DEBT_FRESH if fresh else messages.DEBT_STALE}"
@@ -260,56 +399,15 @@ def quick_dashboard(ctx, model):
         prepay_status = messages.PREPAY_NO
     print(f"{messages.PREPAY_STATUS}: {prepay_status}")
     print(f"{messages.MAX_PREPAY}: {money(max_prepay)} ₽")
-    gate_labels = {
-        "HG-01": messages.GATE_HG01,
-        "HG-02": messages.GATE_HG02,
-        "HG-05": messages.GATE_HG05,
-    }
-    blocker = (
-        gate_labels.get(gate, messages.BLOCKER_NONE) if gate else messages.BLOCKER_NONE
-    )
-    print(f"{messages.PREPAY_BLOCKER}: {blocker}")
+    advice = blocker_advice(gate, ctx["h_emergency"])
+    print(f"{messages.PREPAY_BLOCKER}: {advice or messages.BLOCKER_NONE}")
 
     if ctx["em_active"]:
-        print(
-            f"{messages.EMERGENCY_LIMIT}: "
-            + messages.EMERGENCY_DS14.format(
-                d=f"{ctx['h_emergency']:%d.%m.%Y}",
-                n=len(ctx["caps"]),
-                n2=len(
-                    emergency.emergency_segments(
-                        ctx["by_date"], ctx["start"], ctx["h_emergency"]
-                    )
-                ),
-                a="PASS",
-                p="PASS" if ctx["sim"]["passed"] else "FAIL",
-            )
-        )
+        print_emergency_instructions(ctx)
 
-    # DS-06: траектория худшего дня, только если внутридневная просадка
-    wr = ctx["worst_row"]
-    d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
-    if wr["day_min"] < wr["cash_close"]:
-        for key, label in (
-            ("cash_open", messages.TRAJ_OPEN),
-            ("cash_after_early_income", messages.TRAJ_EARLY),
-            ("cash_after_scheduled", messages.TRAJ_SCHED),
-            ("cash_after_regular_income", messages.TRAJ_REG),
-            ("cash_after_deferred", messages.TRAJ_DEF),
-            ("cash_close", messages.TRAJ_CLOSE),
-            ("day_min", messages.TRAJ_MIN),
-        ):
-            print(f"  {label:27s} = {money(wr[key])}")
-    else:
-        print(
-            f"{messages.DS06_NOT_REQUIRED}: "
-            f"{messages.TRAJ_MIN}[{d_str}] = {money(wr['day_min'])} ₽; "
-            f"{messages.TRAJ_CLOSE}[{d_str}] = {money(wr['cash_close'])} ₽ "
-            f"({money(wr['day_min'])} >= {money(wr['cash_close'])})"
-        )
     print_overdue_risks(ctx["overdue_risks"])
 
-    # Футер §14.1: норма дня, бонус, арифметическая сходимость
+    # Футер §14.1: норма дня, бонус
     norms = "; ".join(
         f"{messages.MONTHS[m]} {money(v)}" for (y, m), v in ctx["month_norms"].items()
     )
@@ -323,10 +421,8 @@ def quick_dashboard(ctx, model):
         f"{messages.BONUS_LINE}: {money(ctx['cashback'])} "
         f"на {cb_date:%d.%m.%Y}. {messages.NOT_RUBLES}."
     )
-    print(
-        f"{messages.ARITH_FOOTER}: closing {money(ctx['res_c'])} ₽, "
-        f"worst {money(ctx['res_w'])} ₽."
-    )
+    if not ctx["passed"]:
+        print(messages.ARITH_FAIL)
 
 
 def prepaid_inventory_now(prepaid_items, start_day):
