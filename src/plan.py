@@ -322,6 +322,8 @@ def run_plan(root):
     lifecycle = ask_lifecycle()
     if lifecycle is None:
         return 1
+    if lifecycle == "TENTATIVE":
+        print(messages.TENTATIVE_NOTE)
     flag = ask_flag()
     if flag is None:
         return 1
@@ -449,6 +451,10 @@ def run_status(root):
     if lifecycle == current:
         print(messages.PLAN_STATUS_SAME)
         return 1
+    if lifecycle == "TENTATIVE":
+        print(messages.TENTATIVE_NOTE)
+    elif current == "TENTATIVE":
+        print(messages.TENTATIVE_LEFT)
 
     new_line = set_lifecycle(chosen, lifecycle)
     lines[lines.index(chosen)] = new_line
