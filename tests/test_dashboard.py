@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -59,6 +60,71 @@ class LatestCashbackTest(unittest.TestCase):
             dashboard.latest_cashback([jrow("2027-01-01", "")]),
             (Decimal("0"), ""),
         )
+
+
+def crow(day, event, amount, typ):
+    """Одна строка календаря-минимум для чистых функций dashboard (Б.5)."""
+    return {"date": day, "event": event, "amount": amount, "type": typ}
+
+
+class ReservedOutflowsTest(unittest.TestCase):
+    """Б.5 / R-DEF-08: «зарезервировано» = живые обязательства в окне прогноза."""
+
+    def test_sums_mandatory_types_only(self):
+        """ESSENT + DEBT + ONEOFF суммируются; INCOME не резервирует."""
+        events = [
+            crow("2027-02-10", "ЖКХ", "-3500", "ESSENT"),
+            crow("2027-02-12", "Кредит", "-12000", "DEBT"),
+            crow("2027-02-15", "Стрижка", "-1500", "ONEOFF"),
+            crow("2027-02-20", "Зарплата", "90000", "INCOME"),
+        ]
+        got = dashboard.reserved_outflows(events, date(2027, 2, 5), date(2027, 3, 5))
+        self.assertEqual(got, Decimal("17000"))
+
+    def test_outside_window_not_counted(self):
+        """Событие до начала окна прогноза в бронь не входит."""
+        events = [crow("2027-02-01", "ЖКХ", "-3500", "ESSENT")]
+        got = dashboard.reserved_outflows(events, date(2027, 2, 5), date(2027, 3, 5))
+        self.assertEqual(got, Decimal("0"))
+
+    def test_expense_amounts_are_negative(self):
+        """Суммы расходов в календаре отрицательные — бронь берём по модулю."""
+        events = [crow("2027-02-10", "Интернет", "-800", "ESSENT")]
+        got = dashboard.reserved_outflows(events, date(2027, 2, 5), date(2027, 2, 20))
+        self.assertEqual(got, Decimal("800"))
+
+
+class OverdueRisksTest(unittest.TestCase):
+    """Б.5: маркер риска просрочки — ESSENT/DEBT в день с day_min < 0."""
+
+    def wrow(self, day, day_min):
+        """Минимальная строка worksheet: только дата и day_min."""
+        return {"date": day, "day_min": Decimal(str(day_min))}
+
+    def test_mandatory_in_negative_day_flagged(self):
+        events = [crow("2027-02-10", "Кредит", "-12000", "DEBT")]
+        worksheet = [self.wrow("2027-02-10", "-5000")]
+        self.assertEqual(len(dashboard.overdue_risks(events, worksheet)), 1)
+
+    def test_positive_day_is_safe(self):
+        events = [crow("2027-02-10", "ЖКХ", "-3500", "ESSENT")]
+        worksheet = [self.wrow("2027-02-10", "20000")]
+        self.assertEqual(dashboard.overdue_risks(events, worksheet), [])
+
+    def test_income_and_oneoff_ignored(self):
+        """Маркер — только для обязательств; доход и разовая покупка не маркируются."""
+        events = [
+            crow("2027-02-10", "Зарплата", "90000", "INCOME"),
+            crow("2027-02-10", "Покупка", "-5000", "ONEOFF"),
+        ]
+        worksheet = [self.wrow("2027-02-10", "-100")]
+        self.assertEqual(dashboard.overdue_risks(events, worksheet), [])
+
+    def test_event_outside_worksheet_ignored(self):
+        """Событие вне окна (нет строки дня) — сверять не с чем, пропуск."""
+        events = [crow("2027-01-01", "ЖКХ", "-3500", "ESSENT")]
+        worksheet = [self.wrow("2027-02-10", "-100")]
+        self.assertEqual(dashboard.overdue_risks(events, worksheet), [])
 
 
 if __name__ == "__main__":

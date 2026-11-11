@@ -38,6 +38,56 @@ def latest_cashback(journal):
     return cashback, cashback_date
 
 
+# Типы календаря, резервирующие деньги (R-DEF-08; INCOME — нет)
+MANDATORY_TYPES = {"ESSENT", "DEBT", "ONEOFF"}
+
+
+def reserved_outflows(events, start_day, h_day):
+    """Б.5 / R-DEF-08: сколько денег в окне прогноза уже зарезервировано
+    живыми обязательствами. На вход — только активные события (активность
+    отбирает forecast.active_events: PLANNED/CONFIRMED, TENTATIVE — нет).
+    Суммы расходов в календаре отрицательные — берём модуль."""
+    total = Decimal("0")
+    for row in events:
+        if row.get("type", "").strip() not in MANDATORY_TYPES:
+            continue
+        dt = date.fromisoformat(row["date"].strip())
+        if start_day <= dt <= h_day:
+            total += abs(Decimal(row["amount"].strip()))
+    return total
+
+
+def overdue_risks(events, worksheet):
+    """Б.5: ESSENT/DEBT, чей день в worksheet уходит в минус по day_min —
+    риск просрочки платежа. Возвращает список кортежей (событие, строка дня);
+    пусто — рисков нет. Событие вне окна (нет строки дня) пропускается."""
+    by_day = {row["date"]: row for row in worksheet}
+    risks = []
+    for row in events:
+        if row.get("type", "").strip() not in {"ESSENT", "DEBT"}:
+            continue
+        day = by_day.get(row["date"].strip())
+        if day is not None and day["day_min"] < 0:
+            risks.append((row, day))
+    return risks
+
+
+def print_overdue_risks(risks):
+    """Жёсткое предупреждение по каждому платежу с риском просрочки (Б.5)."""
+    if not risks:
+        return
+    print(messages.OVERDUE_RISK_HEADER)
+    for row, day in risks:
+        print(
+            messages.OVERDUE_RISK_LINE.format(
+                date=row["date"].strip(),
+                event=row.get("event", "").strip(),
+                amount=money(abs(Decimal(row["amount"].strip()))),
+                day_min=money(day["day_min"]),
+            )
+        )
+
+
 def gather(model, journal, calendar_rows, credits_rows):
     """Собрать все показатели дашборда в один словарь-контекст."""
     as_of = dates.data_as_of_date(model, journal)
@@ -114,6 +164,10 @@ def gather(model, journal, calendar_rows, credits_rows):
     queue = " → ".join("#" + (r.get("no") or "").strip() for r in active)
     target_floor = next_regular + l_norm_total / 2  # R-DEF-11 (активные кредиты)
 
+    # Б.5: бронь обязательств (R-DEF-08) и риски просрочки — чистые функции
+    reserved = reserved_outflows(events, start, h_forecast)
+    overdue = overdue_risks(events, worksheet)
+
     return {
         "as_of": as_of,
         "start": start,
@@ -149,6 +203,8 @@ def gather(model, journal, calendar_rows, credits_rows):
         "debt_total": debt_total,
         "target_floor": target_floor,
         "queue": queue,
+        "reserved": reserved,
+        "overdue_risks": overdue,
     }
 
 
@@ -186,6 +242,7 @@ def quick_dashboard(ctx, model):
     print(f"{messages.STATUS_DATA}: OK ({messages.CONFIG_MASTER})")
     print(f"{messages.DATA_AS_OF}: {ctx['as_of']:%d.%m.%Y}")
     print(f"{messages.FREE_MONEY}: {money(ctx['available'])} ₽")
+    print(f"{messages.COMMITTED}: {money(ctx['reserved'])} ₽")
     print(f"{messages.PILLOW_WORST_LABEL}: {money(ctx['pillow_worst'])} ₽")
     print(f"{messages.WORST_DAY_LABEL}: {ctx['h_emergency']:%d.%m.%Y}")
     print(f"{messages.FLOOR_CURRENT}: {money(ctx['current_floor'])} ₽")
@@ -250,6 +307,7 @@ def quick_dashboard(ctx, model):
             f"{messages.TRAJ_CLOSE}[{d_str}] = {money(wr['cash_close'])} ₽ "
             f"({money(wr['day_min'])} >= {money(wr['cash_close'])})"
         )
+    print_overdue_risks(ctx["overdue_risks"])
 
     # Футер §14.1: норма дня, бонус, арифметическая сходимость
     norms = "; ".join(
@@ -361,7 +419,7 @@ def full_report(ctx, model):
     print(f"\n=== {messages.SECTION_MONEY} ===")
     print(f"{messages.BANK_BALANCE}: {money(ctx['reported'])} ₽")
     print(f"{messages.BALANCE_DATE}: {ctx['as_of']:%d.%m.%Y}")
-    print(f"{messages.COMMITTED}: 0.00 ₽")
+    print(f"{messages.COMMITTED}: {money(ctx['reserved'])} ₽")
     print(f"{messages.FREE_MONEY}: {money(ctx['available'])} ₽")
     print(
         f"{messages.BONUS_LINE}: {money(ctx['cashback'])} "
@@ -423,5 +481,6 @@ def full_report(ctx, model):
     print(f"{messages.PREPAY_BLOCKER}: {blocker}")
 
     print(f"\n=== {messages.SECTION_PROBLEMS} ===")
+    print_overdue_risks(ctx["overdue_risks"])
     print(f"{messages.HIGH_PROBLEMS}: {messages.NO_PROBLEMS}")
     print(f"{messages.MEDIUM_PROBLEMS}: {messages.NO_PROBLEMS}")
