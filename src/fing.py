@@ -68,6 +68,8 @@ def main(argv):
         return 2
     if command == "подтверди":
         return confirm.run(ROOT)
+    if command == "исполнено":
+        return plan.run_consume(ROOT)
     if command == "запись":
         return entry.run(ROOT)
     if command == "исправь":

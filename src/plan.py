@@ -16,6 +16,7 @@ import csv
 import json
 import re
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import confirm
@@ -130,6 +131,49 @@ def set_lifecycle(line, lifecycle):
     ячейки — без изменений (правка, а не удаление/новая строка)."""
     cells = confirm.fields(line)
     cells[4] = lifecycle
+    return build_calendar_line(*cells)
+
+
+CONSUMABLE_LIFECYCLES = {"PLANNED", "CONFIRMED", "TENTATIVE"}
+
+
+def eligible_for_consume(cells):
+    """Исполнить можно живой план (PLANNED/CONFIRMED/TENTATIVE); CONSUMED —
+    доказательство, CANCELLED — отменён, исполнению не подлежит."""
+    lifecycle = cells[4].strip().upper() if len(cells) > 4 else ""
+    return lifecycle in CONSUMABLE_LIFECYCLES
+
+
+def build_fact_line(cells, today, row_id, last_balance):
+    """Факт в JOURNAL из строки CALENDAR (чистая функция, §9.4 + D-021):
+    дата — сегодня (машины времени нет, даже для просроченного плана),
+    категория — Event плана, EffCategory «—» (свободный текст)."""
+    dt, event, amount_raw, typ = cells[0], cells[1], cells[2], cells[3].upper()
+    sign = "+" if typ == "INCOME" else "-"
+    amount = Decimal(amount_raw)
+    balance = entry.next_balance(last_balance, sign, amount)
+    comment = f"план {dt} '{event}'"
+    if len(cells) > 7 and cells[7]:
+        comment = f"{comment}; {cells[7]}"
+    return entry.build_line(
+        row_id=row_id,
+        day=today.isoformat(),
+        sign=sign,
+        op_type=typ,
+        category=event,
+        eff_category="—",
+        amount=amount,
+        balance=balance,
+        comment=comment,
+    )
+
+
+def consume_calendar_line(line, journal_ref):
+    """Строка CALENDAR как исполненная: Lifecycle=CONSUMED + JournalRef (§9.4).
+    Дата события не сдвигается (VAL-CAL-07) — меняются только две ячейки."""
+    cells = confirm.fields(line)
+    cells[4] = "CONSUMED"
+    cells[6] = journal_ref
     return build_calendar_line(*cells)
 
 
@@ -411,4 +455,58 @@ def run_status(root):
     src.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(messages.PLAN_STATUS_CHANGED)
     print(f"  {new_line.strip()}")
+    return confirm.convert_and_validate(root)
+
+
+def run_consume(root):
+    """Исполнить план: факт в JOURNAL (сегодня, D-021) + CALENDAR=CONSUMED
+    с JournalRef (§9.4). Замыкает защиту от двойного учёта: план из прогноза
+    исключён, касса учтена, связь однонаправленная (CALENDAR.JournalRef).
+    """
+    src = root / "data" / SOURCE_NAME
+    if not src.exists():
+        print(messages.SOURCE_NOT_FOUND)
+        return 1
+
+    lines = src.read_text(encoding="utf-8").splitlines()
+    journal = confirm.journal_rows(lines)
+    rows = [r for r in calendar_rows(lines) if eligible_for_consume(confirm.fields(r))]
+
+    if not rows:
+        print(messages.CONSUME_EMPTY)
+        return 1
+
+    for i, row in enumerate(rows, start=1):
+        cells = confirm.fields(row)
+        print(
+            f"{i}. {cells[0]} | {cells[1]} | {cells[2]} ₽ " f"| {cells[3]} | {cells[4]}"
+        )
+
+    raw = input(messages.CONSUME_PROMPT).strip()
+    try:
+        choice = int(raw)
+    except ValueError:
+        choice = -1
+    if not 1 <= choice <= len(rows):
+        print(messages.CONSUME_BAD_NUMBER)
+        return 1
+
+    today = date.today()
+    conf_id = f"A-{today:%Y%m%d}-CONF"
+    if any(confirm.fields(r)[0] == conf_id for r in journal):
+        print(messages.ENTRY_REFUSE_AFTER_CONF)
+        return 1
+
+    chosen = rows[choice - 1]
+    cells = confirm.fields(chosen)
+    row_id = entry.next_id(journal, today)
+    fact = build_fact_line(cells, today, row_id, entry.last_balance(journal))
+    consumed = consume_calendar_line(chosen, row_id)
+
+    lines.insert(lines.index(journal[-1]) + 1, fact)
+    lines[lines.index(chosen)] = consumed
+    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(messages.CONSUME_ADDED)
+    print(f"  {fact.strip()}")
+    print(f"  {consumed.strip()}")
     return confirm.convert_and_validate(root)

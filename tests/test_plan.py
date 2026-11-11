@@ -3,6 +3,7 @@
 import sys
 import unittest
 from pathlib import Path
+from datetime import date
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -224,6 +225,75 @@ class SetLifecycleTest(unittest.TestCase):
     def test_other_cells_untouched(self):
         new_line = plan.set_lifecycle(self.ROW, "TENTATIVE")
         self.assertEqual(cells_of(new_line)[5:], ["", "", "ждём"])
+
+
+class EligibleForConsumeTest(unittest.TestCase):
+    """Исполнению подлежат живые планы; CONSUMED/CANCELLED — нет."""
+
+    def test_consumable_lifecycles(self):
+        for lifecycle in ("PLANNED", "CONFIRMED", "TENTATIVE"):
+            cells = ["2027-01-10", "ЖКХ", "3500.00", "ESSENT", lifecycle, "", "", ""]
+            self.assertTrue(plan.eligible_for_consume(cells))
+
+    def test_dead_lifecycles(self):
+        for lifecycle in ("CONSUMED", "CANCELLED"):
+            cells = ["2027-01-10", "ЖКХ", "3500.00", "ESSENT", lifecycle, "", "", ""]
+            self.assertFalse(plan.eligible_for_consume(cells))
+
+
+class BuildFactLineTest(unittest.TestCase):
+    """Факт в JOURNAL из плана: дата сегодня, знак по типу, маркер плана."""
+
+    def test_essent_outflow(self):
+        cells = ["2027-02-05", "ЖКХ", "3500.00", "ESSENT", "PLANNED", "", "", ""]
+        line = plan.build_fact_line(
+            cells, date(2027, 2, 1), "A-20270201-01", "10000.00"
+        )
+        got = cells_of(line)
+        self.assertEqual(got[1], "2027-02-01")  # дата факта — сегодня
+        self.assertEqual(got[2], "-")  # расход
+        self.assertEqual(got[3], "ESSENT")
+        self.assertEqual(got[4], "ЖКХ")  # категория = Event
+        self.assertEqual(got[9], "6500.00")  # баланс пересчитан
+
+    def test_income_sign(self):
+        cells = ["2027-02-05", "премия", "30000.00", "INCOME", "CONFIRMED", "", "", ""]
+        line = plan.build_fact_line(cells, date(2027, 2, 1), "A-20270201-02", "1000.00")
+        self.assertEqual(cells_of(line)[2], "+")
+
+    def test_comment_marks_plan(self):
+        cells = [
+            "2027-02-05",
+            "интернет",
+            "500.00",
+            "ESSENT",
+            "PLANNED",
+            "",
+            "",
+            "месяц апрель",
+        ]
+        line = plan.build_fact_line(cells, date(2027, 2, 1), "A-20270201-03", "1000.00")
+        self.assertIn("план 2027-02-05 'интернет'", cells_of(line)[12])
+        self.assertIn("месяц апрель", cells_of(line)[12])
+
+
+class ConsumeCalendarLineTest(unittest.TestCase):
+    """CALENDAR=CONSUMED + JournalRef: две ячейки, остальное без изменений."""
+
+    ROW = "| 2027-02-05 | ЖКХ | 3500.00 | ESSENT | PLANNED | | | |"
+
+    def test_sets_consumed_and_ref(self):
+        new_line = plan.consume_calendar_line(self.ROW, "A-20270201-01")
+        cells = cells_of(new_line)
+        self.assertEqual(cells[4], "CONSUMED")
+        self.assertEqual(cells[6], "A-20270201-01")
+
+    def test_other_cells_kept(self):
+        new_line = plan.consume_calendar_line(self.ROW, "A-20270201-01")
+        cells = cells_of(new_line)
+        self.assertEqual(cells[:4], ["2027-02-05", "ЖКХ", "3500.00", "ESSENT"])
+        self.assertEqual(cells[5], "")
+        self.assertEqual(cells[7], "")
 
 
 if __name__ == "__main__":
