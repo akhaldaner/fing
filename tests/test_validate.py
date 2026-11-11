@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]  # корень проекта (папка fing)
@@ -10,10 +11,21 @@ sys.path.insert(0, str(ROOT / "src"))  # чтобы видеть модули sr
 import validate  # noqa: E402  (импорт ниже sys.path — норма для тестов)
 
 
-def jrow(rid, type_="REG", sign="-", amount="100.00", eff="Еда", ref="", balance=""):
-    """Строка журнала-минимум: только поля, нужные correction_errors."""
+def jrow(
+    rid,
+    type_="REG",
+    sign="-",
+    amount="100.00",
+    eff="Еда",
+    ref="",
+    balance="",
+    dt="2027-01-10",
+):
+    """Строка журнала-минимум: поля для correction_errors и проверок
+    календаря Фазы Б (дата по умолчанию совпадает с crow)."""
     return {
         "id": rid,
+        "date": dt,
         "type": type_,
         "sign": sign,
         "amount": amount,
@@ -125,6 +137,122 @@ class CorrectionRefTest(unittest.TestCase):
         ]
         problems = validate.correction_errors(rows, {"SYN-001", "SYN-C1"})
         self.assertTrue(any("Balance" in p for p in problems))
+
+
+def crow(
+    line=2,
+    dt="2027-01-10",
+    event="SYN-событие",
+    amount="500.00",
+    typ="ONEOFF",
+    lifecycle="PLANNED",
+    journal_ref="",
+):
+    """Строка календаря-минимум для чистых проверок Фазы Б."""
+    return {
+        "__line": line,
+        "date": dt,
+        "event": event,
+        "amount": amount,
+        "type": typ,
+        "lifecycle": lifecycle,
+        "journal_ref": journal_ref,
+    }
+
+
+class CalendarFactConflictsTest(unittest.TestCase):
+    """VAL-CAL-04 / INV-CAL-03: факт в JOURNAL при живом PLANNED/CONFIRMED."""
+
+    def test_fact_executing_planned_is_conflict(self):
+        calendar = [crow()]
+        journal = [jrow("SYN-F1", type_="ONEOFF", amount="500.00")]
+        problems = validate.calendar_fact_conflicts(calendar, journal)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("VAL-CAL-04", problems[0])
+
+    def test_consumed_calendar_is_clean(self):
+        """CONSUMED с journal_ref — проверке VAL-CAL-04 не подлежит."""
+        calendar = [crow(lifecycle="CONSUMED", journal_ref="SYN-F1")]
+        journal = [jrow("SYN-F1", type_="ONEOFF", amount="500.00")]
+        self.assertEqual(validate.calendar_fact_conflicts(calendar, journal), [])
+
+    def test_amount_mismatch_is_clean(self):
+        calendar = [crow(amount="500.00")]
+        journal = [jrow("SYN-F1", type_="ONEOFF", amount="499.00")]
+        self.assertEqual(validate.calendar_fact_conflicts(calendar, journal), [])
+
+    def test_type_mismatch_is_clean(self):
+        """REG-факт не исполняет ONEOFF-план, даже при тех же дате и сумме."""
+        calendar = [crow()]
+        journal = [jrow("SYN-F1", type_="REG", amount="500.00")]
+        self.assertEqual(validate.calendar_fact_conflicts(calendar, journal), [])
+
+    def test_income_fact_conflict(self):
+        calendar = [crow(typ="INCOME", amount="30000.00")]
+        journal = [jrow("SYN-F2", type_="INCOME", sign="+", amount="30000.00")]
+        problems = validate.calendar_fact_conflicts(calendar, journal)
+        self.assertEqual(len(problems), 1)
+
+    def test_tentative_and_cancelled_excluded(self):
+        calendar = [crow(lifecycle="TENTATIVE"), crow(line=3, lifecycle="CANCELLED")]
+        journal = [jrow("SYN-F1", type_="ONEOFF", amount="500.00")]
+        self.assertEqual(validate.calendar_fact_conflicts(calendar, journal), [])
+
+
+class OverdueCalendarTest(unittest.TestCase):
+    """D-022: просроченный план (дата ≤ DataAsOfDate) обязан быть закрыт."""
+
+    def setUp(self):
+        self.as_of = date(2027, 1, 5)  # ForecastStartDay = 2027-01-06
+
+    def test_overdue_planned_warns(self):
+        problems = validate.overdue_calendar_warnings(
+            [crow(dt="2027-01-03")], self.as_of
+        )
+        self.assertEqual(len(problems), 1)
+        self.assertIn("просроченный план", problems[0])
+
+    def test_date_equal_data_as_of_warns(self):
+        """Граница входит: дата = DataAsOfDate — уже вне прогноза (≤)."""
+        problems = validate.overdue_calendar_warnings(
+            [crow(dt="2027-01-05")], self.as_of
+        )
+        self.assertEqual(len(problems), 1)
+
+    def test_future_plan_is_clean(self):
+        problems = validate.overdue_calendar_warnings(
+            [crow(dt="2027-01-06")], self.as_of
+        )
+        self.assertEqual(problems, [])
+
+    def test_overdue_mandatory_marked(self):
+        """ESSENT/DEBT — явная пометка «обязательный платёж»."""
+        problems = validate.overdue_calendar_warnings(
+            [crow(dt="2027-01-03", typ="ESSENT")], self.as_of
+        )
+        self.assertIn("обязательный платёж", problems[0])
+
+    def test_consumed_not_overdue(self):
+        problems = validate.overdue_calendar_warnings(
+            [crow(dt="2027-01-03", lifecycle="CONSUMED", journal_ref="SYN-F1")],
+            self.as_of,
+        )
+        self.assertEqual(problems, [])
+
+
+class LifecycleAllowedTest(unittest.TestCase):
+    """§17-40: Lifecycle=UNKNOWN — валидация календаря падает (VAL-CAL-01)."""
+
+    def test_unknown_lifecycle_is_error(self):
+        validate.ERRORS.clear()
+        try:
+            validate.validate_calendar([crow(lifecycle="UNKNOWN")], set(), [], None)
+            self.assertTrue(
+                any("UNKNOWN" in e for e in validate.ERRORS),
+                "ожидалась ошибка о недопустимом lifecycle",
+            )
+        finally:
+            validate.ERRORS.clear()
 
 
 if __name__ == "__main__":

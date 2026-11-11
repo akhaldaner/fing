@@ -7,6 +7,8 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from dates import data_as_of_date as dates_data_as_of
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 
@@ -340,6 +342,204 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
     return problems
 
 
+CALENDAR_FACT_TYPES = {"INCOME", "ESSENT", "DEBT", "ONEOFF"}
+
+
+def calendar_fact_conflicts(
+    calendar_rows: list[dict[str, str]], journal_rows: list[dict[str, str]]
+) -> list[str]:
+    """VAL-CAL-04 / INV-CAL-03: факт в JOURNAL исполнил событие, которое
+    в CALENDAR всё ещё PLANNED/CONFIRMED — конфликт (двойной учёт, §9.4).
+
+    Совпадение — по дате, типу и сумме (по модулю): план «10.01 оплатить
+    500 ONEOFF» исполнен фактом «10.01 −500 ONEOFF». Возвращает список
+    сообщений об ошибках — без печати и глобалок (D-010).
+    """
+    planned: dict[tuple[str, str], list[tuple[Decimal, str, dict]]] = {}
+
+    for row in calendar_rows:
+        lifecycle = str(row.get("lifecycle") or "").strip().upper()
+        if lifecycle not in {"PLANNED", "CONFIRMED"}:
+            continue
+
+        typ = str(row.get("type") or "").strip().upper()
+        if typ not in CALENDAR_FACT_TYPES:
+            continue
+
+        dt = str(row.get("date") or "").strip()
+        amount_raw = str(row.get("amount") or "").strip()
+
+        try:
+            amount = Decimal(amount_raw)
+        except InvalidOperation:
+            continue  # нечисловую сумму ловит parse_decimal раньше
+
+        planned.setdefault((dt, typ), []).append((amount, lifecycle, row))
+
+    problems = []
+
+    for row in journal_rows:
+        typ = str(row.get("type") or "").strip().upper()
+        if typ not in CALENDAR_FACT_TYPES:
+            continue
+
+        rid = str(row.get("id") or "").strip()
+        dt = str(row.get("date") or "").strip()
+        amount_raw = str(row.get("amount") or "").strip()
+
+        try:
+            amount = abs(Decimal(amount_raw))
+        except InvalidOperation:
+            continue
+
+        for cal_amount, cal_lifecycle, cal_row in planned.get((dt, typ), []):
+            if cal_amount == amount:
+                event = str(cal_row.get("event") or "").strip()
+                line = cal_row.get("__line")
+                context = f"CALENDAR line {line} {event}".strip()
+                problems.append(
+                    f"{context}: факт {rid} в JOURNAL исполняет событие, "
+                    f"которое в календаре всё ещё {cal_lifecycle} "
+                    f"(VAL-CAL-04, двойной учёт, §9.4)"
+                )
+
+    return problems
+
+
+def overdue_calendar_warnings(
+    calendar_rows: list[dict[str, str]], data_as_of: date
+) -> list[str]:
+    """D-022: PLANNED/CONFIRMED с датой ≤ DataAsOfDate в прогноз не попадают
+    (R-DATE-01) и не имеют права молча исчезать: их обязаны закрыть
+    «исполнено» / «отмени» / явной правкой даты (молча не сдвигаем, VAL-CAL-07).
+    """
+    problems = []
+
+    for row in calendar_rows:
+        lifecycle = str(row.get("lifecycle") or "").strip().upper()
+        if lifecycle not in {"PLANNED", "CONFIRMED"}:
+            continue
+
+        dt_raw = str(row.get("date") or "").strip()
+        try:
+            dt = date.fromisoformat(dt_raw)
+        except ValueError:
+            continue  # не-дату ловит parse_date раньше
+
+        if dt <= data_as_of:
+            event = str(row.get("event") or "").strip()
+            typ = str(row.get("type") or "").strip().upper()
+            line = row.get("__line")
+            context = f"CALENDAR line {line} {event}".strip()
+            mandatory = " (обязательный платёж)" if typ in {"ESSENT", "DEBT"} else ""
+            problems.append(
+                f"{context}: просроченный план{mandatory}: дата {dt_raw} ≤ "
+                f"DataAsOfDate {data_as_of.isoformat()} — в прогноз не попадает; "
+                f"закрой: «исполнено» / «отмени» / правка даты"
+            )
+
+    return problems
+
+
+CALENDAR_FACT_TYPES = {"INCOME", "ESSENT", "DEBT", "ONEOFF"}
+
+
+def calendar_fact_conflicts(
+    calendar_rows: list[dict[str, str]], journal_rows: list[dict[str, str]]
+) -> list[str]:
+    """VAL-CAL-04 / INV-CAL-03: факт в JOURNAL исполнил событие, которое
+    в CALENDAR всё ещё PLANNED/CONFIRMED — конфликт (двойной учёт, §9.4).
+
+    Совпадение — по дате, типу и сумме (по модулю): план «10.01 оплатить
+    500 ONEOFF» исполнен фактом «10.01 −500 ONEOFF». Возвращает список
+    сообщений об ошибках — без печати и глобалок (D-010).
+    """
+    planned: dict[tuple[str, str], list[tuple[Decimal, str, dict]]] = {}
+
+    for row in calendar_rows:
+        lifecycle = str(row.get("lifecycle") or "").strip().upper()
+        if lifecycle not in {"PLANNED", "CONFIRMED"}:
+            continue
+
+        typ = str(row.get("type") or "").strip().upper()
+        if typ not in CALENDAR_FACT_TYPES:
+            continue
+
+        dt = str(row.get("date") or "").strip()
+        amount_raw = str(row.get("amount") or "").strip()
+
+        try:
+            amount = Decimal(amount_raw)
+        except InvalidOperation:
+            continue  # нечисловую сумму ловит parse_decimal раньше
+
+        planned.setdefault((dt, typ), []).append((amount, lifecycle, row))
+
+    problems = []
+
+    for row in journal_rows:
+        typ = str(row.get("type") or "").strip().upper()
+        if typ not in CALENDAR_FACT_TYPES:
+            continue
+
+        rid = str(row.get("id") or "").strip()
+        dt = str(row.get("date") or "").strip()
+        amount_raw = str(row.get("amount") or "").strip()
+
+        try:
+            amount = abs(Decimal(amount_raw))
+        except InvalidOperation:
+            continue
+
+        for cal_amount, cal_lifecycle, cal_row in planned.get((dt, typ), []):
+            if cal_amount == amount:
+                event = str(cal_row.get("event") or "").strip()
+                line = cal_row.get("__line")
+                context = f"CALENDAR line {line} {event}".strip()
+                problems.append(
+                    f"{context}: факт {rid} в JOURNAL исполняет событие, "
+                    f"которое в календаре всё ещё {cal_lifecycle} "
+                    f"(VAL-CAL-04, двойной учёт, §9.4)"
+                )
+
+    return problems
+
+
+def overdue_calendar_warnings(
+    calendar_rows: list[dict[str, str]], data_as_of: date
+) -> list[str]:
+    """D-022: PLANNED/CONFIRMED с датой ≤ DataAsOfDate в прогноз не попадают
+    (R-DATE-01) и не имеют права молча исчезать: их обязаны закрыть
+    «исполнено» / «отмени» / явной правкой даты (молча не сдвигаем, VAL-CAL-07).
+    """
+    problems = []
+
+    for row in calendar_rows:
+        lifecycle = str(row.get("lifecycle") or "").strip().upper()
+        if lifecycle not in {"PLANNED", "CONFIRMED"}:
+            continue
+
+        dt_raw = str(row.get("date") or "").strip()
+        try:
+            dt = date.fromisoformat(dt_raw)
+        except ValueError:
+            continue  # не-дату ловит parse_date раньше
+
+        if dt <= data_as_of:
+            event = str(row.get("event") or "").strip()
+            typ = str(row.get("type") or "").strip().upper()
+            line = row.get("__line")
+            context = f"CALENDAR line {line} {event}".strip()
+            mandatory = " (обязательный платёж)" if typ in {"ESSENT", "DEBT"} else ""
+            problems.append(
+                f"{context}: просроченный план{mandatory}: дата {dt_raw} ≤ "
+                f"DataAsOfDate {data_as_of.isoformat()} — в прогноз не попадает; "
+                f"закрой: «исполнено» / «отмени» / правка даты"
+            )
+
+    return problems
+
+
 def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
     ids: set[str] = set()
 
@@ -512,9 +712,23 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
     return ids
 
 
-def validate_calendar(rows: list[dict[str, str]], journal_ids: set[str]) -> None:
+def validate_calendar(
+    rows: list[dict[str, str]],
+    journal_ids: set[str],
+    journal_rows: list[dict[str, str]],
+    data_as_of: date | None,
+) -> None:
     if not rows:
         return
+
+    # VAL-CAL-04 / INV-CAL-03: факт исполнил живой план — двойной учёт
+    for problem in calendar_fact_conflicts(rows, journal_rows):
+        error(problem)
+
+    # D-022: просроченные планы обязаны быть закрыты, а не молча игнорироваться
+    if data_as_of is not None:
+        for problem in overdue_calendar_warnings(rows, data_as_of):
+            warning(problem)
 
     future_mandatory: dict[tuple[str, str, str], list[dict[str, str]]] = {}
 
@@ -649,7 +863,20 @@ def main() -> int:
     credits_rows = read_csv(CREDITS_FILE, CREDITS_COLUMNS, "CREDITS")
 
     journal_ids = validate_journal(journal_rows, model)
-    validate_calendar(calendar_rows, journal_ids)
+
+    # DataAsOfDate для просроченных планов: явная из MODEL или авто (R-DEF-03)
+    data_as_of: date | None = None
+    explicit_as_of = str(model.get("data_as_of_date") or "").strip()
+    if explicit_as_of:
+        data_as_of = parse_date(explicit_as_of, "data_as_of_date", "MODEL")
+    elif journal_rows:
+        try:
+            data_as_of = dates_data_as_of(model, journal_rows)
+            info(f"DataAsOfDate (auto, R-DEF-03): {data_as_of.isoformat()}")
+        except (KeyError, TypeError, ValueError):
+            data_as_of = None
+
+    validate_calendar(calendar_rows, journal_ids, journal_rows, data_as_of)
     validate_credits(credits_rows, model)
 
     info(
