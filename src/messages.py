@@ -373,3 +373,30 @@ ARITH_FAIL = (
     "Расчёт не сошёлся: данные противоречат друг другу. "
     "Запусти «подтверди»; если не поможет — «исправь»."
 )
+
+# --- Конверты денег до дохода (Б.8) ---
+ENVELOPE_TITLE = "Деньги до дохода {date} ({n} дн.):"
+ENVELOPE_MANDATORY = "На обязательные платежи:"
+ENVELOPE_LIVING = "На жизнь ({n} дн.):"
+ENVELOPE_NEEDED = "Нужно всего:"
+ENVELOPE_ACCOUNT = "На счету:"
+ENVELOPE_LEFT = "Остаётся:"
+ENVELOPE_SHORT = "Не хватает:"
+PILLOW_BLOCK_TITLE = "Подушка безопасности:"
+PILLOW_MIN_LINE = "  Минимум {amount} ₽ — {status}"
+PILLOW_OPT_LINE = "  Оптимум {amount} ₽ — {status}"
+PILLOW_HAVE = "есть"
+PILLOW_MISSING = "нет"
+ENVELOPE_FREE = "Свободно (сверх подушки):"
+ENVELOPE_PREPAY_ARROW = "  → можно на досрочку: {date}"
+PREPAY_CORE_LIMIT = "По правилам ядра максимум досрочки сейчас"
+
+# --- Честные формулировки нулевого лимита (Б.8) ---
+EMERGENCY_ZERO_BUDGET = (
+    "Свободных денег на жизнь нет: лимит 0 ₽/день до {date}. "
+    "Минус закроет доход {income}."
+)
+EMERGENCY_STRUCTURAL_FAIL = (
+    "Обязательства и доход без минуса не сходятся — лимита нет. "
+    "Минус закроет доход {date}."
+)

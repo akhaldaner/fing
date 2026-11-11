@@ -118,6 +118,34 @@ def pillow_status(pillow, minimum, optimal):
     return "optimal", pillow - optimal
 
 
+def envelope_split(available, obligations, living, pil_min, pil_opt):
+    """Б.8: раскладка счёта по конвертам — чистая функция.
+
+    Водопад: обязательства → жизнь → подушка (до оптимума) → свободно.
+    Возвращает: needed (обязательства + жизнь), left (остаток после нужд;
+    отрицательный — не хватает), pillow (часть остатка под подушку),
+    free (сверх подушки), status подушки ('none' — остатка нет)."""
+    needed = obligations + living
+    left = available - needed
+    if left <= 0:
+        return {
+            "needed": needed,
+            "left": left,
+            "pillow": Decimal("0"),
+            "free": Decimal("0"),
+            "status": "none",
+        }
+    status, _amount = pillow_status(left, pil_min, pil_opt)
+    pillow = min(left, pil_opt)
+    return {
+        "needed": needed,
+        "left": left,
+        "pillow": pillow,
+        "free": left - pillow,
+        "status": status,
+    }
+
+
 def blocker_advice(gate, h_emergency):
     """Б.7: блокер досрочки человеческим языком, с ближайшим шагом;
     None — блокеров нет."""
@@ -273,30 +301,62 @@ def max_prepay_possible(current_floor, next_regular, pillow_worst, pil_safe, gat
     return max(Decimal("0"), min(current_floor - next_regular, pillow_worst - pil_safe))
 
 
-def print_money_block(ctx, plan):
-    """Б.7: блок «Деньги до дохода» — что занято, что остаётся."""
+def print_envelope_block(ctx, model, plan, prepay_day):
+    """Б.8: конверты — обязательства, жизнь, подушка, свободно.
+
+    Пороги подушки — как в Б.7: минимум = pil_critical, оптимум = target_floor
+    (R-DEF-11). Одно «свободно» вместо конкурирующих сумм."""
+    split = envelope_split(
+        ctx["available"],
+        plan["obligations"],
+        plan["living"],
+        Decimal(model["pil_critical"]),
+        ctx["target_floor"],
+    )
     n_days = (ctx["income_date"] - ctx["start"]).days + 1
     print(
-        messages.MONEY_BLOCK_TITLE.format(
-            date=f"{ctx['income_date']:%d.%m.%Y}", n=n_days
-        )
+        messages.ENVELOPE_TITLE.format(date=f"{ctx['income_date']:%d.%m.%Y}", n=n_days)
     )
-    print(
-        messages.MONEY_ON_ACCOUNT.format(
-            amount=money(ctx["reported"]), date=f"{ctx['as_of']:%d.%m.%Y}"
-        )
-    )
-    print(messages.MONEY_OBLIGATIONS.format(amount=money(plan["obligations"])))
-    print(messages.MONEY_LIVING.format(amount=money(plan["living"])))
-    if plan["left"] >= 0:
-        print(messages.MONEY_LEFT.format(amount=money(plan["left"])))
-    else:
+    rows = [
+        (messages.ENVELOPE_MANDATORY, plan["obligations"]),
+        (messages.ENVELOPE_LIVING.format(n=n_days), plan["living"]),
+        (messages.ENVELOPE_NEEDED, split["needed"]),
+        (messages.ENVELOPE_ACCOUNT, ctx["available"]),
+    ]
+    if split["left"] >= 0:
+        rows.append((messages.ENVELOPE_LEFT, split["left"]))
+    for label, amount in rows:
+        print(f"  {label:32s} {money(amount)} ₽")
+    if split["left"] < 0:
+        # конверты не сходятся — подушку и «свободно» не показываем вовсе
         print(
             messages.MONEY_SHORTAGE.format(
-                amount=money(-plan["left"]),
+                amount=money(-split["left"]),
                 date=f"{ctx['income_date']:%d.%m.%Y}",
             )
         )
+        return
+    print()
+    print(messages.PILLOW_BLOCK_TITLE)
+    min_ok = split["status"] in ("formed", "optimal")
+    opt_ok = split["status"] == "optimal"
+    print(
+        messages.PILLOW_MIN_LINE.format(
+            amount=money(Decimal(model["pil_critical"])),
+            status=messages.PILLOW_HAVE if min_ok else messages.PILLOW_MISSING,
+        )
+    )
+    print(
+        messages.PILLOW_OPT_LINE.format(
+            amount=money(ctx["target_floor"]),
+            status=messages.PILLOW_HAVE if opt_ok else messages.PILLOW_MISSING,
+        )
+    )
+    if split["free"] > 0:
+        print()
+        print(f"  {messages.ENVELOPE_FREE:32s} {money(split['free'])} ₽")
+        if prepay_day:
+            print(messages.ENVELOPE_PREPAY_ARROW.format(date=f"{prepay_day}-го числа"))
 
 
 def print_worst_day_advice(ctx):
@@ -306,27 +366,19 @@ def print_worst_day_advice(ctx):
     print(
         messages.WORST_DAY_MINUS.format(date=d_str, amount=money(-ctx["pillow_worst"]))
     )
-    cap = ctx["caps"][0]["daily_cap_floor"]
-    if cap > 0:
-        print(messages.WORST_DAY_CAP.format(n=cap, date=d_str))
-    else:
+    seg = ctx["caps"][0]
+    if seg["daily_cap_floor"] > 0:
+        print(messages.WORST_DAY_CAP.format(n=seg["daily_cap_floor"], date=d_str))
+    elif seg["structural_gap"]:
+        # бюджет сегмента отрицательный — правда про обязательства
         print(messages.WORST_DAY_STRUCTURAL)
-
-
-def print_pillow_block(ctx, model, prepay_day):
-    """Б.7: подушка статусом — без пугающей строки «минимально допустимая»."""
-    status, amount = pillow_status(
-        ctx["current_floor"], Decimal(model["pil_critical"]), ctx["target_floor"]
-    )
-    print(f"{messages.PILLOW_NOW}: {money(ctx['current_floor'])} ₽")
-    if status == "not_formed":
-        print(messages.PILLOW_NOT_FORMED.format(lack=money(amount)))
-    elif status == "formed":
-        print(messages.PILLOW_FORMED.format(lack=money(amount)))
-    elif prepay_day:
-        print(messages.PILLOW_OPTIMAL.format(excess=money(amount), day=prepay_day))
     else:
-        print(messages.PILLOW_OPTIMAL_NO_DAY.format(excess=money(amount)))
+        # бюджет есть, но меньше 1 ₽/день — минус делает жизнь, не обязательства
+        print(
+            messages.EMERGENCY_ZERO_BUDGET.format(
+                date=d_str, income=f"{ctx['income_date']:%d.%m.%Y}"
+            )
+        )
 
 
 def print_emergency_instructions(ctx):
@@ -339,7 +391,13 @@ def print_emergency_instructions(ctx):
         )
     )
     if not ctx["sim"]["passed"]:
-        print(messages.EMERGENCY_NO_CAPS)
+        # лимиты построены, но траектория всё равно в минус —
+        # причина структурная (обязательства vs доход), не в данных
+        print(
+            messages.EMERGENCY_STRUCTURAL_FAIL.format(
+                date=f"{ctx['income_date']:%d.%m.%Y}"
+            )
+        )
         return
     for seg in ctx["caps"]:
         if seg["start"] == seg["end"]:
@@ -382,10 +440,9 @@ def quick_dashboard(ctx, model):
 
     print(f"{messages.STATUS_DATA}: OK")
     print(f"{messages.DATA_AS_OF}: {ctx['as_of']:%d.%m.%Y}")
-    print_money_block(ctx, plan)
+    print_envelope_block(ctx, model, plan, prepay_day)
     if ctx["pillow_worst"] < 0:
         print_worst_day_advice(ctx)
-    print_pillow_block(ctx, model, prepay_day)
 
     fresh = model.get("debt_freshness", "").upper() != "STALE"
     print(
@@ -398,7 +455,7 @@ def quick_dashboard(ctx, model):
     else:
         prepay_status = messages.PREPAY_NO
     print(f"{messages.PREPAY_STATUS}: {prepay_status}")
-    print(f"{messages.MAX_PREPAY}: {money(max_prepay)} ₽")
+    print(f"{messages.PREPAY_CORE_LIMIT}: {money(max_prepay)} ₽")
     advice = blocker_advice(gate, ctx["h_emergency"])
     print(f"{messages.PREPAY_BLOCKER}: {advice or messages.BLOCKER_NONE}")
 

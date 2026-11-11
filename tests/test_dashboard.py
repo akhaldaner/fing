@@ -210,5 +210,69 @@ class BlockerAdviceTest(unittest.TestCase):
         self.assertIsNone(dashboard.blocker_advice(None, date(2027, 2, 12)))
 
 
+class EnvelopeSplitTest(unittest.TestCase):
+    """Б.8: конверты — водопад обязательства → жизнь → подушка → свободно."""
+
+    def test_shortage_no_pillow_no_free(self):
+        """Денег меньше нужного: остаток отрицательный —
+        подушке и свободным по нулю."""
+        got = dashboard.envelope_split(
+            Decimal("1000"),
+            Decimal("800"),
+            Decimal("500"),
+            Decimal("10000"),
+            Decimal("15000"),
+        )
+        self.assertEqual(got["needed"], Decimal("1300"))
+        self.assertEqual(got["left"], Decimal("-300"))
+        self.assertEqual(got["pillow"], Decimal("0"))
+        self.assertEqual(got["free"], Decimal("0"))
+        self.assertEqual(got["status"], "none")
+
+    def test_below_minimum_all_to_pillow(self):
+        """Остаток меньше минимума подушки — весь остаток идёт в подушку,
+        свободных нет."""
+        got = dashboard.envelope_split(
+            Decimal("11000"),
+            Decimal("800"),
+            Decimal("500"),
+            Decimal("10000"),
+            Decimal("15000"),
+        )
+        self.assertEqual(got["left"], Decimal("9700"))
+        self.assertEqual(got["pillow"], Decimal("9700"))
+        self.assertEqual(got["free"], Decimal("0"))
+        self.assertEqual(got["status"], "not_formed")
+
+    def test_formed_between_min_and_opt(self):
+        """Между минимумом и оптимумом: весь остаток идёт в подушку,
+        свободных нет."""
+        got = dashboard.envelope_split(
+            Decimal("13300"),
+            Decimal("800"),
+            Decimal("500"),
+            Decimal("10000"),
+            Decimal("15000"),
+        )
+        self.assertEqual(got["left"], Decimal("12000"))
+        self.assertEqual(got["pillow"], Decimal("12000"))
+        self.assertEqual(got["free"], Decimal("0"))
+        self.assertEqual(got["status"], "formed")
+
+    def test_optimal_free_above_pillow(self):
+        """Оптимум достигнут: подушка = оптимум, всё сверх — свободно."""
+        got = dashboard.envelope_split(
+            Decimal("30000"),
+            Decimal("800"),
+            Decimal("500"),
+            Decimal("10000"),
+            Decimal("15000"),
+        )
+        self.assertEqual(got["left"], Decimal("28700"))
+        self.assertEqual(got["pillow"], Decimal("15000"))
+        self.assertEqual(got["free"], Decimal("13700"))
+        self.assertEqual(got["status"], "optimal")
+
+
 if __name__ == "__main__":
     unittest.main()
