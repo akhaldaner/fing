@@ -1,0 +1,414 @@
+"""Команды календаря: «запланируй» и «удали» (Фаза Б.3).
+
+Календарь — планы, а не факты: будущий ONEOFF/ESSENT/DEBT/INCOME до
+фактического списания живёт только здесь (§9.4); факт потом закрывает план
+через «исполнено» (Б.4). Строка дописывается в блок ## 3. файла
+data/user_data.md; удаление допустимо только пока событие не исполнено
+(CONSUMED — доказательство с JournalRef, страж). Публикация — цепочка
+convert -> validate (confirm); руками файл не правим (D-007).
+
+Чистые функции (D-010): resolve_calendar_type, resolve_lifecycle,
+resolve_flag, build_calendar_line, is_deletable, calendar_rows —
+покрыты тестами tests/test_plan.py.
+"""
+
+import csv
+import json
+import re
+from datetime import date
+from pathlib import Path
+
+import confirm
+import entry
+import messages
+from dates import data_as_of_date
+
+SOURCE_NAME = "user_data.md"
+
+CALENDAR_TYPE_ALIASES = {
+    # INCOME
+    "доход": "INCOME",
+    "зарплата": "INCOME",
+    "премия": "INCOME",
+    "поступление": "INCOME",
+    # ESSENT — обязательные платежи по видам услуг (алиас на каждый вид)
+    "обязательство": "ESSENT",
+    "обязательный": "ESSENT",
+    "жкх": "ESSENT",
+    "коммуналка": "ESSENT",
+    "интернет": "ESSENT",
+    "домашний интернет": "ESSENT",
+    "связь": "ESSENT",
+    "телефон": "ESSENT",
+    "подписка": "ESSENT",
+    "услуга": "ESSENT",
+    "услуги": "ESSENT",
+    "страховка": "ESSENT",
+    # DEBT
+    "кредит": "DEBT",
+    "платёж по кредиту": "DEBT",
+    "платеж по кредиту": "DEBT",
+    "долг": "DEBT",
+    # ONEOFF
+    "разовая": "ONEOFF",
+    "разовое": "ONEOFF",
+    "покупка": "ONEOFF",
+}
+
+CALENDAR_LIFECYCLE_ALIASES = {
+    "": "PLANNED",
+    "планируется": "PLANNED",
+    "план": "PLANNED",
+    "подтверждаю": "CONFIRMED",
+    "подтверждено": "CONFIRMED",
+    "точно": "CONFIRMED",
+    "ориентировочно": "TENTATIVE",
+    "отменено": "CANCELLED",
+    "отмена": "CANCELLED",
+}
+
+
+def resolve_calendar_type(raw):
+    """Алиас -> канонический тип календаря; None — не опознан."""
+    return CALENDAR_TYPE_ALIASES.get(raw.strip().lower())
+
+
+def resolve_lifecycle(raw):
+    """Степень уверенности -> Lifecycle; None — не опознана."""
+    return CALENDAR_LIFECYCLE_ALIASES.get(raw.strip().lower())
+
+
+def resolve_flag(raw):
+    """Внутридневной порядок -> колонка Flag; None — ввод невалиден.
+
+    Пусто — порядок по умолчанию (§10.3): обязательство применяется
+    до дохода. «после дохода» — после доходов того же дня.
+    «не раньше ГГГГ-ММ-ДД» — платёж не раньше указанной даты.
+    """
+    text = raw.strip().lower()
+    if not text:
+        return ""
+    if text in {"после дохода", "после", "pay_after_income"}:
+        return "pay_after_income=true"
+    prefix = "не раньше "
+    if text.startswith(prefix):
+        day = text[len(prefix) :].strip()
+        try:
+            date.fromisoformat(day)
+        except ValueError:
+            return None
+        return f"pay_after={day}"
+    return None
+
+
+def build_calendar_line(
+    dt, event, amount, typ, lifecycle, flag="", journal_ref="", comment=""
+):
+    """Собрать строку CALENDAR (чистая функция): 8 ячеек по колонкам
+    конвертера — Date | Event | Amount | Type | Lifecycle | Flag |
+    JournalRef | Comment."""
+    return (
+        f"| {dt} | {event} | {amount} | {typ} | {lifecycle} "
+        f"| {flag} | {journal_ref} | {comment} |"
+    )
+
+
+def is_open(cells):
+    """Строка живая (не CONSUMED): исполненное — доказательство с
+    JournalRef, его не меняем и не удаляем (D-022)."""
+    lifecycle = cells[4].strip().upper() if len(cells) > 4 else ""
+    return lifecycle != "CONSUMED"
+
+
+def is_deletable(cells):
+    """Удалять можно неисполненное; CONSUMED — доказательство, страж."""
+    return is_open(cells)
+
+
+def set_lifecycle(line, lifecycle):
+    """Сменить Lifecycle (ячейка 5) строки CALENDAR на месте; остальные
+    ячейки — без изменений (правка, а не удаление/новая строка)."""
+    cells = confirm.fields(line)
+    cells[4] = lifecycle
+    return build_calendar_line(*cells)
+
+
+def calendar_rows(lines):
+    """Строки-записи таблицы CALENDAR из текста исходника.
+
+    Блок '## 3.' ... '## 4.'; шапка (первой ячейкой 'Date') и разделитель
+    пропускаются.
+    """
+    in_calendar = False
+    rows = []
+    for line in lines:
+        if line.startswith("## 3."):
+            in_calendar = True
+            continue
+        if in_calendar and line.startswith("## 4."):
+            break
+        if in_calendar and line.lstrip().startswith("|"):
+            cells = confirm.fields(line)
+            if not cells or cells[0] == "Date":
+                continue
+            if all(re.fullmatch(r":?-+:?", c) for c in cells):
+                continue
+            rows.append(line)
+    return rows
+
+
+def find_duplicate(rows, dt, event, typ):
+    """Точный дубль плана: та же дата, название и тип, живой lifecycle
+    (PLANNED/CONFIRMED). Возвращает найденную строку или None.
+
+    Защита от задвоения дохода: дубль INCOME опаснее дубля расхода —
+    задвоенный расход завышает резерв (консерватизм), а задвоенный доход
+    завышает прогноз (оптимизм) — WorstDate выглядит ровнее реальности.
+    """
+    for row in rows:
+        cells = confirm.fields(row)
+        if len(cells) < 5:
+            continue
+        if cells[0] != dt or cells[1] != event or cells[3] != typ:
+            continue
+        if cells[4].upper() not in {"PLANNED", "CONFIRMED"}:
+            continue
+        return row
+    return None
+
+
+def data_as_of(root):
+    """DataAsOfDate: явная из model.json, иначе авто из journal.csv (R-DEF-03).
+
+    None — вычислить не удалось; страж даты тогда пропускается (валидатор
+    всё равно отметит просроченный план предупреждением).
+    """
+    model = json.loads((root / "data" / "model.json").read_text(encoding="utf-8"))
+    explicit = str(model.get("data_as_of_date") or "").strip()
+    if explicit:
+        return date.fromisoformat(explicit)
+    journal_csv = root / "data" / "journal.csv"
+    if not journal_csv.exists():
+        return None
+    with journal_csv.open(encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    if not rows:
+        return None
+    try:
+        return data_as_of_date(model, rows)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def ask_event():
+    """Название события (в Event — дословно); None — пустое или есть '|'."""
+    event = input(messages.CALENDAR_EVENT_PROMPT).strip()
+    if not event:
+        print(messages.CALENDAR_EVENT_EMPTY)
+        return None
+    if "|" in event:
+        print(messages.BAD_COMMENT)
+        return None
+    return event
+
+
+def ask_type():
+    """Тип по алиасу; None — не опознан."""
+    raw = input(messages.CALENDAR_TYPE_PROMPT).strip()
+    typ = resolve_calendar_type(raw)
+    if typ is None:
+        print(messages.CALENDAR_TYPE_UNKNOWN.format(raw=raw))
+    return typ
+
+
+def ask_date(as_of):
+    """Дата события; None — невалидна или ≤ DataAsOfDate (D-022)."""
+    raw = input(messages.CALENDAR_DATE_PROMPT).strip()
+    try:
+        day = date.fromisoformat(raw)
+    except ValueError:
+        print(messages.START_INVALID.format(raw=raw))
+        return None
+    if as_of is not None and day <= as_of:
+        print(messages.CALENDAR_DATE_PAST.format(date=raw, as_of=as_of.isoformat()))
+        return None
+    return raw
+
+
+def ask_lifecycle():
+    """Уверенность -> Lifecycle; None — не опознана."""
+    raw = input(messages.CALENDAR_LIFECYCLE_PROMPT).strip()
+    lifecycle = resolve_lifecycle(raw)
+    if lifecycle is None:
+        print(messages.CALENDAR_LIFECYCLE_UNKNOWN.format(raw=raw))
+    return lifecycle
+
+
+def ask_flag():
+    """Внутридневной порядок -> Flag; None — невалиден."""
+    raw = input(messages.CALENDAR_FLAG_PROMPT).strip()
+    flag = resolve_flag(raw)
+    if flag is None:
+        print(messages.CALENDAR_FLAG_INVALID.format(raw=raw))
+    return flag
+
+
+def run_plan(root):
+    """Дописать событие в CALENDAR, затем convert -> validate."""
+    src = root / "data" / SOURCE_NAME
+    if not src.exists():
+        print(messages.SOURCE_NOT_FOUND)
+        return 1
+
+    lines = src.read_text(encoding="utf-8").splitlines()
+    rows = calendar_rows(lines)
+
+    event = ask_event()
+    if event is None:
+        return 1
+    typ = ask_type()
+    if typ is None:
+        return 1
+    dt = ask_date(data_as_of(root))
+    if dt is None:
+        return 1
+    amount = entry.ask_amount(messages.CALENDAR_AMOUNT_PROMPT)
+    if amount is None:
+        return 1
+    lifecycle = ask_lifecycle()
+    if lifecycle is None:
+        return 1
+    flag = ask_flag()
+    if flag is None:
+        return 1
+    comment = entry.ask_comment()
+    if comment is None:
+        return 1
+
+    # страж задвоения дохода: найден дубль — уточняем, другой это доход
+    # или ошибочный дубль; дубль не создаём (D-022)
+    if typ == "INCOME":
+        twin = find_duplicate(rows, dt, event, typ)
+        if twin is not None:
+            print(messages.DUP_INCOME_FOUND)
+            print(f"  {twin.strip()}")
+            answer = input(messages.DUP_INCOME_PROMPT).strip().lower()
+            if answer in {"дубль", "2"}:
+                print(messages.DUP_INCOME_ABORT)
+                return 1
+            if answer in {"другой", "1"}:
+                refined = input(messages.DUP_INCOME_RENAME_PROMPT).strip()
+                if not refined or "|" in refined or refined == event:
+                    print(messages.DUP_INCOME_BAD_NAME)
+                    return 1
+                event = refined
+            else:
+                print(messages.DUP_INCOME_BAD_ANSWER)
+                return 1
+
+    new_line = build_calendar_line(
+        dt, event, amount, typ, lifecycle, flag=flag, comment=comment
+    )
+
+    if rows:
+        lines.insert(lines.index(rows[-1]) + 1, new_line)
+    else:
+        marker = next((i for i, l in enumerate(lines) if l.startswith("## 4.")), None)
+        if marker is None:
+            print(messages.CALENDAR_BLOCK_NOT_FOUND)
+            return 1
+        lines.insert(marker, new_line)
+
+    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(messages.PLAN_ADDED)
+    print(f"  {new_line.strip()}")
+    return confirm.convert_and_validate(root)
+
+
+def run_delete(root):
+    """Удалить неисполненное событие календаря (CONSUMED не предлагаются)."""
+    src = root / "data" / SOURCE_NAME
+    if not src.exists():
+        print(messages.SOURCE_NOT_FOUND)
+        return 1
+
+    lines = src.read_text(encoding="utf-8").splitlines()
+    rows = [r for r in calendar_rows(lines) if is_deletable(confirm.fields(r))]
+
+    if not rows:
+        print(messages.PLAN_DELETE_EMPTY)
+        return 1
+
+    for i, row in enumerate(rows, start=1):
+        cells = confirm.fields(row)
+        print(
+            f"{i}. {cells[0]} | {cells[1]} | {cells[2]} ₽ " f"| {cells[3]} | {cells[4]}"
+        )
+
+    raw = input(messages.PLAN_DELETE_PROMPT).strip()
+    try:
+        choice = int(raw)
+    except ValueError:
+        choice = -1
+    if not 1 <= choice <= len(rows):
+        print(messages.PLAN_DELETE_BAD_NUMBER)
+        return 1
+
+    victim = rows[choice - 1]
+    lines.remove(victim)
+    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(messages.PLAN_DELETED)
+    print(f"  {victim.strip()}")
+    return confirm.convert_and_validate(root)
+
+
+def run_status(root):
+    """Сменить статус (Lifecycle) записи календаря: TENTATIVE <-> PLANNED
+    <-> CONFIRMED, отмена (CANCELLED) и возврат из отмены — план должен
+    поспевать за жизнью. CONSUMED не предлагаются: исполненное — доказательство.
+    """
+    src = root / "data" / SOURCE_NAME
+    if not src.exists():
+        print(messages.SOURCE_NOT_FOUND)
+        return 1
+
+    lines = src.read_text(encoding="utf-8").splitlines()
+    rows = [r for r in calendar_rows(lines) if is_open(confirm.fields(r))]
+
+    if not rows:
+        print(messages.PLAN_STATUS_EMPTY)
+        return 1
+
+    for i, row in enumerate(rows, start=1):
+        cells = confirm.fields(row)
+        print(
+            f"{i}. {cells[0]} | {cells[1]} | {cells[2]} ₽ " f"| {cells[3]} | {cells[4]}"
+        )
+
+    raw = input(messages.PLAN_STATUS_PROMPT).strip()
+    try:
+        choice = int(raw)
+    except ValueError:
+        choice = -1
+    if not 1 <= choice <= len(rows):
+        print(messages.PLAN_STATUS_BAD_NUMBER)
+        return 1
+
+    chosen = rows[choice - 1]
+    current = confirm.fields(chosen)[4].upper()
+
+    raw_lifecycle = input(messages.PLAN_STATUS_LIFECYCLE_PROMPT).strip()
+    lifecycle = resolve_lifecycle(raw_lifecycle)
+    if lifecycle is None:
+        print(messages.CALENDAR_LIFECYCLE_UNKNOWN.format(raw=raw_lifecycle))
+        return 1
+    if lifecycle == current:
+        print(messages.PLAN_STATUS_SAME)
+        return 1
+
+    new_line = set_lifecycle(chosen, lifecycle)
+    lines[lines.index(chosen)] = new_line
+    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(messages.PLAN_STATUS_CHANGED)
+    print(f"  {new_line.strip()}")
+    return confirm.convert_and_validate(root)

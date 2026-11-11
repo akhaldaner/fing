@@ -92,5 +92,39 @@ class FixtureDatesTest(unittest.TestCase):
         self.assertEqual(dates.forecast_start_day(as_of), date(2027, 1, 26))
 
 
+class SnapshotStalenessTest(unittest.TestCase):
+    """D-024: свежесть среза — сколько дней не подтверждено (§5.5)."""
+
+    def test_fresh_yesterday(self):
+        """Срез вчерашний — прогноз с сегодня: свежо."""
+        self.assertEqual(
+            dates.snapshot_staleness(date(2027, 1, 4), date(2027, 1, 5)), 0
+        )
+
+    def test_fresh_today(self):
+        """Баланс сегодняшней записью — свежо (не бывает отрицательной устарелости)."""
+        self.assertLessEqual(
+            dates.snapshot_staleness(date(2027, 1, 5), date(2027, 1, 5)), 0
+        )
+
+    def test_stale_two_days(self):
+        """Срез позавчерашний — один неподтверждённый день."""
+        self.assertEqual(
+            dates.snapshot_staleness(date(2027, 1, 3), date(2027, 1, 5)), 1
+        )
+
+    def test_across_month_boundary(self):
+        """Граница месяца: срез 31.01, сегодня 01.02 — вчерашний срез, свежо."""
+        self.assertEqual(
+            dates.snapshot_staleness(date(2027, 1, 31), date(2027, 2, 1)), 0
+        )
+
+    def test_across_month_boundary_stale(self):
+        """Срез 31.01, сегодня 02.02 — один неподтверждённый день (01.02)."""
+        self.assertEqual(
+            dates.snapshot_staleness(date(2027, 1, 31), date(2027, 2, 2)), 1
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

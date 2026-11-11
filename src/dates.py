@@ -32,3 +32,11 @@ def data_as_of_date(model, journal_rows):
 def forecast_start_day(data_as_of):
     """R-DEF-04: ForecastStartDay = DataAsOfDate + 1 календарный день."""
     return data_as_of + timedelta(days=1)
+
+
+def snapshot_staleness(data_as_of, today):
+    """Устаревание среза в днях: 0 и меньше — свежий (срез вчерашний или
+    сегодняшний, прогноз стартует корректно); N > 0 — столько дней между
+    срезом и сегодня не подтверждено (§5.5: live-прогноз без подтверждения
+    промежуточных дней запрещён — прогноз/доклад обязаны напомнить)."""
+    return (today - data_as_of).days - 1

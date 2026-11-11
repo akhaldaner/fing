@@ -772,6 +772,7 @@ def validate_calendar(
             warning(f"{context}: EARLY_CONFIRMED обычно применяется только к INCOME")
 
         if lifecycle in {"CONFIRMED", "PLANNED"} and typ in {
+            "INCOME",
             "ESSENT",
             "DEBT",
             "ONEOFF",
@@ -784,8 +785,9 @@ def validate_calendar(
         if len(duplicates) > 1:
             date_key, event, typ = key
             error(
-                f"CALENDAR: дубль будущего обязательства {date_key} '{event}' type={typ}, "
-                f"строк: {len(duplicates)}"
+                f"CALENDAR: дубль будущего события {date_key} '{event}' type={typ}, "
+                f"строк: {len(duplicates)} "
+                f"(уточни название или удали лишнее: fing.py удали)"
             )
 
 

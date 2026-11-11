@@ -255,5 +255,34 @@ class LifecycleAllowedTest(unittest.TestCase):
             validate.ERRORS.clear()
 
 
+class CalendarDuplicateTest(unittest.TestCase):
+    """Дубль PLANNED/CONFIRMED-события (включая INCOME) — ошибка валидации."""
+
+    def test_income_duplicate_is_error(self):
+        validate.ERRORS.clear()
+        try:
+            two = [
+                crow(),
+                crow(line=3, typ="INCOME", amount="80000.00"),
+                crow(line=4, typ="INCOME", amount="80000.00"),
+            ]
+            validate.validate_calendar(two, set(), [], None)
+            self.assertTrue(any("дубль" in e for e in validate.ERRORS))
+        finally:
+            validate.ERRORS.clear()
+
+    def test_distinct_events_are_clean(self):
+        validate.ERRORS.clear()
+        try:
+            two = [
+                crow(typ="INCOME", amount="80000.00"),
+                crow(line=3, event="премия", typ="INCOME", amount="80000.00"),
+            ]
+            validate.validate_calendar(two, set(), [], None)
+            self.assertFalse(any("дубль" in e for e in validate.ERRORS))
+        finally:
+            validate.ERRORS.clear()
+
+
 if __name__ == "__main__":
     unittest.main()
