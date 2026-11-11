@@ -149,5 +149,58 @@ class FindRowTest(unittest.TestCase):
         self.assertTrue(correct.is_correction(confirm.fields(fixed)))
 
 
+# Исходная STOCK: −1500 ₽ «Уход», 30 дней с 01.11.2027 (подписка).
+ORIG_STOCK = [
+    "SYN-101",
+    "2027-11-01",
+    "-",
+    "STOCK",
+    "synbarber",
+    "Уход",
+    "1500.00",
+    "30d",
+    "2027-11-01",
+    "10000.00",
+    "",
+    "",
+    "подписка",
+]
+
+
+class StockPeriodFixPairTest(unittest.TestCase):
+    """Б.6 / D-023: пара reverse+new пересчитывает позицию целиком (§9.7)."""
+
+    def test_restate_pair(self):
+        """30d → 60d: new = полная сумма, исходный Start, новый период;
+        нетто-таяние 25 ₽/день на всём окне — прошлое не искажается."""
+        pair = correct.stock_period_fix_pair(ORIG_STOCK, "SYN-C1", "SYN-C2", 60)
+        rev, new = (cells(line) for line in pair)
+        self.assertEqual(rev[2], "+")  # знак против исходного
+        self.assertEqual(rev[6], "1500.00")  # тот же график отменяется
+        self.assertEqual(rev[7], "30d")
+        self.assertEqual(rev[11], "SYN-101")  # Ref на исходную
+        self.assertEqual(new[6], "1500.00")  # ПОЛНАЯ сумма, не остаток
+        self.assertEqual(new[7], "60d")  # новый общий период
+        self.assertEqual(new[8], "2027-11-01")  # исходный Start
+        self.assertEqual(new[11], "SYN-101")
+
+    def test_same_period_refused(self):
+        """Новый период совпадает со старым — None, исправлять нечего."""
+        self.assertIsNone(
+            correct.stock_period_fix_pair(ORIG_STOCK, "SYN-C1", "SYN-C2", 30)
+        )
+
+
+class HasCorrectionTest(unittest.TestCase):
+    """Б.6: одна правка на строку — повтор запрещён (§9.7)."""
+
+    def test_finds_correction_by_ref(self):
+        rev = correct.reverse_line(ORIG_STOCK, "SYN-C1")
+        self.assertTrue(correct.has_correction([rev], "SYN-101"))
+
+    def test_no_correction(self):
+        self.assertFalse(correct.has_correction([], "SYN-101"))
+
+
 if __name__ == "__main__":
     unittest.main()

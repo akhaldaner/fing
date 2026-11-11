@@ -12,6 +12,7 @@
 функции (reverse_line/corrected_line/reclass_line), диалог — на краях.
 """
 
+import re
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
@@ -93,6 +94,45 @@ def reclass_line(orig, row_id, new_eff):
     )
 
 
+def stock_period_fix_pair(orig, rev_id, new_id, new_total_days):
+    """Пара reverse+new для правки периода STOCK (D-023, §9.7).
+
+    Честный пересчёт всей позиции: reverse полностью гасит исходный
+    график (прошлое и будущее), new вводит его заново — полная сумма,
+    исходный Start, новая общая длительность. Нетто-эффект: таяние
+    amount/new_total в день на всём окне — как если бы запись изначально
+    была с таким периодом; пересчёт факта месяца (L_fact) не стирает
+    прошлое потребление. None — новый период совпадает со старым.
+    """
+    old_period = int(orig[7].strip().rstrip("d"))
+    if new_total_days == old_period:
+        return None
+    fixed = entry.build_line(
+        row_id=new_id,
+        day=orig[1],
+        sign=orig[2],
+        op_type=orig[3],
+        category=orig[4],
+        eff_category=orig[5],
+        amount=Decimal(orig[6]).quantize(TWOPLACES, rounding=ROUND_HALF_UP),
+        period=f"{new_total_days}d",
+        start=orig[8].strip(),
+        ref=orig[0],
+        comment="корректный период покрытия",
+    )
+    return reverse_line(orig, rev_id), fixed
+
+
+def has_correction(rows, rid):
+    """На строку rid уже ссылается корректировка (Ref == rid, §9.7) —
+    повторная правка запрещена: исправляем только исходные операции."""
+    for line in rows:
+        cells = confirm.fields(line)
+        if len(cells) > 11 and cells[11].strip() == rid:
+            return True
+    return False
+
+
 def _publish(root, src, lines, rows, new_lines):
     """Дописать строки после последней записи журнала, затем convert+validate."""
     anchor = lines.index(rows[-1]) + 1
@@ -133,7 +173,15 @@ def run_fix(root):
     if orig[3] == "INFO":
         print(messages.CORRECT_BAD_TYPE.format(typ=orig[3]))
         return 1
+    if orig[3] == "STOCK":
+        raw_what = input(messages.CORRECT_WHAT_PROMPT).strip().lower()
+        if raw_what in {"период", "p"}:
+            return _fix_period(root, src, lines, rows, orig, today)
+        if raw_what not in {"сумма", "s", ""}:
+            print(messages.CORRECT_WHAT_UNKNOWN.format(raw=raw_what))
+            return 1
 
+    print(messages.CORRECT_SUM_RULE)
     print(f"  | {' | '.join(orig)} |")
     raw = input(messages.CORRECT_AMOUNT_PROMPT).strip().replace(",", ".")
     try:
@@ -153,6 +201,33 @@ def run_fix(root):
     pair = [reverse_line(orig, rev_id), corrected_line(orig, new_id, amount)]
     print(messages.CORRECT_ADDED)
     return _publish(root, src, lines, rows, pair)
+
+
+def _fix_period(root, src, lines, rows, orig, today):
+    """Правка периода покрытия STOCK (Б.6, D-023): диалог и публикация."""
+    period_raw = (orig[7] or "").strip()
+    if not re.fullmatch(r"\d+d", period_raw):
+        print(messages.CORRECT_PERIOD_BAD_STOCK.format(raw=period_raw))
+        return 1
+    if has_correction(rows, orig[0]):
+        print(messages.CORRECT_ALREADY_FIXED.format(rid=orig[0]))
+        return 1
+
+    raw = input(messages.CORRECT_PERIOD_PROMPT).strip().lower()
+    m = re.fullmatch(r"(\d+)d", raw)
+    if not m or int(m.group(1)) <= 0:
+        print(messages.PERIOD_INVALID.format(raw=raw))
+        return 1
+    new_total = int(m.group(1))
+    if new_total == int(period_raw.rstrip("d")):
+        print(messages.CORRECT_PERIOD_SAME)
+        return 1
+
+    rev_id = entry.next_id(rows, today)
+    new_id = entry.next_id(rows + [reverse_line(orig, rev_id)], today)
+    pair = stock_period_fix_pair(orig, rev_id, new_id, new_total)
+    print(messages.CORRECT_PERIOD_ADDED)
+    return _publish(root, src, lines, rows, list(pair))
 
 
 def run_reclass(root):
