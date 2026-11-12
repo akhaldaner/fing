@@ -48,7 +48,8 @@ def is_deferred(row):
 def split_day(events):
     """Разложить события одного дня на 4 корзины по §10.3.
 
-    Расходы в календаре отрицательные — поэтому всё складываем.
+    Расходы в календаре хранятся со знаком плюс — приводим к минусу,
+    доходы складываем как есть.
     Возвращает (early_income, scheduled, regular_income, deferred).
     """
     early = Decimal("0")
@@ -62,10 +63,12 @@ def split_day(events):
                 early += amount
             else:
                 regular += amount
-        elif is_deferred(row):
-            deferred += amount
         else:
-            scheduled += amount
+            amount = -abs(amount)  # расход: минус независимо от знака в данных
+            if is_deferred(row):
+                deferred += amount
+            else:
+                scheduled += amount
     return early, scheduled, regular, deferred
 
 

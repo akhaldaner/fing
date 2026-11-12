@@ -453,7 +453,9 @@ def print_worst_day_advice(ctx):
     приводящий траекторию к нулю на худшем дне (§11, первый сегмент)."""
     d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
     print(
-        messages.WORST_DAY_MINUS.format(date=d_str, amount=fmt(money(-ctx["pillow_worst"])))
+        messages.WORST_DAY_MINUS.format(
+            date=d_str, amount=fmt(money(-ctx["pillow_worst"]))
+        )
     )
     seg = ctx["caps"][0]
     if seg["daily_cap_floor"] > 0:
@@ -555,7 +557,8 @@ def quick_dashboard(ctx, model):
 
     # Футер §14.1: норма дня, бонус
     norms = "; ".join(
-        f"{messages.MONTHS[m]} {fmt(money(v))}" for (y, m), v in ctx["month_norms"].items()
+        f"{messages.MONTHS[m]} {fmt(money(v))}"
+        for (y, m), v in ctx["month_norms"].items()
     )
     days_left = consumption.days_in_month(ctx["as_of"]) - ctx["as_of"].day
     print(
@@ -688,7 +691,8 @@ def full_report(ctx, model):
 
     # Футер: норма дня по месяцам горизонта, бонусный счёт
     norms = "; ".join(
-        f"{messages.MONTHS[m]} {fmt(money(v))}" for (y, m), v in ctx["month_norms"].items()
+        f"{messages.MONTHS[m]} {fmt(money(v))}"
+        for (y, m), v in ctx["month_norms"].items()
     )
     print(
         f"{messages.DAILY_NORM_FOOTER}: {norms} ₽/день. "

@@ -1,4 +1,4 @@
-# FinG — Financial Navigator
+# FING — Financial Navigator
 
 Личный финансовый сервис-«навигатор»: не трекер трат, а детерминированный движок
 ликвидности. Сервис считает, сколько можно тратить на жизнь по норме, когда будет
@@ -113,7 +113,8 @@ python3 src/fing.py запланируй  # событие в календарь
 python3 src/fing.py исполнено    # план -> факт + CONSUMED (Б.4)
 python3 src/fing.py статус      # смена статуса плана (Б.3)
 python3 src/fing.py удали       # удаление неисполненной записи календаря
-python3 -m unittest discover -s tests -v   # регрессионные тесты (Фаза А0)
+python3 -m unittest discover -s tests -v   
+python3 -m pytest tests/ # регрессионные тесты (Фаза А0)
 ```
 
 Диагностические скрипты (проверка модулей на реальных данных):
