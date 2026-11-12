@@ -312,5 +312,58 @@ class FindDuplicateCasefoldTest(unittest.TestCase):
         )
 
 
+class FilterRowsTest(unittest.TestCase):
+    """Б.11: поисковая строка — чистая filter_rows (тип/дата/подстрока, «и»)."""
+
+    def crow(self, dt, event, typ, comment=""):
+        return plan.build_calendar_line(
+            dt, event, "1000.00", typ, "PLANNED", comment=comment
+        )
+
+    @staticmethod
+    def cell(row, n):
+        return row.split("|")[n].strip()
+
+    def setUp(self):
+        self.rows = [
+            self.crow("2026-12-05", "Кредит Сбер", "DEBT"),
+            self.crow("2026-12-15", "Аренда", "ESSENT", comment="ежемесячно"),
+            self.crow("2027-12-15", "Аренда дача", "ESSENT"),
+            self.crow("2026-12-01", "Зарплата", "INCOME"),
+        ]
+
+    def test_empty_query_returns_all_sorted(self):
+        result = plan.filter_rows(list(reversed(self.rows)), "")
+        self.assertEqual(
+            [self.cell(r, 1) for r in result],
+            ["2026-12-01", "2026-12-05", "2026-12-15", "2027-12-15"],
+        )
+
+    def test_type_alias(self):
+        result = plan.filter_rows(self.rows, "кредит")
+        self.assertEqual(len(result), 1)
+        self.assertIn("Кредит Сбер", result[0])
+
+    def test_date_dot_any_year(self):
+        self.assertEqual(len(plan.filter_rows(self.rows, "15.12")), 2)
+
+    def test_date_iso_prefix(self):
+        self.assertEqual(len(plan.filter_rows(self.rows, "2026-12")), 3)
+
+    def test_substring_casefold(self):
+        self.assertEqual(len(plan.filter_rows(self.rows, "АРЕН")), 2)
+
+    def test_terms_are_anded(self):
+        result = plan.filter_rows(self.rows, "аренда 2026-12")
+        self.assertEqual(len(result), 1)
+        self.assertIn("2026-12-15", result[0])
+
+    def test_comment_is_searchable(self):
+        self.assertEqual(len(plan.filter_rows(self.rows, "ежемесячно")), 1)
+
+    def test_no_match_empty(self):
+        self.assertEqual(plan.filter_rows(self.rows, "несуществует"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

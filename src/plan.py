@@ -197,6 +197,62 @@ def calendar_rows(lines):
     return rows
 
 
+def _date_term(term):
+    """Слово запроса — префикс даты? Вернуть предикат для ячейки Date.
+
+    '15.12.2026'/'2026-12-15' — точный день; '15.12' — любой год (ДД.ММ);
+    '2026-12'/'2026' — календарный префикс. None — слово не дата."""
+    m = re.fullmatch(r"(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?", term)
+    if m:
+        day, month, year = m.groups()
+        if year:
+            norm = f"{year}-{int(month):02d}-{int(day):02d}"
+            return lambda d: d.startswith(norm)
+        tail = f"{int(month):02d}-{int(day):02d}"
+        return lambda d: d[5:] == tail
+    if re.fullmatch(r"\d{4}(-\d{2}(-\d{2})?)?", term):
+        return lambda d: d.startswith(term)
+    return None
+
+
+def _search_term(term):
+    """Слово запроса — предикат «строка подходит» (Б.11).
+
+    Приоритет: алиас типа («кредит») → дата («15.12», «2026-12») → подстрока
+    названия/комментария без учёта регистра."""
+    t = term.strip().casefold()
+    if not t:
+        return lambda cells: True
+    typ = resolve_calendar_type(t)
+    if typ is None and t.upper() in {"INCOME", "ESSENT", "DEBT", "ONEOFF"}:
+        typ = t.upper()
+    if typ is not None:
+        return lambda cells: len(cells) > 3 and cells[3].strip().upper() == typ
+    date_pred = _date_term(t)
+    if date_pred is not None:
+        return lambda cells: bool(cells) and date_pred(cells[0].strip())
+    needle = t
+    return (
+        lambda cells: needle
+        in (
+            (cells[1] if len(cells) > 1 else "")
+            + " "
+            + (cells[7] if len(cells) > 7 else "")
+        ).casefold()
+    )
+
+
+def filter_rows(rows, query):
+    """Отобрать строки CALENDAR поисковым запросом (чистая, Б.11).
+
+    Слова через пробел — каждое сужает выборку (логика «и»): тип по алиасу,
+    префикс даты, подстрока названия/комментария (без учёта регистра).
+    Пустой запрос — все строки. Результат отсортирован по дате."""
+    preds = [_search_term(t) for t in query.split()]
+    matched = [r for r in rows if all(p(confirm.fields(r)) for p in preds)]
+    return sorted(matched, key=lambda r: confirm.fields(r)[0])
+
+
 def find_duplicate(rows, dt, event, typ):
     """Точный дубль плана: та же дата, название и тип, живой lifecycle
     (PLANNED/CONFIRMED). Возвращает найденную строку или None.
@@ -428,6 +484,14 @@ def run_delete(root):
         print(messages.PLAN_DELETE_EMPTY)
         return 1
 
+    query = input(messages.SEARCH_PROMPT).strip()
+    if query:
+        rows = filter_rows(rows, query)
+        print(messages.SEARCH_FOUND.format(n=len(rows)))
+        if not rows:
+            print(messages.SEARCH_NOTHING)
+            return 1
+
     for i, row in enumerate(rows, start=1):
         cells = confirm.fields(row)
         print(
@@ -467,6 +531,14 @@ def run_status(root):
     if not rows:
         print(messages.PLAN_STATUS_EMPTY)
         return 1
+
+    query = input(messages.SEARCH_PROMPT).strip()
+    if query:
+        rows = filter_rows(rows, query)
+        print(messages.SEARCH_FOUND.format(n=len(rows)))
+        if not rows:
+            print(messages.SEARCH_NOTHING)
+            return 1
 
     for i, row in enumerate(rows, start=1):
         cells = confirm.fields(row)
@@ -522,6 +594,14 @@ def run_consume(root):
     if not rows:
         print(messages.CONSUME_EMPTY)
         return 1
+
+    query = input(messages.SEARCH_PROMPT).strip()
+    if query:
+        rows = filter_rows(rows, query)
+        print(messages.SEARCH_FOUND.format(n=len(rows)))
+        if not rows:
+            print(messages.SEARCH_NOTHING)
+            return 1
 
     for i, row in enumerate(rows, start=1):
         cells = confirm.fields(row)
