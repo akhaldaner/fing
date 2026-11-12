@@ -9,6 +9,8 @@ from pathlib import Path
 
 from dates import data_as_of_date as dates_data_as_of
 
+import messages
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 
@@ -272,9 +274,7 @@ def validate_model(model: dict) -> None:
     if debt_freshness not in ALLOWED_DEBT_FRESHNESS:
         error(f"MODEL: недопустимое debt_freshness: {debt_freshness}")
     elif debt_freshness == "STALE":
-        warning(
-            "MODEL: DebtFreshness = STALE. Для P1 это hard gate, но ролловер может быть справочным."
-        )
+        warning(messages.VAL_WARN_STALE_DEBT)
 
     parse_date(model.get("debt_as_of_date"), "debt_as_of_date", "MODEL")
 
@@ -395,48 +395,9 @@ def calendar_fact_conflicts(
         for cal_amount, cal_lifecycle, cal_row in planned.get((dt, typ), []):
             if cal_amount == amount:
                 event = str(cal_row.get("event") or "").strip()
-                line = cal_row.get("__line")
-                context = f"CALENDAR line {line} {event}".strip()
                 problems.append(
-                    f"{context}: факт {rid} в JOURNAL исполняет событие, "
-                    f"которое в календаре всё ещё {cal_lifecycle} "
-                    f"(VAL-CAL-04, двойной учёт, §9.4)"
+                    messages.VAL_ERR_DOUBLE_ACCOUNTING.format(event=event, rid=rid)
                 )
-
-    return problems
-
-
-def overdue_calendar_warnings(
-    calendar_rows: list[dict[str, str]], data_as_of: date
-) -> list[str]:
-    """D-022: PLANNED/CONFIRMED с датой ≤ DataAsOfDate в прогноз не попадают
-    (R-DATE-01) и не имеют права молча исчезать: их обязаны закрыть
-    «исполнено» / «отмени» / явной правкой даты (молча не сдвигаем, VAL-CAL-07).
-    """
-    problems = []
-
-    for row in calendar_rows:
-        lifecycle = str(row.get("lifecycle") or "").strip().upper()
-        if lifecycle not in {"PLANNED", "CONFIRMED"}:
-            continue
-
-        dt_raw = str(row.get("date") or "").strip()
-        try:
-            dt = date.fromisoformat(dt_raw)
-        except ValueError:
-            continue  # не-дату ловит parse_date раньше
-
-        if dt <= data_as_of:
-            event = str(row.get("event") or "").strip()
-            typ = str(row.get("type") or "").strip().upper()
-            line = row.get("__line")
-            context = f"CALENDAR line {line} {event}".strip()
-            mandatory = " (обязательный платёж)" if typ in {"ESSENT", "DEBT"} else ""
-            problems.append(
-                f"{context}: просроченный план{mandatory}: дата {dt_raw} ≤ "
-                f"DataAsOfDate {data_as_of.isoformat()} — в прогноз не попадает; "
-                f"закрой: «исполнено» / «отмени» / правка даты"
-            )
 
     return problems
 
@@ -494,12 +455,8 @@ def calendar_fact_conflicts(
         for cal_amount, cal_lifecycle, cal_row in planned.get((dt, typ), []):
             if cal_amount == amount:
                 event = str(cal_row.get("event") or "").strip()
-                line = cal_row.get("__line")
-                context = f"CALENDAR line {line} {event}".strip()
                 problems.append(
-                    f"{context}: факт {rid} в JOURNAL исполняет событие, "
-                    f"которое в календаре всё ещё {cal_lifecycle} "
-                    f"(VAL-CAL-04, двойной учёт, §9.4)"
+                    messages.VAL_ERR_DOUBLE_ACCOUNTING.format(event=event, rid=rid)
                 )
 
     return problems
@@ -528,13 +485,13 @@ def overdue_calendar_warnings(
         if dt <= data_as_of:
             event = str(row.get("event") or "").strip()
             typ = str(row.get("type") or "").strip().upper()
-            line = row.get("__line")
-            context = f"CALENDAR line {line} {event}".strip()
-            mandatory = " (обязательный платёж)" if typ in {"ESSENT", "DEBT"} else ""
+            mandatory = " Это обязательный платёж." if typ in {"ESSENT", "DEBT"} else ""
             problems.append(
-                f"{context}: просроченный план{mandatory}: дата {dt_raw} ≤ "
-                f"DataAsOfDate {data_as_of.isoformat()} — в прогноз не попадает; "
-                f"закрой: «исполнено» / «отмени» / правка даты"
+                messages.VAL_WARN_OVERDUE_PLAN.format(
+                    event=event,
+                    date=dt.strftime("%d.%m.%Y"),
+                    mandatory=mandatory,
+                )
             )
 
     return problems
@@ -906,7 +863,7 @@ def main() -> int:
 
     if WARNINGS:
         print()
-        print("WARNINGS:")
+        print(messages.VAL_WARNINGS_HEADER)
         for item in WARNINGS:
             print(f"- {item}")
 

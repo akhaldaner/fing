@@ -21,6 +21,7 @@ from pathlib import Path
 
 import cli
 import confirm
+import debt
 import entry
 import messages
 from dates import data_as_of_date
@@ -631,7 +632,23 @@ def run_consume(root):
     chosen = rows[choice - 1]
     cells = confirm.fields(chosen)
     row_id = entry.next_id(journal, today)
-    fact = build_fact_line(cells, today, row_id, entry.last_balance(journal))
+    last_balance = entry.last_balance(journal)
+
+    # §8.1: факт платежа по кредиту устаряет весь портфель — сразу спрашиваем
+    # реальную сумму банка (Enter = сумма из плана), переводим MODEL в STALE.
+    is_debt = cells[3].upper() == "DEBT"
+    if is_debt:
+        raw = input(messages.DEBT_REAL_AMOUNT_PROMPT.format(amount=cells[2])).strip()
+        if raw:
+            try:
+                Decimal(raw)
+            except ArithmeticError:
+                print(messages.DEBT_REAL_AMOUNT_BAD.format(raw=raw))
+                return 1
+            cells[2] = raw
+        lines[:] = debt.set_freshness(lines, "STALE")
+
+    fact = build_fact_line(cells, today, row_id, last_balance)
     consumed = consume_calendar_line(chosen, row_id)
 
     lines.insert(lines.index(journal[-1]) + 1, fact)
@@ -640,4 +657,6 @@ def run_consume(root):
     print(messages.CONSUME_ADDED)
     print(f"  {fact.strip()}")
     print(f"  {consumed.strip()}")
+    if is_debt:
+        print(messages.DEBT_NOW_STALE)
     return confirm.convert_and_validate(root)

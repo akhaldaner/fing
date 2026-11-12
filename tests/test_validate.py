@@ -168,7 +168,7 @@ class CalendarFactConflictsTest(unittest.TestCase):
         journal = [jrow("SYN-F1", type_="ONEOFF", amount="500.00")]
         problems = validate.calendar_fact_conflicts(calendar, journal)
         self.assertEqual(len(problems), 1)
-        self.assertIn("VAL-CAL-04", problems[0])
+        self.assertIn("деньги учлись бы дважды", problems[0])
 
     def test_consumed_calendar_is_clean(self):
         """CONSUMED с journal_ref — проверке VAL-CAL-04 не подлежит."""
@@ -210,7 +210,7 @@ class OverdueCalendarTest(unittest.TestCase):
             [crow(dt="2027-01-03")], self.as_of
         )
         self.assertEqual(len(problems), 1)
-        self.assertIn("просроченный план", problems[0])
+        self.assertIn("уже должен был случиться", problems[0])
 
     def test_date_equal_data_as_of_warns(self):
         """Граница входит: дата = DataAsOfDate — уже вне прогноза (≤)."""

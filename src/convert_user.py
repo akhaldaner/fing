@@ -299,7 +299,7 @@ def build_model_json(
 
     model.setdefault("currency", "RUB")
     model.setdefault("balance_scope", "ALL")
-    model.setdefault("debt_freshness", "FRESH")
+    model.setdefault("debt_freshness", "STALE")
     model.setdefault("data_as_of_date", "")
     model.setdefault("debt_as_of_date", "")
     model.setdefault("debt_aggregate_next_payment_date", "")

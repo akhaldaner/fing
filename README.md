@@ -142,6 +142,7 @@ fing/
 │   ├── consumption.py   # L_norm, prepaid_drawdown, living_need, remaining_norm
 │   ├── emergency.py     # аварийный режим §11
 │   ├── dashboard.py     # дашборд §14.1, доклад §14.2, hard gates §12
+│   ├── debt.py          # кредитный домен Фазы Г: свежесть портфеля §8.1
 │   ├── messages.py      # ВСЕ пользовательские строки (русский слой)
 │   └── check_*.py       # диагностические скрипты
 ├── tests/
