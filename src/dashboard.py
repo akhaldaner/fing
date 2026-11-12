@@ -562,11 +562,12 @@ def quick_dashboard(ctx, model):
         f"{messages.DAILY_NORM_FOOTER}: {norms} ₽/день. "
         f"{messages.DAYS_TO_MONTH_END}: {days_left}."
     )
-    cb_date = date.fromisoformat(ctx["cashback_date"])
-    print(
-        f"{messages.BONUS_LINE}: {fmt(money(ctx['cashback']))} "
-        f"на {cb_date:%d.%m.%Y}. {messages.NOT_RUBLES}."
-    )
+    if ctx["cashback_date"]:
+        cb_date = date.fromisoformat(ctx["cashback_date"])
+        print(
+            f"{messages.BONUS_LINE}: {fmt(money(ctx['cashback']))} "
+            f"на {cb_date:%d.%m.%Y}. {messages.NOT_RUBLES}."
+        )
     if not ctx["passed"]:
         print(messages.ARITH_FAIL)
 
@@ -693,10 +694,11 @@ def full_report(ctx, model):
         f"{messages.DAILY_NORM_FOOTER}: {norms} ₽/день. "
         f"{messages.DAYS_TO_MONTH_END}: {days_left}."
     )
-    cb_date = date.fromisoformat(ctx["cashback_date"])
-    print(
-        f"{messages.BONUS_LINE}: {fmt(money(ctx['cashback']))} "
-        f"на {cb_date:%d.%m.%Y}. {messages.NOT_RUBLES}."
-    )
+    if ctx["cashback_date"]:
+        cb_date = date.fromisoformat(ctx["cashback_date"])
+        print(
+            f"{messages.BONUS_LINE}: {fmt(money(ctx['cashback']))} "
+            f"на {cb_date:%d.%m.%Y}. {messages.NOT_RUBLES}."
+        )
     if not ctx["passed"]:
         print(messages.ARITH_FAIL)
