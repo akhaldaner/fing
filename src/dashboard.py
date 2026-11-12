@@ -18,8 +18,19 @@ TWOPLACES = Decimal("0.01")
 
 
 def money(value):
-    """Округление ТОЛЬКО для вывода: 2 знака, ROUND_HALF_UP (§6.9)."""
+    """Округление ТОЛЬКО для вывода: 2 знака, ROUND_HALF_UP (§6.9).
+
+    Возвращает Decimal: сумма остаётся суммой и проверяется вычислениями.
+    Для печати оборачивается в fmt()."""
     return value.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+
+
+def fmt(value):
+    """Строка для печати: 2 знака, тысячи пробелом (549 142.73).
+
+    Чистое представление: не считает, только показывает. Контракт:
+    вызывается только как fmt(money(x)) — округление делает money()."""
+    return f"{value:,.2f}".replace(",", " ")
 
 
 def latest_cashback(journal):
@@ -82,8 +93,8 @@ def print_overdue_risks(risks):
             messages.OVERDUE_RISK_LINE.format(
                 date=row["date"].strip(),
                 event=row.get("event", "").strip(),
-                amount=money(abs(Decimal(row["amount"].strip()))),
-                day_min=money(day["day_min"]),
+                amount=fmt(money(abs(Decimal(row["amount"].strip())))),
+                day_min=fmt(money(day["day_min"])),
             )
         )
 
@@ -231,7 +242,12 @@ def gather(model, journal, calendar_rows, credits_rows):
     debt_total = sum(
         (Decimal((r.get("balance") or "0").strip()) for r in active), Decimal("0")
     )
-    queue = " → ".join("#" + (r.get("no") or "").strip() for r in active)
+    # Б.9: очередь с остатками — «№5 (25 190.46 ₽) → ...»; порядок строк = приоритеты
+    queue = " → ".join(
+        f"№{(r.get('no') or '').strip()} "
+        f"({fmt(money(Decimal((r.get('balance') or '0').strip())))} ₽)"
+        for r in active
+    )
     target_floor = next_regular + l_norm_total / 2  # R-DEF-11 (активные кредиты)
 
     # Б.5: бронь обязательств (R-DEF-08) и риски просрочки — чистые функции
@@ -326,12 +342,12 @@ def print_envelope_block(ctx, model, plan, prepay_day):
     if split["left"] >= 0:
         rows.append((messages.ENVELOPE_LEFT, split["left"]))
     for label, amount in rows:
-        print(f"  {label:32s} {money(amount)} ₽")
+        print(f"  {label:32s} {fmt(money(amount))} ₽")
     if split["left"] < 0:
         # конверты не сходятся — подушку и «свободно» не показываем вовсе
         print(
             messages.MONEY_SHORTAGE.format(
-                amount=money(-split["left"]),
+                amount=fmt(money(-split["left"])),
                 date=f"{ctx['income_date']:%d.%m.%Y}",
             )
         )
@@ -342,21 +358,94 @@ def print_envelope_block(ctx, model, plan, prepay_day):
     opt_ok = split["status"] == "optimal"
     print(
         messages.PILLOW_MIN_LINE.format(
-            amount=money(Decimal(model["pil_critical"])),
+            amount=fmt(money(Decimal(model["pil_critical"]))),
             status=messages.PILLOW_HAVE if min_ok else messages.PILLOW_MISSING,
         )
     )
     print(
         messages.PILLOW_OPT_LINE.format(
-            amount=money(ctx["target_floor"]),
+            amount=fmt(money(ctx["target_floor"])),
             status=messages.PILLOW_HAVE if opt_ok else messages.PILLOW_MISSING,
         )
     )
     if split["free"] > 0:
         print()
-        print(f"  {messages.ENVELOPE_FREE:32s} {money(split['free'])} ₽")
+        print(f"  {messages.ENVELOPE_FREE:32s} {fmt(money(split['free']))} ₽")
         if prepay_day:
             print(messages.ENVELOPE_PREPAY_ARROW.format(date=f"{prepay_day}-го числа"))
+
+
+def monthly_rollout(worksheet, target_floor):
+    """Б.9: «Что дальше» — помесячная раскладка по конвертам (чистая функция).
+
+    Агрегирует daily worksheet: доходы (early+regular), обязательные
+    платежи (|scheduled|+|deferred| — ESSENT/DEBT/ONEOFF, как в конвертах),
+    жизнь (living_need), остаток на последний день месяца в горизонте,
+    избыток сверх подушки (target_floor, только положительный).
+    truncated — месяц обрезан концом прогноза (последнее событие календаря).
+    """
+    months = {}
+    order = []
+    for row in worksheet:
+        d = date.fromisoformat(row["date"])
+        key = (d.year, d.month)
+        if key not in months:
+            months[key] = {
+                "income": Decimal("0"),
+                "obligations": Decimal("0"),
+                "living": Decimal("0"),
+                "closing": None,
+                "last_day": d,
+            }
+            order.append(key)
+        m = months[key]
+        m["income"] += row["early_income"] + row["regular_income"]
+        m["obligations"] += abs(row["scheduled_outflows"])
+        m["obligations"] += abs(row["deferred_outflows"])
+        m["living"] += row["living_need"]
+        m["closing"] = row["cash_close"]
+        m["last_day"] = d
+    result = []
+    for key in order:
+        m = months[key]
+        over = m["closing"] - target_floor
+        result.append(
+            {
+                **m,
+                "year": key[0],
+                "month": key[1],
+                "over": over if over > 0 else Decimal("0"),
+                "truncated": m["last_day"].day
+                != consumption.days_in_month(m["last_day"]),
+            }
+        )
+    return result
+
+
+def print_next_section(ctx):
+    """Б.9: печать «Что дальше» — месяцы до конца прогноза; обрезанный
+    горизонтом месяц помечен, «Сверх подушки» — только положительное."""
+    print(f"\n=== {messages.SECTION_NEXT} ===")
+    print(messages.NEXT_NOTE)
+    first = date.fromisoformat(ctx["worksheet"][0]["date"])
+    for m in monthly_rollout(ctx["worksheet"], ctx["target_floor"]):
+        marks = []
+        if (m["year"], m["month"]) == (first.year, first.month):
+            marks.append(messages.MONTH_SINCE.format(day=f"{first:%d.%m}"))
+        if m["truncated"]:
+            marks.append(messages.MONTH_TRUNCATED.format(day=f"{m['last_day']:%d.%m}"))
+        suffix = f" ({'; '.join(marks)})" if marks else ""
+        print(f"  {messages.MONTHS[m['month']].capitalize()}{suffix}:")
+        print(f"    {messages.NEXT_INCOME:26s} {fmt(money(m['income']))} ₽")
+        print(f"    {messages.NEXT_OBLIGATIONS:26s} {fmt(money(m['obligations']))} ₽")
+        print(f"    {messages.NEXT_LIVING:26s} {fmt(money(m['living']))} ₽")
+        print(
+            f"    "
+            f"{messages.NEXT_CLOSING.format(day=f'{m['last_day']:%d.%m}'):26s} "
+            f"{fmt(money(m['closing']))} ₽"
+        )
+        if m["over"] > 0:
+            print(f"    {messages.NEXT_OVER:26s} {fmt(money(m['over']))} ₽")
 
 
 def print_worst_day_advice(ctx):
@@ -364,7 +453,7 @@ def print_worst_day_advice(ctx):
     приводящий траекторию к нулю на худшем дне (§11, первый сегмент)."""
     d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
     print(
-        messages.WORST_DAY_MINUS.format(date=d_str, amount=money(-ctx["pillow_worst"]))
+        messages.WORST_DAY_MINUS.format(date=d_str, amount=fmt(money(-ctx["pillow_worst"])))
     )
     seg = ctx["caps"][0]
     if seg["daily_cap_floor"] > 0:
@@ -416,7 +505,7 @@ def print_emergency_instructions(ctx):
     if income > 0:
         print(
             messages.EMERGENCY_INSTRUCTION_END.format(
-                date=f"{ctx['income_date']:%d.%m.%Y}", amount=money(income)
+                date=f"{ctx['income_date']:%d.%m.%Y}", amount=fmt(money(income))
             )
         )
 
@@ -455,7 +544,7 @@ def quick_dashboard(ctx, model):
     else:
         prepay_status = messages.PREPAY_NO
     print(f"{messages.PREPAY_STATUS}: {prepay_status}")
-    print(f"{messages.PREPAY_CORE_LIMIT}: {money(max_prepay)} ₽")
+    print(f"{messages.PREPAY_CORE_LIMIT}: {fmt(money(max_prepay))} ₽")
     advice = blocker_advice(gate, ctx["h_emergency"])
     print(f"{messages.PREPAY_BLOCKER}: {advice or messages.BLOCKER_NONE}")
 
@@ -466,7 +555,7 @@ def quick_dashboard(ctx, model):
 
     # Футер §14.1: норма дня, бонус
     norms = "; ".join(
-        f"{messages.MONTHS[m]} {money(v)}" for (y, m), v in ctx["month_norms"].items()
+        f"{messages.MONTHS[m]} {fmt(money(v))}" for (y, m), v in ctx["month_norms"].items()
     )
     days_left = consumption.days_in_month(ctx["as_of"]) - ctx["as_of"].day
     print(
@@ -475,7 +564,7 @@ def quick_dashboard(ctx, model):
     )
     cb_date = date.fromisoformat(ctx["cashback_date"])
     print(
-        f"{messages.BONUS_LINE}: {money(ctx['cashback'])} "
+        f"{messages.BONUS_LINE}: {fmt(money(ctx['cashback']))} "
         f"на {cb_date:%d.%m.%Y}. {messages.NOT_RUBLES}."
     )
     if not ctx["passed"]:
@@ -522,26 +611,11 @@ def _first_payment_dates(by_date, start_day):
 
 
 def full_report(ctx, model):
-    """Полный дашборд §14.2 — выводится по запросу «доклад»."""
-    l_norm_total = sum(ctx["l_norm"].values(), Decimal("0"))
-    dim = consumption.days_in_month(ctx["as_of"])
-    norm_base = l_norm_total / dim
-    norm_safe = norm_base * (1 + ctx["buffer"])
-    norm_status = (
-        messages.CALIBRATED if ctx["full_months"] >= 3 else messages.LOW_CONFIDENCE
-    )
-    by_day = {row["date"]: row for row in ctx["worksheet"]}
+    """Полный дашборд §14.2 — доклад (Б.9).
 
-    def close_on(day):
-        return Decimal(by_day[day.isoformat()]["cash_close"])
-
-    month_end = ctx["as_of"].replace(day=dim)
-    mandatory_date, debt_date = _first_payment_dates(ctx["by_date"], ctx["start"])
-    prepaid_now = prepaid_inventory_now(ctx["prepaid_items"], ctx["start"])
-    days_income = (ctx["income_date"] - ctx["start"]).days
-    cb_date = date.fromisoformat(ctx["cashback_date"])
-
-    # статус досрочки — тот же, что в быстром дашборде
+    Структура: конверты и предупреждения (тот же слой, что в прогнозе),
+    жизнь текущего месяца, «Что дальше» — помесячная раскладка до конца
+    прогноза, долги, проблемы, футер (нормы дня, бонус)."""
     gate = first_failed_gate(model, ctx["em_active"])
     max_prepay = max_prepay_possible(
         ctx["current_floor"],
@@ -549,14 +623,6 @@ def full_report(ctx, model):
         ctx["pillow_worst"],
         Decimal(model["pil_safe"]),
         gate,
-    )
-    gate_labels = {
-        "HG-01": messages.GATE_HG01,
-        "HG-02": messages.GATE_HG02,
-        "HG-05": messages.GATE_HG05,
-    }
-    blocker = (
-        gate_labels.get(gate, messages.BLOCKER_NONE) if gate else messages.BLOCKER_NONE
     )
     prepay_status = (
         messages.PREPAY_FROZEN
@@ -568,72 +634,69 @@ def full_report(ctx, model):
         )
     )
     fresh = model.get("debt_freshness", "").upper() != "STALE"
+    plan = money_until_income(
+        ctx["available"],
+        ctx["by_date"],
+        ctx["need_fn"],
+        ctx["start"],
+        ctx["income_date"],
+    )
+    prepaid_now = prepaid_inventory_now(ctx["prepaid_items"], ctx["start"])
 
-    print(f"\n=== {messages.SECTION_MONEY} ===")
-    print(f"{messages.BANK_BALANCE}: {money(ctx['reported'])} ₽")
-    print(f"{messages.BALANCE_DATE}: {ctx['as_of']:%d.%m.%Y}")
-    print(f"{messages.COMMITTED}: {money(ctx['reserved'])} ₽")
-    print(f"{messages.FREE_MONEY}: {money(ctx['available'])} ₽")
-    print(
-        f"{messages.BONUS_LINE}: {money(ctx['cashback'])} "
-        f"на {cb_date:%d.%m.%Y}. {messages.NOT_RUBLES}."
-    )
+    print(f"\n=== {messages.REPORT_TITLE.format(date=f'{ctx['as_of']:%d.%m.%Y}')} ===")
+    print_envelope_block(ctx, model, plan, model.get("prepay_day"))
+    if ctx["pillow_worst"] < 0:
+        print_worst_day_advice(ctx)
+    if ctx["em_active"]:
+        print_emergency_instructions(ctx)
+    print_overdue_risks(ctx["overdue_risks"])
 
-    print(f"\n=== {messages.SECTION_LIVING} ===")
-    print(f"{messages.L_NORM_MONTH}: {money(l_norm_total)} ₽")
-    print(f"{messages.NORM_STATUS}: {norm_status}")
-    print(f"{messages.FULL_MONTHS}: {ctx['full_months']}")
-    print(f"{messages.DAILY_NORM_BASE}: {money(norm_base)} ₽/день")
-    print(f"{messages.DAILY_NORM_SAFE_R}: {money(norm_safe)} ₽/день")
-    print(f"{messages.SPENT_MTD}: {money(ctx['spent_mtd'])} ₽")
-    print(f"{messages.REMAINING_NORM_R}: {money(ctx['total_left'])} ₽")
-    print(f"{messages.PREPAID_STOCK}: {money(prepaid_now)} ₽")
+    print(f"\n=== {messages.SECTION_LIVING_NOW} ===")
+    print(f"  {messages.SPENT_MTD}: {fmt(money(ctx['spent_mtd']))} ₽")
+    days_left = consumption.days_in_month(ctx["as_of"]) - ctx["as_of"].day
+    per_day = ctx["total_left"] / days_left if days_left > 0 else Decimal("0")
+    print(
+        f"  {messages.REMAINING_NORM_R}: {fmt(money(ctx['total_left']))} ₽ "
+        f"{messages.LIVING_PER_DAY.format(amount=fmt(money(per_day)))}"
+    )
+    norm_msg = (
+        messages.NORM_VERIFIED if ctx["full_months"] >= 3 else messages.NORM_LOW_DATA
+    ).format(n=ctx["full_months"])
+    print(f"  {norm_msg}")
+    print(f"  {messages.PREPAID_STOCK}: {fmt(money(prepaid_now))} ₽")
 
-    print(f"\n=== {messages.SECTION_PILLOW} ===")
-    print(f"{messages.FLOOR_CURRENT}: {money(ctx['current_floor'])} ₽")
-    print(f"{messages.FLOOR_CRITICAL}: {money(Decimal(model['pil_critical']))} ₽")
-    print(f"{messages.PILLOW_SAFE_R}: {money(Decimal(model['pil_safe']))} ₽")
-    print(f"{messages.FLOOR_TARGET}: {money(ctx['target_floor'])} ₽")
-
-    print(f"\n=== {messages.SECTION_FORECAST} ===")
-    print(f"{messages.PILLOW_WORST_LABEL}: {money(ctx['pillow_worst'])} ₽")
-    print(f"{messages.WORST_DAY_LABEL}: {ctx['h_emergency']:%d.%m.%Y}")
-    print(
-        f"{messages.PROJ_MONTH_END}: {money(close_on(month_end))} ₽ "
-        f"({month_end:%d.%m.%Y})"
-    )
-    print(
-        f"{messages.PROJ_NEXT_INCOME}: {money(close_on(ctx['income_date']))} ₽ "
-        f"({ctx['income_date']:%d.%m.%Y})"
-    )
-    print(
-        f"{messages.PROJ_NEXT_DEBT}: {money(close_on(debt_date))} ₽ "
-        f"({debt_date:%d.%m.%Y})"
-    )
-    print(
-        f"{messages.CLOSING_BALANCE_R}: "
-        f"{money(Decimal(by_day[max(by_day)]['cash_close']))} ₽ "
-        f"({ctx['h_forecast']})"
-    )
-    print(f"{messages.RESIDUAL_CLOSING}: {money(ctx['res_c'])} ₽")
-    print(f"{messages.RESIDUAL_WORST}: {money(ctx['res_w'])} ₽")
-    print(f"{messages.NEXT_INCOME_R}: {ctx['income_date']:%d.%m.%Y}")
-    print(f"{messages.DAYS_TO_INCOME}: {days_income}")
-    print(f"{messages.NEXT_MANDATORY}: {mandatory_date:%d.%m.%Y}")
-    print(f"{messages.NEXT_DEBT_PAYMENT}: {debt_date:%d.%m.%Y}")
+    print_next_section(ctx)
 
     print(f"\n=== {messages.SECTION_DEBT} ===")
-    print(f"{messages.DEBT_TOTAL}: {money(ctx['debt_total'])} ₽")
-    print(f"{messages.PAYOFF_QUEUE}: {ctx['queue']}")
+    print(f"  {messages.DEBT_TOTAL}: {fmt(money(ctx['debt_total']))} ₽")
+    print(f"  {messages.NEXT_REGULAR_R}: {fmt(money(ctx['next_regular']))} ₽")
+    print(f"  {messages.PAYOFF_QUEUE}: {ctx['queue']}")
     print(
-        f"{messages.DEBT_DATA}: "
+        f"  {messages.DEBT_DATA}: "
         f"{messages.DEBT_FRESH if fresh else messages.DEBT_STALE}"
     )
-    print(f"{messages.PREPAY_STATUS}: {prepay_status}")
-    print(f"{messages.MAX_PREPAY}: {money(max_prepay)} ₽")
-    print(f"{messages.PREPAY_BLOCKER}: {blocker}")
+    print(f"  {messages.PREPAY_STATUS}: {prepay_status}")
+    print(f"  {messages.PREPAY_CORE_LIMIT}: {fmt(money(max_prepay))} ₽")
+    advice = blocker_advice(gate, ctx["h_emergency"])
+    if advice:
+        print(f"  {messages.PREPAY_BLOCKER}: {advice}")
 
     print(f"\n=== {messages.SECTION_PROBLEMS} ===")
-    print_overdue_risks(ctx["overdue_risks"])
-    print(f"{messages.HIGH_PROBLEMS}: {messages.NO_PROBLEMS}")
-    print(f"{messages.MEDIUM_PROBLEMS}: {messages.NO_PROBLEMS}")
+    print(f"  {messages.HIGH_PROBLEMS}: {messages.NO_PROBLEMS}")
+    print(f"  {messages.MEDIUM_PROBLEMS}: {messages.NO_PROBLEMS}")
+
+    # Футер: норма дня по месяцам горизонта, бонусный счёт
+    norms = "; ".join(
+        f"{messages.MONTHS[m]} {fmt(money(v))}" for (y, m), v in ctx["month_norms"].items()
+    )
+    print(
+        f"{messages.DAILY_NORM_FOOTER}: {norms} ₽/день. "
+        f"{messages.DAYS_TO_MONTH_END}: {days_left}."
+    )
+    cb_date = date.fromisoformat(ctx["cashback_date"])
+    print(
+        f"{messages.BONUS_LINE}: {fmt(money(ctx['cashback']))} "
+        f"на {cb_date:%d.%m.%Y}. {messages.NOT_RUBLES}."
+    )
+    if not ctx["passed"]:
+        print(messages.ARITH_FAIL)

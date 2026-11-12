@@ -274,5 +274,57 @@ class EnvelopeSplitTest(unittest.TestCase):
         self.assertEqual(got["status"], "optimal")
 
 
+# --- Б.9: «Что дальше» — помесячная раскладка ---
+class MonthlyRolloutTest(unittest.TestCase):
+    def _row(self, d, reg="0", sched="0", living="0", close="0"):
+        return {
+            "date": d,
+            "early_income": Decimal("0"),
+            "regular_income": Decimal(reg),
+            "scheduled_outflows": Decimal(sched),
+            "deferred_outflows": Decimal("0"),
+            "living_need": Decimal(living),
+            "cash_close": Decimal(close),
+        }
+
+    def test_two_months_aggregated(self):
+        ws = [
+            self._row("2026-11-12", reg="34800", living="100", close="34700"),
+            self._row("2026-11-30", sched="-25073.27", living="100", close="9526.73"),
+            self._row("2026-12-01", reg="500", living="100", close="9926.73"),
+            self._row("2026-12-28", living="100", close="9826.73"),
+        ]
+        roll = dashboard.monthly_rollout(ws, Decimal("5000"))
+        self.assertEqual(len(roll), 2)
+        nov, dec = roll
+        self.assertEqual(nov["income"], Decimal("34800"))
+        self.assertEqual(nov["obligations"], Decimal("25073.27"))
+        self.assertEqual(nov["living"], Decimal("200"))
+        self.assertEqual(nov["closing"], Decimal("9526.73"))
+        self.assertFalse(nov["truncated"])
+        self.assertEqual(nov["over"], Decimal("4526.73"))
+        self.assertEqual(dec["income"], Decimal("500"))
+        self.assertTrue(dec["truncated"])
+        self.assertEqual(dec["over"], Decimal("4826.73"))
+
+    def test_over_zero_below_target(self):
+        ws = [self._row("2026-11-12", close="4000")]
+        roll = dashboard.monthly_rollout(ws, Decimal("5000"))
+        self.assertEqual(roll[0]["over"], Decimal("0"))
+
+
+class MoneyContractTest(unittest.TestCase):
+    def test_money_returns_decimal_half_up(self):
+        result = dashboard.money(Decimal("549142.735"))
+        self.assertIsInstance(result, Decimal)
+        self.assertEqual(result, Decimal("549142.74"))
+
+    def test_fmt_thousands_by_space(self):
+        self.assertEqual(
+            dashboard.fmt(dashboard.money(Decimal("549142.73"))),
+            "549 142.73",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
