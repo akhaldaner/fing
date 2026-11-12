@@ -82,11 +82,6 @@ class ResolveFlagTest(unittest.TestCase):
         self.assertEqual(plan.resolve_flag("после дохода"), "pay_after_income=true")
         self.assertEqual(plan.resolve_flag("После"), "pay_after_income=true")
 
-    def test_pay_after(self):
-        self.assertEqual(
-            plan.resolve_flag("не раньше 2027-02-01"), "pay_after=2027-02-01"
-        )
-
     def test_pay_after_bad_date(self):
         self.assertIsNone(plan.resolve_flag("не раньше завтра"))
 
@@ -294,6 +289,27 @@ class ConsumeCalendarLineTest(unittest.TestCase):
         self.assertEqual(cells[:4], ["2027-02-05", "ЖКХ", "3500.00", "ESSENT"])
         self.assertEqual(cells[5], "")
         self.assertEqual(cells[7], "")
+
+
+# --- Б.10: порядок дохода и страж дублей без учёта регистра ---
+
+
+class ResolveFlagIncomeOrderTest(unittest.TestCase):
+    def test_income_early(self):
+        self.assertEqual(
+            plan.resolve_flag("до обязательных"), "income_timing=EARLY_CONFIRMED"
+        )
+
+    def test_dead_pay_after_removed(self):
+        self.assertIsNone(plan.resolve_flag("не раньше 2026-12-01"))
+
+
+class FindDuplicateCasefoldTest(unittest.TestCase):
+    def test_same_name_other_case_is_dup(self):
+        rows = ["| 2026-12-14 | Пенсия | 22800.00 | INCOME | PLANNED | | | |"]
+        self.assertIsNotNone(
+            plan.find_duplicate(rows, "2026-12-14", "пенсия", "INCOME")
+        )
 
 
 if __name__ == "__main__":

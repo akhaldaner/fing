@@ -10,6 +10,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import cli
 import confirm
 import dates
 import correct
@@ -48,12 +49,73 @@ def warn_if_stale(model, journal):
         print()
 
 
-def main(argv):
-    """Диспетчер команд: argv — список аргументов командной строки."""
-    if len(argv) < 2:
-        print(messages.USAGE)
-        return 2
-    command = argv[1].strip().lower()
+ROOT_MENU = [
+    (("запись",), messages.MENU_ENTRY, "запись"),
+    (("прогноз",), messages.MENU_FORECAST, "прогноз"),
+    (("доклад",), messages.MENU_REPORT, "доклад"),
+    (("запланируй",), messages.MENU_PLAN, "запланируй"),
+    (("исполнено",), messages.MENU_CONSUME, "исполнено"),
+    (("подтверди",), messages.MENU_CONFIRM, "подтверди"),
+    (("правка",), messages.MENU_FIX, "правка"),
+    (("справка", "help"), messages.MENU_HELP, "справка"),
+]
+
+FIX_MENU = [
+    (("исправь", "исправить"), messages.MENU_FIX_ENTRY, "исправь"),
+    (("перекласс", "переклассифицировать"), messages.MENU_FIX_RECLASS, "перекласс"),
+    (("статус",), messages.MENU_FIX_STATUS, "статус"),
+    (("удали", "удалить"), messages.MENU_FIX_DELETE, "удали"),
+]
+
+FIX_DISPATCH = {
+    "исправь": correct.run_fix,
+    "перекласс": correct.run_reclass,
+    "статус": plan.run_status,
+    "удали": plan.run_delete,
+}
+
+
+def ask_root_command():
+    """Главное меню: цифра или слово; None — выйти (0, «выход» или пусто).
+
+    Неизвестный ввод — меню показывается снова, без сообщений об ошибке:
+    развилка предполагает выбор из списка, а не экзамен на орфографию."""
+    while True:
+        print()
+        cli.print_options(ROOT_MENU)
+        print(f"  0. {messages.MENU_EXIT}")
+        raw = input(messages.COMMAND_PROMPT)
+        word = raw.strip().lower()
+        if word in ("", "0", "выход", "exit", "q"):
+            return None
+        idx = cli.resolve_choice(raw, ROOT_MENU, default=None)
+        if idx is not None:
+            return ROOT_MENU[idx][2]
+
+
+def run_fix_menu():
+    """Подменю «Исправить или удалить» (Б.10): 0/назад — в главное меню;
+    неизвестный ввод — подменю показывается снова, без ругани."""
+    while True:
+        print()
+        cli.print_options(FIX_MENU)
+        print(f"  0. {messages.MENU_BACK}")
+        raw = input(messages.COMMAND_PROMPT)
+        word = raw.strip().lower()
+        if word in ("", "0", "назад"):
+            return 0
+        idx = cli.resolve_choice(raw, FIX_MENU, default=None)
+        if idx is not None:
+            return FIX_DISPATCH[FIX_MENU[idx][2]](ROOT)
+
+
+def run_command(command):
+    """Выполнить одну команду; вернуть код возврата (Б.10)."""
+    if command in ("справка", "--help", "-h"):
+        print(messages.HELP_TEXT)
+        return 0
+    if command == "правка":
+        return run_fix_menu()
     if command not in (
         "прогноз",
         "доклад",
@@ -63,7 +125,10 @@ def main(argv):
         "перекласс",
         "запланируй",
         "удали",
+        "исполнено",
+        "статус",
     ):
+        print(messages.USAGE)
         print(messages.UNKNOWN_COMMAND.format(cmd=command))
         return 2
     if command == "подтверди":
@@ -93,5 +158,22 @@ def main(argv):
     return 0
 
 
+def main(argv):
+    """Диспетчер: с аргументом — одна команда; без аргументов — цикл
+    главного меню (после любой команды меню показывается снова)."""
+    if len(argv) >= 2:
+        return run_command(argv[1].strip().lower())
+    while True:
+        command = ask_root_command()
+        if command is None:
+            return 0
+        run_command(command)
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    try:
+        sys.exit(main(sys.argv))
+    except (KeyboardInterrupt, EOFError):
+        print()
+        print(messages.INTERRUPTED)
+        sys.exit(0)

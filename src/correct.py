@@ -16,6 +16,7 @@ import re
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
+import cli
 import confirm
 import consumption
 import entry
@@ -174,12 +175,15 @@ def run_fix(root):
         print(messages.CORRECT_BAD_TYPE.format(typ=orig[3]))
         return 1
     if orig[3] == "STOCK":
-        raw_what = input(messages.CORRECT_WHAT_PROMPT).strip().lower()
-        if raw_what in {"период", "p"}:
+        what = cli.choose(
+            [
+                (("сумма", "s"), messages.FIX_WHAT_SUM),
+                (("период", "p"), messages.FIX_WHAT_PERIOD),
+            ],
+            default=0,
+        )
+        if what == 1:
             return _fix_period(root, src, lines, rows, orig, today)
-        if raw_what not in {"сумма", "s", ""}:
-            print(messages.CORRECT_WHAT_UNKNOWN.format(raw=raw_what))
-            return 1
 
     print(messages.CORRECT_SUM_RULE)
     print(f"  | {' | '.join(orig)} |")
@@ -251,12 +255,11 @@ def run_reclass(root):
         return 1
 
     options = "/".join(consumption.LABELS.values())
-    raw = input(messages.RECLASS_EFF_PROMPT).strip()
-    valid = {label.lower(): label for label in consumption.LABELS.values()}
-    new_eff = valid.get(raw.lower())
-    if new_eff is None:
-        print(messages.RECLASS_EFF_UNKNOWN.format(raw=raw, options=options))
+    labels = list(consumption.LABELS.values())
+    idx = cli.choose(tuple(((label.lower(),), label) for label in labels))
+    if idx is None:
         return 1
+    new_eff = labels[idx]
     if new_eff == orig[5]:
         print(messages.RECLASS_SAME_EFF)
         return 1

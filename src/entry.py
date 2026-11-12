@@ -17,6 +17,7 @@ import json
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+import cli
 import confirm
 import consumption
 import messages
@@ -78,7 +79,9 @@ def next_id(rows, today):
     for line in rows:
         cell = confirm.fields(line)[0]
         if cell.startswith(prefix):
-            numbers.append(int(cell[len(prefix) :]))
+            tail = cell[len(prefix) :]
+            if tail.isdigit():
+                numbers.append(int(tail))
     return f"{prefix}{(max(numbers) if numbers else 0) + 1:02d}"
 
 
@@ -114,13 +117,19 @@ def resolve_type(raw):
     return TYPE_ALIASES.get(raw.strip().lower())
 
 
+TYPE_MENU = [
+    (("расход", "-"), messages.ENTRY_TYPE_EXPENSE, "REG"),
+    (("доход", "+"), messages.ENTRY_TYPE_INCOME, "INCOME"),
+    (("закупка", "впрок", "период"), messages.ENTRY_TYPE_PERIOD, "PREPAID"),
+    (("обязательство", "обязательный"), messages.ENTRY_TYPE_ESSENT, "ESSENT"),
+    (("разовая", "разовое"), messages.ENTRY_TYPE_ONEOFF, "ONEOFF"),
+    (("кэшбэк", "бонус", "info"), messages.ENTRY_TYPE_BONUS, "INFO"),
+]
+
+
 def ask_type():
-    """Спросить тип операции; None — алиас не опознан."""
-    raw = input(messages.TYPE_PROMPT).strip()
-    op_type = resolve_type(raw)
-    if op_type is None:
-        print(messages.TYPE_UNKNOWN.format(raw=raw))
-    return op_type
+    """Тип операции: цифра из меню или слово; None — пустой ввод (отмена)."""
+    return cli.choose(TYPE_MENU)
 
 
 def ask_amount(prompt):
@@ -199,7 +208,19 @@ def ask_comment():
 
 
 def append_and_publish(root, src, lines, rows, new_line):
-    """Дописать строку в исходник и прогнать цепочку convert -> validate."""
+    """Дописать строку в исходник и прогнать цепочку convert -> validate.
+
+    Сегодняшний CONF («операций не было») реальная запись заменяет (Б.10):
+    новая операция опровергает подтверждение их отсутствия. Цепочка балансов
+    не страдает: у CONF баланс тот же, что у предыдущей записи.
+    """
+    conf_id = f"A-{date.today():%Y%m%d}-CONF"
+    conf_row = next((r for r in rows if confirm.fields(r)[0] == conf_id), None)
+    if conf_row is not None:
+        lines.remove(conf_row)
+        rows.remove(conf_row)
+        print(messages.CONF_REPLACED)
+        print(f"  - {conf_row.strip()}")
     lines.insert(lines.index(rows[-1]) + 1, new_line)
     src.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(messages.ENTRY_ADDED)
@@ -217,11 +238,7 @@ def run(root):
     rows = confirm.journal_rows(lines)
     today = date.today()
 
-    # сегодня уже подтверждено «операций не было» — запись противоречит CONF
-    conf_id = f"A-{today:%Y%m%d}-CONF"
-    if any(confirm.fields(r)[0] == conf_id for r in rows):
-        print(messages.ENTRY_REFUSE_AFTER_CONF)
-        return 1
+    # сегодняшний CONF (если есть) заменится реальной записью при публикации
 
     op_type = ask_type()
     if op_type is None:

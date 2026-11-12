@@ -98,6 +98,8 @@ D-024 — прогноз/доклад напоминают «подтверди�
 ```bash
 python3 src/convert_user.py      # data/user_data.md → data/*.csv, data/model.json
 python3 src/validate.py          # предполётная валидация (RESULT: PASS)
+python3 src/fing.py              # главное меню (или ./service.sh)
+python3 src/fing.py --help       # справка по командам
 python3 src/fing.py прогноз      # быстрый дашборд §14.1
 python3 src/fing.py доклад       # полный доклад §14.2
 python3 src/fing.py подтверди    # авто-CONF «операций не было» за сегодня
@@ -125,6 +127,7 @@ fing/
 │   └── model.json / policy.json
 ├── src/
 │   ├── fing.py          # точка входа CLI
+│   ├── cli.py           # цифровые развилки диалогов (Б.10)
 │   ├── convert_user.py  # user_data.md → CSV + model.json
 │   ├── validate.py      # предполётная валидация
 │   ├── confirm.py       # команда «подтверди» + цепочка convert→validate

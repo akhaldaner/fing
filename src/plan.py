@@ -19,6 +19,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import cli
 import confirm
 import entry
 import messages
@@ -82,23 +83,18 @@ def resolve_lifecycle(raw):
 def resolve_flag(raw):
     """Внутридневной порядок -> колонка Flag; None — ввод невалиден.
 
-    Пусто — порядок по умолчанию (§10.3): обязательство применяется
-    до дохода. «после дохода» — после доходов того же дня.
-    «не раньше ГГГГ-ММ-ДД» — платёж не раньше указанной даты.
+    Пусто — порядок по умолчанию (§10.3). «после дохода» — после доходов
+    того же дня. «до обязательных» — доход раньше обязательств дня
+    (income_timing=EARLY_CONFIRMED; нужен Lifecycle=CONFIRMED).
+    Ветка «не раньше даты» удалена: флаг никем не читался (Б.10).
     """
     text = raw.strip().lower()
     if not text:
         return ""
     if text in {"после дохода", "после", "pay_after_income"}:
         return "pay_after_income=true"
-    prefix = "не раньше "
-    if text.startswith(prefix):
-        day = text[len(prefix) :].strip()
-        try:
-            date.fromisoformat(day)
-        except ValueError:
-            return None
-        return f"pay_after={day}"
+    if text in {"до обязательных", "до", "раньше обязательных"}:
+        return "income_timing=EARLY_CONFIRMED"
     return None
 
 
@@ -213,7 +209,7 @@ def find_duplicate(rows, dt, event, typ):
         cells = confirm.fields(row)
         if len(cells) < 5:
             continue
-        if cells[0] != dt or cells[1] != event or cells[3] != typ:
+        if cells[0] != dt or cells[1].casefold() != event.casefold() or cells[3] != typ:
             continue
         if cells[4].upper() not in {"PLANNED", "CONFIRMED"}:
             continue
@@ -256,13 +252,53 @@ def ask_event():
     return event
 
 
+PLAN_TYPE_MENU = [
+    (
+        ("доход", "зарплата", "премия", "поступление"),
+        messages.ENTRY_TYPE_INCOME,
+        "INCOME",
+    ),
+    (
+        ("обязательство", "обязательный", "жкх", "услуга", "услуги"),
+        messages.ENTRY_TYPE_ESSENT,
+        "ESSENT",
+    ),
+    (("кредит", "долг"), messages.PLAN_TYPE_DEBT, "DEBT"),
+    (("другое", "разовая", "разовое", "покупка"), messages.PLAN_TYPE_OTHER, "ONEOFF"),
+]
+
+LIFECYCLE_MENU = [
+    (("планируется", "план"), messages.LIFECYCLE_PLANNED_OPT, "PLANNED"),
+    (
+        ("подтверждаю", "подтверждено", "точно"),
+        messages.LIFECYCLE_CONFIRMED_OPT,
+        "CONFIRMED",
+    ),
+    (("ориентировочно",), messages.LIFECYCLE_TENTATIVE_OPT, "TENTATIVE"),
+]
+
+STATUS_LIFECYCLE_MENU = LIFECYCLE_MENU + [
+    (("отмена", "отменено"), messages.LIFECYCLE_CANCELLED_OPT, "CANCELLED"),
+]
+
+ORDER_EXPENSE_MENU = [
+    (("по умолчанию",), messages.ORDER_DEFAULT_EXPENSE, ""),
+    (("после дохода", "после"), messages.ORDER_AFTER_INCOME, "pay_after_income=true"),
+]
+
+ORDER_INCOME_MENU = [
+    (("по умолчанию",), messages.ORDER_DEFAULT_INCOME, ""),
+    (
+        ("до обязательных", "до"),
+        messages.ORDER_BEFORE_DEBTS,
+        "income_timing=EARLY_CONFIRMED",
+    ),
+]
+
+
 def ask_type():
-    """Тип по алиасу; None — не опознан."""
-    raw = input(messages.CALENDAR_TYPE_PROMPT).strip()
-    typ = resolve_calendar_type(raw)
-    if typ is None:
-        print(messages.CALENDAR_TYPE_UNKNOWN.format(raw=raw))
-    return typ
+    """Тип события: цифра из меню или слово; None — пустой ввод (отмена)."""
+    return cli.choose(PLAN_TYPE_MENU)
 
 
 def ask_date(as_of):
@@ -280,21 +316,25 @@ def ask_date(as_of):
 
 
 def ask_lifecycle():
-    """Уверенность -> Lifecycle; None — не опознана."""
-    raw = input(messages.CALENDAR_LIFECYCLE_PROMPT).strip()
-    lifecycle = resolve_lifecycle(raw)
-    if lifecycle is None:
-        print(messages.CALENDAR_LIFECYCLE_UNKNOWN.format(raw=raw))
-    return lifecycle
+    """Уверенность: цифра из меню или слово; Enter — «планируется»."""
+    return cli.choose(LIFECYCLE_MENU, default=0)
 
 
-def ask_flag():
-    """Внутридневной порядок -> Flag; None — невалиден."""
-    raw = input(messages.CALENDAR_FLAG_PROMPT).strip()
-    flag = resolve_flag(raw)
-    if flag is None:
-        print(messages.CALENDAR_FLAG_INVALID.format(raw=raw))
-    return flag
+def ask_flag(typ, lifecycle):
+    """Порядок внутри дня — свои варианты для дохода и для расхода (Б.10).
+
+    Вариант дохода «до обязательных» ставит income_timing=EARLY_CONFIRMED,
+    а валидатор требует для него Lifecycle=CONFIRMED (§10.3) — при другом
+    статусе вопрос не задаётся, остаётся порядок по умолчанию.
+    """
+    if typ == "INCOME":
+        if lifecycle != "CONFIRMED":
+            return ""
+        menu = ORDER_INCOME_MENU
+    else:
+        menu = ORDER_EXPENSE_MENU
+    print(messages.ORDER_TITLE)
+    return cli.choose(menu, default=0)
 
 
 def run_plan(root):
@@ -324,7 +364,7 @@ def run_plan(root):
         return 1
     if lifecycle == "TENTATIVE":
         print(messages.TENTATIVE_NOTE)
-    flag = ask_flag()
+    flag = ask_flag(typ, lifecycle)
     if flag is None:
         return 1
     comment = entry.ask_comment()
@@ -338,19 +378,22 @@ def run_plan(root):
         if twin is not None:
             print(messages.DUP_INCOME_FOUND)
             print(f"  {twin.strip()}")
-            answer = input(messages.DUP_INCOME_PROMPT).strip().lower()
-            if answer in {"дубль", "2"}:
+            answer = cli.choose(
+                [
+                    (("другой",), messages.DUP_INCOME_OTHER),
+                    (("дубль",), messages.DUP_INCOME_DUP),
+                ]
+            )
+            if answer is None:
+                return 1
+            if answer == 1:
                 print(messages.DUP_INCOME_ABORT)
                 return 1
-            if answer in {"другой", "1"}:
-                refined = input(messages.DUP_INCOME_RENAME_PROMPT).strip()
-                if not refined or "|" in refined or refined == event:
-                    print(messages.DUP_INCOME_BAD_NAME)
-                    return 1
-                event = refined
-            else:
-                print(messages.DUP_INCOME_BAD_ANSWER)
+            refined = input(messages.DUP_INCOME_RENAME_PROMPT).strip()
+            if not refined or "|" in refined or refined.casefold() == event.casefold():
+                print(messages.DUP_INCOME_BAD_NAME)
                 return 1
+            event = refined
 
     new_line = build_calendar_line(
         dt, event, amount, typ, lifecycle, flag=flag, comment=comment
@@ -443,10 +486,8 @@ def run_status(root):
     chosen = rows[choice - 1]
     current = confirm.fields(chosen)[4].upper()
 
-    raw_lifecycle = input(messages.PLAN_STATUS_LIFECYCLE_PROMPT).strip()
-    lifecycle = resolve_lifecycle(raw_lifecycle)
+    lifecycle = cli.choose(STATUS_LIFECYCLE_MENU)
     if lifecycle is None:
-        print(messages.CALENDAR_LIFECYCLE_UNKNOWN.format(raw=raw_lifecycle))
         return 1
     if lifecycle == current:
         print(messages.PLAN_STATUS_SAME)
@@ -498,10 +539,14 @@ def run_consume(root):
         return 1
 
     today = date.today()
+    # сегодняшний CONF («операций не было») реальное исполнение заменяет (Б.10)
     conf_id = f"A-{today:%Y%m%d}-CONF"
-    if any(confirm.fields(r)[0] == conf_id for r in journal):
-        print(messages.ENTRY_REFUSE_AFTER_CONF)
-        return 1
+    conf_row = next((r for r in journal if confirm.fields(r)[0] == conf_id), None)
+    if conf_row is not None:
+        lines.remove(conf_row)
+        journal.remove(conf_row)
+        print(messages.CONF_REPLACED)
+        print(f"  - {conf_row.strip()}")
 
     chosen = rows[choice - 1]
     cells = confirm.fields(chosen)
