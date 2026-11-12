@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "src"))  # чтобы видеть модули sr
 import confirm  # noqa: E402
 import correct  # noqa: E402
 import entry  # noqa: E402
+from unittest.mock import MagicMock, patch  # noqa: E402
 
 # Исходная операция: REG −1500 ₽ «Еда» 10.01.2027, баланс после неё 10000.
 ORIG = [
@@ -200,6 +201,61 @@ class HasCorrectionTest(unittest.TestCase):
 
     def test_no_correction(self):
         self.assertFalse(correct.has_correction([], "SYN-101"))
+
+
+class CorrectionGuardsTest(unittest.TestCase):
+    """Протокол №1 / С7: страж «одна правка на строку» и плейсхолдер «-»."""
+
+    def test_dash_ref_is_not_correction(self):
+        """Ref «-» — пустой заполнитель, строка исходная (баг С7)."""
+        orig = ORIG.copy()
+        orig[11] = "-"
+        self.assertFalse(correct.is_correction(orig))
+
+    def test_second_fix_refused(self):
+        """Повторное «исправь» той же строки — отказ до ввода суммы (§9.7)."""
+        orig_line = entry.build_line(
+            row_id="SYN-001",
+            day="2027-01-10",
+            sign="-",
+            op_type="REG",
+            category="synfood",
+            eff_category="Еда",
+            amount="1500.00",
+            ref="-",
+            balance="10000.00",
+        )
+        rev_line = correct.reverse_line(confirm.fields(orig_line), "SYN-C1")
+        rows = [orig_line, rev_line]
+        src = MagicMock()
+        with patch.object(correct, "_load", return_value=(src, (rows, rows))), \
+                patch.object(correct, "_publish", return_value=0), \
+                patch("builtins.input", return_value="SYN-001"):
+            rc = correct.run_fix(ROOT)
+        self.assertEqual(rc, 1)
+
+    def test_reclass_after_fix_refused(self):
+        """Перекласс уже исправленной строки — отказ (§9.7)."""
+        orig_line = entry.build_line(
+            row_id="SYN-001",
+            day="2027-01-10",
+            sign="-",
+            op_type="REG",
+            category="synfood",
+            eff_category="Хозяйство",
+            amount="1500.00",
+            ref="-",
+            balance="10000.00",
+        )
+        rev_line = correct.reverse_line(confirm.fields(orig_line), "SYN-C1")
+        rows = [orig_line, rev_line]
+        src = MagicMock()
+        with patch.object(correct, "_load", return_value=(src, (rows, rows))), \
+                patch.object(correct, "_publish", return_value=0), \
+                patch.object(correct.cli, "choose", return_value=0), \
+                patch("builtins.input", return_value="SYN-001"):
+            rc = correct.run_reclass(ROOT)
+        self.assertEqual(rc, 1)
 
 
 if __name__ == "__main__":

@@ -36,8 +36,10 @@ def find_row(rows, rid):
 
 
 def is_correction(cells):
-    """Строка — сама корректировка (Ref непуст): исправлять её нельзя."""
-    return bool(cells[11].strip())
+    """Строка — сама корректировка (Ref непуст): исправлять её нельзя.
+    «-» — пустой заполнитель, не ссылка."""
+    ref = cells[11].strip()
+    return bool(ref) and ref != "-"
 
 
 def reverse_line(orig, row_id):
@@ -174,6 +176,9 @@ def run_fix(root):
     if orig[3] == "INFO":
         print(messages.CORRECT_BAD_TYPE.format(typ=orig[3]))
         return 1
+    if has_correction(rows, orig[0]):
+        print(messages.CORRECT_ALREADY_FIXED.format(rid=orig[0]))
+        return 1
     if orig[3] == "STOCK":
         what = cli.choose(
             [
@@ -252,6 +257,9 @@ def run_reclass(root):
         return 1
     if orig[3] not in ("REG", "STOCK", "RARE"):
         print(messages.RECLASS_BAD_TYPE.format(typ=orig[3]))
+        return 1
+    if has_correction(rows, orig[0]):
+        print(messages.CORRECT_ALREADY_FIXED.format(rid=orig[0]))
         return 1
 
     options = "/".join(consumption.LABELS.values())
