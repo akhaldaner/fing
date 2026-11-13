@@ -719,7 +719,11 @@ def validate_calendar(
         if journal_ref and journal_ref not in journal_ids:
             error(f"{context}: journal_ref {journal_ref} не найден в JOURNAL")
 
-        if "EARLY_CONFIRMED" in flag and lifecycle != "CONFIRMED":
+        if "EARLY_CONFIRMED" in flag and lifecycle not in {
+            "CONFIRMED",
+            "CONSUMED",
+            "CANCELLED",
+        }:
             error(
                 f"{context}: конфликт: EARLY_CONFIRMED допустим только с lifecycle=CONFIRMED, "
                 f"сейчас lifecycle={lifecycle}"

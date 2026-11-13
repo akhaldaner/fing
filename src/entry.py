@@ -86,13 +86,22 @@ def next_id(rows, today):
 
 
 def last_balance(rows):
-    """Последний непустой баланс в журнале (строка)."""
-    balance = ""
+    """Эффективный остаток журнала (строка).
+
+    Не просто последний непустой Balance: корректировки §9.7 (reverse+new)
+    идут с пустым балансом (D-021), но меняют траекторию — их суммы
+    доначисляются к последнему якорю. Пустая строка = якоря не было.
+    """
+    balance = None
     for r in rows:
-        b = confirm.fields(r)[9]
+        cells = confirm.fields(r)
+        b = cells[9]
         if b:
-            balance = b
-    return balance
+            balance = Decimal(b)
+        elif balance is not None and cells[2] in {"+", "-"}:
+            amount = Decimal(cells[6])
+            balance = balance + amount if cells[2] == "+" else balance - amount
+    return "" if balance is None else str(balance)
 
 
 TYPE_ALIASES = {

@@ -284,5 +284,32 @@ class CalendarDuplicateTest(unittest.TestCase):
             validate.ERRORS.clear()
 
 
+class EarlyConfirmedFlagTest(unittest.TestCase):
+    """Флаг EARLY_CONFIRMED живёт только в открытом плане (баг в бою 13.11.2026)."""
+
+    def test_consumed_with_flag_is_clean(self):
+        validate.ERRORS.clear()
+        try:
+            row = crow(typ="INCOME", lifecycle="CONSUMED", journal_ref="SYN-F1")
+            row["flag"] = "income_timing=EARLY_CONFIRMED"
+            validate.validate_calendar([row], {"SYN-F1"}, [], None)
+            self.assertFalse(
+                any("EARLY_CONFIRMED" in e for e in validate.ERRORS),
+                "CONSUMED-план не должен проверяться на EARLY_CONFIRMED",
+            )
+        finally:
+            validate.ERRORS.clear()
+
+    def test_planned_with_flag_still_errors(self):
+        validate.ERRORS.clear()
+        try:
+            row = crow(typ="INCOME", lifecycle="PLANNED")
+            row["flag"] = "income_timing=EARLY_CONFIRMED"
+            validate.validate_calendar([row], set(), [], None)
+            self.assertTrue(any("EARLY_CONFIRMED" in e for e in validate.ERRORS))
+        finally:
+            validate.ERRORS.clear()
+
+
 if __name__ == "__main__":
     unittest.main()

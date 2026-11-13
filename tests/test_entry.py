@@ -174,5 +174,26 @@ class InfoEntryTest(unittest.TestCase):
             )
 
 
+class LastBalanceEffectiveTest(unittest.TestCase):
+    """Эффективный остаток: корректировки §9.7 (пустой баланс) учитываются."""
+
+    def test_corrections_shift_balance(self):
+        rows = [
+            "| A-1 | 2026-11-13 | + | INCOME | Зарплата | — | 34800.00 |  |  | 34800.55 |  |  | факт |",
+            "| A-2 | 2026-11-13 | - | INCOME | Зарплата | — | 34800.00 |  |  |  |  | A-1 | отмена |",
+            "| A-3 | 2026-11-13 | + | INCOME | Зарплата | — | 31320.00 |  |  |  |  | A-1 | корректная |",
+        ]
+        self.assertEqual(entry.last_balance(rows), "31320.55")
+
+    def test_plain_last_balance_unchanged(self):
+        rows = [
+            "| A-1 | 2026-11-13 | + | INCOME | Зарплата | — | 100.00 |  |  | 100.50 |  |  | факт |",
+        ]
+        self.assertEqual(entry.last_balance(rows), "100.50")
+
+    def test_no_anchor_returns_empty(self):
+        self.assertEqual(entry.last_balance([]), "")
+
+
 if __name__ == "__main__":
     unittest.main()
