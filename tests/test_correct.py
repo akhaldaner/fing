@@ -1,5 +1,7 @@
 """Тесты Фазы А.4 для src/correct.py: reverse+new и RECLASS (§17-20, 21, 36)."""
 
+import contextlib
+import io
 import sys
 import unittest
 from decimal import Decimal
@@ -205,6 +207,15 @@ class HasCorrectionTest(unittest.TestCase):
 
 class CorrectionGuardsTest(unittest.TestCase):
     """Протокол №1 / С7: страж «одна правка на строку» и плейсхолдер «-»."""
+
+    def setUp(self):
+        # П-04: отказ «уже есть корректировка» печатается в stdout —
+        # прячем, чтобы вывод прогона оставался чистым.
+        self._out = contextlib.redirect_stdout(io.StringIO())
+        self._out.__enter__()
+
+    def tearDown(self):
+        self._out.__exit__(None, None, None)
 
     def test_dash_ref_is_not_correction(self):
         """Ref «-» — пустой заполнитель, строка исходная (баг С7)."""

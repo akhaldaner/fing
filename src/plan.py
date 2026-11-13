@@ -16,7 +16,7 @@ import csv
 import json
 import re
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import cli
@@ -578,6 +578,25 @@ def run_status(root):
     return confirm.convert_and_validate(root)
 
 
+def resolve_fact_amount(raw, plan_amount):
+    """Сумма факта для «исполнено» (чистая функция, тесты — test_plan.py).
+
+    Пустой ввод — сумма из плана. Не-число — ("", "bad"); ноль или минус —
+    ("", "nonpositive"): отрицательный факт в журнал попасть не должен
+    (П-02). Строка суммы возвращается как введена (Decimal её уже принял).
+    """
+    raw = raw.strip()
+    if not raw:
+        return plan_amount, None
+    try:
+        amount = Decimal(raw)
+    except InvalidOperation:
+        return "", "bad"
+    if amount <= 0:
+        return "", "nonpositive"
+    return raw, None
+
+
 def run_consume(root):
     """Исполнить план: факт в JOURNAL (сегодня, D-021) + CALENDAR=CONSUMED
     с JournalRef (§9.4). Замыкает защиту от двойного учёта: план из прогноза
@@ -639,13 +658,15 @@ def run_consume(root):
     is_debt = cells[3].upper() == "DEBT"
     if is_debt:
         raw = input(messages.DEBT_REAL_AMOUNT_PROMPT.format(amount=cells[2])).strip()
-        if raw:
-            try:
-                Decimal(raw)
-            except ArithmeticError:
-                print(messages.DEBT_REAL_AMOUNT_BAD.format(raw=raw))
-                return 1
-            cells[2] = raw
+        value, problem = resolve_fact_amount(raw, cells[2])
+        if problem == "bad":
+            print(messages.DEBT_REAL_AMOUNT_BAD.format(raw=raw))
+            return 1
+        if problem == "nonpositive":
+            print(messages.AMOUNT_NOT_POSITIVE)
+            return 1
+        if value != cells[2]:
+            cells[2] = value
         lines[:] = debt.set_freshness(lines, "STALE")
 
     fact = build_fact_line(cells, today, row_id, last_balance)

@@ -365,5 +365,28 @@ class FilterRowsTest(unittest.TestCase):
         self.assertEqual(plan.filter_rows(self.rows, "несуществует"), [])
 
 
+class ResolveFactAmountTest(unittest.TestCase):
+    """П-02/П-03: сумма факта в «исполнено» — только положительное число."""
+
+    def test_enter_takes_plan_amount(self):
+        self.assertEqual(plan.resolve_fact_amount("", "779.73"), ("779.73", None))
+
+    def test_positive_amount_accepted_as_typed(self):
+        self.assertEqual(
+            plan.resolve_fact_amount(" 800.50 ", "779.73"), ("800.50", None)
+        )
+
+    def test_garbage_rejected(self):
+        self.assertEqual(plan.resolve_fact_amount("abc", "779.73"), ("", "bad"))
+
+    def test_zero_rejected(self):
+        self.assertEqual(plan.resolve_fact_amount("0", "779.73"), ("", "nonpositive"))
+
+    def test_negative_rejected(self):
+        self.assertEqual(
+            plan.resolve_fact_amount("-500", "779.73"), ("", "nonpositive")
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
