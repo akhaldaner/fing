@@ -271,6 +271,17 @@ class BuildFactLineTest(unittest.TestCase):
         self.assertIn("план 2027-02-05 'интернет'", cells_of(line)[12])
         self.assertIn("месяц апрель", cells_of(line)[12])
 
+    def test_expense_plan_negative_amount_normalized(self):
+        # Календарь хранит расход со знаком минус; журнал — сумма всегда
+        # положительная + Sign (§9.1, D-002): иначе баланс РАСТЁТ на платеже.
+        cells = ["2027-02-05", "интернет", "-975.00", "ESSENT", "CONFIRMED", "", "", ""]
+        line = plan.build_fact_line(
+            cells, date(2027, 2, 1), "A-20270201-09", "10000.00"
+        )
+        got = cells_of(line)
+        self.assertEqual(got[6], "975.00")  # сумма по модулю
+        self.assertEqual(got[9], "9025.00")  # 10000 - 975, а не 10975
+
 
 class ConsumeCalendarLineTest(unittest.TestCase):
     """CALENDAR=CONSUMED + JournalRef: две ячейки, остальное без изменений."""
@@ -456,6 +467,30 @@ class BuildFactLinePlanNoteTest(unittest.TestCase):
             cells, date(2026, 11, 13), "A-2", "1000.00", plan_amount="25073.27"
         )
         self.assertNotIn("планировалось", line)
+
+
+class ResolveRowChoiceTest(unittest.TestCase):
+    """D-040: переспрос поведением — ядро выбора номера строки из списка."""
+
+    def test_valid_number_accepted(self):
+        self.assertEqual(plan.resolve_row_choice("1", 3), 1)
+        self.assertEqual(plan.resolve_row_choice(" 3 ", 3), 3)
+
+    def test_exit_word_cancels(self):
+        self.assertEqual(plan.resolve_row_choice("выход", 3), -1)
+        self.assertEqual(plan.resolve_row_choice(" ВЫХОД ", 3), -1)
+
+    def test_not_a_number_reasked(self):
+        self.assertIsNone(plan.resolve_row_choice("abc", 3))
+        self.assertIsNone(plan.resolve_row_choice("", 3))
+
+    def test_out_of_range_reasked(self):
+        self.assertIsNone(plan.resolve_row_choice("0", 3))
+        self.assertIsNone(plan.resolve_row_choice("4", 3))
+
+    def test_minus_one_text_is_reask_not_exit(self):
+        # введённое «-1» — это не команда «выход», а промах: переспрос
+        self.assertIsNone(plan.resolve_row_choice("-1", 3))
 
 
 if __name__ == "__main__":

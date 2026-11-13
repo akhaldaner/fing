@@ -136,7 +136,7 @@ CONSUMABLE_LIFECYCLES = {"PLANNED", "CONFIRMED", "TENTATIVE"}
 
 def eligible_for_consume(cells):
     """Исполнить можно живой план (PLANNED/CONFIRMED/TENTATIVE); CONSUMED —
-    доказательство, CANCELLED — отменён, исполнению не подлежит."""
+    доказательство, CANCEED — отменён, исполнению не подлежит."""
     lifecycle = cells[4].strip().upper() if len(cells) > 4 else ""
     return lifecycle in CONSUMABLE_LIFECYCLES
 
@@ -147,11 +147,13 @@ def build_fact_line(cells, today, row_id, last_balance, plan_amount=""):
     категория — Event плана, EffCategory «—» (свободный текст)."""
     dt, event, amount_raw, typ = cells[0], cells[1], cells[2], cells[3].upper()
     sign = "+" if typ == "INCOME" else "-"
-    amount = Decimal(amount_raw)
+    # Журнал хранит сумму всегда положительной (§9.1); календарь — со
+    # знаком: берём модуль, иначе баланс РАСТЁТ на платеже расхода.
+    amount = abs(Decimal(amount_raw))
     balance = entry.next_balance(last_balance, sign, amount)
     comment = f"план {dt} '{event}'"
-    # г.1.5: расхождение факта с планом — читатель журнала видит его сразу.
-    if plan_amount and Decimal(amount_raw) != Decimal(plan_amount):
+    # Г.1.5: расхождение факта с планом — читатель журнала видит его сразу.
+    if plan_amount and amount != abs(Decimal(plan_amount)):
         comment = f"{comment}; планировалось {plan_amount}"
     if len(cells) > 7 and cells[7]:
         comment = f"{comment}; {cells[7]}"
@@ -177,7 +179,8 @@ def consume_calendar_line(line, journal_ref, fact_amount=""):
     cells = confirm.fields(line)
     cells[4] = "CONSUMED"
     cells[6] = journal_ref
-    if fact_amount and fact_amount != cells[2]:
+    # сравнение по модулю: календарь хранит знак, диалог — абсолютную сумму
+    if fact_amount and abs(decimal(fact_amount)) != abs(decimal(cells[2])):
         cells[7] = mark_fact_amount(cells[7], fact_amount)
     return build_calendar_line(*cells)
 
@@ -260,6 +263,22 @@ def filter_rows(rows, query):
     preds = [_search_term(t) for t in query.split()]
     matched = [r for r in rows if all(p(confirm.fields(r)) for p in preds)]
     return sorted(matched, key=lambda r: confirm.fields(r)[0])
+
+
+def resolve_row_choice(raw, count):
+    """Чистое ядро (D-010): номер строки из списка count штук.
+
+    Возвращает номер (1..count); None — не распознано, переспрос;
+    -1 — «выход», команда отменяется без изменений (D-040)."""
+    if raw.strip().casefold() == "выход":
+        return -1
+    try:
+        choice = int(raw.strip())
+    except ValueError:
+        return None
+    if not 1 <= choice <= count:
+        return None
+    return choice
 
 
 def find_duplicate(rows, dt, event, typ):
@@ -493,13 +512,17 @@ def run_delete(root):
         print(messages.PLAN_DELETE_EMPTY)
         return 1
 
-    query = input(messages.SEARCH_PROMPT).strip()
-    if query:
-        rows = filter_rows(rows, query)
-        print(messages.SEARCH_FOUND.format(n=len(rows)))
-        if not rows:
-            print(messages.SEARCH_NOTHING)
-            return 1
+    base_rows = rows
+    while True:
+        query = input(messages.SEARCH_PROMPT).strip()
+        rows = base_rows
+        if query:
+            rows = filter_rows(base_rows, query)
+            print(messages.SEARCH_FOUND.format(n=len(rows)))
+            if not rows:
+                print(messages.SEARCH_NOTHING)
+                continue
+        break
 
     for i, row in enumerate(rows, start=1):
         cells = confirm.fields(row)
@@ -507,16 +530,18 @@ def run_delete(root):
             f"{i}. {cells[0]} | {cells[1]} | {cells[2]} ₽ " f"| {cells[3]} | {cells[4]}"
         )
 
-    raw = input(messages.PLAN_DELETE_PROMPT).strip()
-    try:
-        choice = int(raw)
-    except ValueError:
-        choice = -1
-    if not 1 <= choice <= len(rows):
-        print(messages.PLAN_DELETE_BAD_NUMBER)
-        return 1
+    prompt = messages.PLAN_DELETE_PROMPT
+    while True:
+        raw = input(prompt)
+        row_no = resolve_row_choice(raw, len(rows))
+        if row_no == -1:
+            print(messages.PLAN_DELETE_CANCELLED)
+            return 1
+        if row_no is not None:
+            break
+        prompt = messages.CHOICE_BAD
 
-    victim = rows[choice - 1]
+    victim = rows[row_no - 1]
     lines.remove(victim)
     src.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(messages.PLAN_DELETED)
@@ -541,13 +566,17 @@ def run_status(root):
         print(messages.PLAN_STATUS_EMPTY)
         return 1
 
-    query = input(messages.SEARCH_PROMPT).strip()
-    if query:
-        rows = filter_rows(rows, query)
-        print(messages.SEARCH_FOUND.format(n=len(rows)))
-        if not rows:
-            print(messages.SEARCH_NOTHING)
-            return 1
+    base_rows = rows
+    while True:
+        query = input(messages.SEARCH_PROMPT).strip()
+        rows = base_rows
+        if query:
+            rows = filter_rows(base_rows, query)
+            print(messages.SEARCH_FOUND.format(n=len(rows)))
+            if not rows:
+                print(messages.SEARCH_NOTHING)
+                continue
+        break
 
     for i, row in enumerate(rows, start=1):
         cells = confirm.fields(row)
@@ -555,16 +584,18 @@ def run_status(root):
             f"{i}. {cells[0]} | {cells[1]} | {cells[2]} ₽ " f"| {cells[3]} | {cells[4]}"
         )
 
-    raw = input(messages.PLAN_STATUS_PROMPT).strip()
-    try:
-        choice = int(raw)
-    except ValueError:
-        choice = -1
-    if not 1 <= choice <= len(rows):
-        print(messages.PLAN_STATUS_BAD_NUMBER)
-        return 1
+    prompt = messages.PLAN_STATUS_PROMPT
+    while True:
+        raw = input(prompt)
+        row_no = resolve_row_choice(raw, len(rows))
+        if row_no == -1:
+            print(messages.PLAN_STATUS_CANCELLED)
+            return 1
+        if row_no is not None:
+            break
+        prompt = messages.CHOICE_BAD
 
-    chosen = rows[choice - 1]
+    chosen = rows[row_no - 1]
     current = confirm.fields(chosen)[4].upper()
 
     lifecycle = cli.choose(STATUS_LIFECYCLE_MENU)
@@ -679,13 +710,17 @@ def run_consume(root):
         print(messages.CONSUME_EMPTY)
         return 1
 
-    query = input(messages.SEARCH_PROMPT).strip()
-    if query:
-        rows = filter_rows(rows, query)
-        print(messages.SEARCH_FOUND.format(n=len(rows)))
-        if not rows:
-            print(messages.SEARCH_NOTHING)
-            return 1
+    base_rows = rows
+    while True:
+        query = input(messages.SEARCH_PROMPT).strip()
+        rows = base_rows
+        if query:
+            rows = filter_rows(base_rows, query)
+            print(messages.SEARCH_FOUND.format(n=len(rows)))
+            if not rows:
+                print(messages.SEARCH_NOTHING)
+                continue
+        break
 
     for i, row in enumerate(rows, start=1):
         cells = confirm.fields(row)
@@ -693,14 +728,16 @@ def run_consume(root):
             f"{i}. {cells[0]} | {cells[1]} | {cells[2]} ₽ " f"| {cells[3]} | {cells[4]}"
         )
 
-    raw = input(messages.CONSUME_PROMPT).strip()
-    try:
-        choice = int(raw)
-    except ValueError:
-        choice = -1
-    if not 1 <= choice <= len(rows):
-        print(messages.CONSUME_BAD_NUMBER)
-        return 1
+    prompt = messages.CONSUME_PROMPT
+    while True:
+        raw = input(prompt)
+        row_no = resolve_row_choice(raw, len(rows))
+        if row_no == -1:
+            print(messages.CONSUME_CANCELLED)
+            return 1
+        if row_no is not None:
+            break
+        prompt = messages.CHOICE_BAD
 
     today = date.today()
     # сегодняшний CONF («операций не было») реальное исполнение заменяет (Б.10)
@@ -712,7 +749,7 @@ def run_consume(root):
         print(messages.CONF_REPLACED)
         print(f"  - {conf_row.strip()}")
 
-    chosen = rows[choice - 1]
+    chosen = rows[row_no - 1]
     cells = confirm.fields(chosen)
     row_id = entry.next_id(journal, today)
     last_balance = entry.last_balance(journal)
@@ -721,18 +758,22 @@ def run_consume(root):
     # «как в плане?», при «нет» — ввод с переспросом и путями «назад»/«выход».
     # §8.1: факт платежа по кредиту устаряет весь портфель — MODEL в STALE.
     is_debt = cells[3].upper() == "DEBT"
+    # Диалог говорит на языке модуля (как журнал); знак — свойство типа:
+    # для расхода факт возвращаем в календарь отрицательным (его формат).
+    is_income = cells[3].upper() == "INCOME"
     plan_amount = cells[2]
+    base_amount = plan_amount if is_income else str(-Decimal(plan_amount))
     value = None
     while value is None:
-        raw = input(messages.FACT_SAME_PROMPT.format(amount=plan_amount)).strip()
+        raw = input(messages.FACT_SAME_PROMPT.format(amount=base_amount)).strip()
         choice = resolve_fact_menu(raw)
         if choice == "plan":
-            value = plan_amount
+            value = base_amount
         elif choice == "cancel":
             print(messages.CONSUME_CANCELLED)
             return 1
         elif choice == "ask":
-            entered = ask_fact_amount(plan_amount)
+            entered = ask_fact_amount(base_amount)
             if entered == "__back__":
                 continue
             if entered is None:
@@ -741,12 +782,12 @@ def run_consume(root):
             value = entered
         else:
             print(messages.FACT_SAME_BAD)
-    if value != plan_amount:
-        cells[2] = value
+    if value != base_amount:
+        cells[2] = value if is_income else str(-decimal(value))
     if is_debt:
         lines[:] = debt.set_freshness(lines, "STALE")
 
-    fact = build_fact_line(cells, today, row_id, last_balance, plan_amount=plan_amount)
+    fact = build_fact_line(cells, today, row_id, last_balance, plan_amount=base_amount)
     consumed = consume_calendar_line(chosen, row_id, fact_amount=value)
 
     lines.insert(lines.index(journal[-1]) + 1, fact)
