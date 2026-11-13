@@ -50,6 +50,7 @@ def warn_if_stale(model, journal):
 
 
 ROOT_MENU = [
+    (("календарь",), messages.MENU_CALENDAR, "календарь"),
     (("запись",), messages.MENU_ENTRY, "запись"),
     (("прогноз",), messages.MENU_FORECAST, "прогноз"),
     (("доклад",), messages.MENU_REPORT, "доклад"),
@@ -63,13 +64,23 @@ ROOT_MENU = [
 FIX_MENU = [
     (("исправь", "исправить"), messages.MENU_FIX_ENTRY, "исправь"),
     (("перекласс", "переклассифицировать"), messages.MENU_FIX_RECLASS, "перекласс"),
-    (("статус",), messages.MENU_FIX_STATUS, "статус"),
-    (("удали", "удалить"), messages.MENU_FIX_DELETE, "удали"),
 ]
 
 FIX_DISPATCH = {
     "исправь": correct.run_fix,
     "перекласс": correct.run_reclass,
+}
+
+CALENDAR_MENU = [
+    (("запланируй", "запланировать"), messages.MENU_PLAN, "запланируй"),
+    (("исполнено", "выполнено"), messages.MENU_CONSUME, "исполнено"),
+    (("статус",), messages.MENU_FIX_STATUS, "статус"),
+    (("удали", "удалить"), messages.MENU_FIX_DELETE, "удали"),
+]
+
+CALENDAR_DISPATCH = {
+    "запланируй": plan.run_plan,
+    "исполнено": plan.run_consume,
     "статус": plan.run_status,
     "удали": plan.run_delete,
 }
@@ -93,9 +104,25 @@ def ask_root_command():
             return ROOT_MENU[idx][2]
 
 
+def run_calendar_menu():
+    """Подменю «Календарь»: планы — запланировать, исполнить, статус,
+    удалить. 0/назад — в главное меню; неизвестный ввод — показываем снова."""
+    while True:
+        print()
+        cli.print_options(CALENDAR_MENU)
+        print(f"  0. {messages.MENU_BACK}")
+        raw = input(messages.COMMAND_PROMPT)
+        word = raw.strip().lower()
+        if word in ("", "0", "назад"):
+            return 0
+        idx = cli.resolve_choice(raw, CALENDAR_MENU, default=None)
+        if idx is not None:
+            return CALENDAR_DISPATCH[CALENDAR_MENU[idx][2]](ROOT)
+
+
 def run_fix_menu():
-    """Подменю «Исправить или удалить» (Б.10): 0/назад — в главное меню;
-    неизвестный ввод — подменю показывается снова, без ругани."""
+    """Подменю «Исправить или переклассифицировать» (Б.10): 0/назад — в
+    главное меню; неизвестный ввод — подменю показывается снова, без ругани."""
     while True:
         print()
         cli.print_options(FIX_MENU)
@@ -114,6 +141,8 @@ def run_command(command):
     if command in ("справка", "--help", "-h"):
         print(messages.HELP_TEXT)
         return 0
+    if command == "календарь":
+        return run_calendar_menu()
     if command == "правка":
         return run_fix_menu()
     if command not in (
