@@ -281,6 +281,40 @@ def resolve_row_choice(raw, count):
     return choice
 
 
+def choose_calendar_row(base_rows, prompt, cancelled):
+    """Грязный помощник (D-010): поиск → список → выбор номера строки.
+
+    Возвращает выбранную строку; None — отмена («выход»), отмена уже
+    озвучена сообщением cancelled. Одинаков для всех команд календаря."""
+    while True:
+        query = input(messages.SEARCH_PROMPT).strip()
+        rows = base_rows
+        if query:
+            rows = filter_rows(base_rows, query)
+            print(messages.SEARCH_FOUND.format(n=len(rows)))
+            if not rows:
+                print(messages.SEARCH_NOTHING)
+                continue
+        break
+
+    for i, row in enumerate(rows, start=1):
+        cells = confirm.fields(row)
+        print(
+            f"{i}. {cells[0]} | {cells[1]} | {cells[2]} ₽ " f"| {cells[3]} | {cells[4]}"
+        )
+
+    current = prompt
+    while True:
+        raw = input(current)
+        row_no = resolve_row_choice(raw, len(rows))
+        if row_no == -1:
+            print(cancelled)
+            return None
+        if row_no is not None:
+            return rows[row_no - 1]
+        current = messages.CHOICE_BAD
+
+
 def find_duplicate(rows, dt, event, typ):
     """Точный дубль плана: та же дата, название и тип, живой lifecycle
     (PLANNED/CONFIRMED). Возвращает найденную строку или None.
@@ -512,36 +546,11 @@ def run_delete(root):
         print(messages.PLAN_DELETE_EMPTY)
         return 1
 
-    base_rows = rows
-    while True:
-        query = input(messages.SEARCH_PROMPT).strip()
-        rows = base_rows
-        if query:
-            rows = filter_rows(base_rows, query)
-            print(messages.SEARCH_FOUND.format(n=len(rows)))
-            if not rows:
-                print(messages.SEARCH_NOTHING)
-                continue
-        break
-
-    for i, row in enumerate(rows, start=1):
-        cells = confirm.fields(row)
-        print(
-            f"{i}. {cells[0]} | {cells[1]} | {cells[2]} ₽ " f"| {cells[3]} | {cells[4]}"
-        )
-
-    prompt = messages.PLAN_DELETE_PROMPT
-    while True:
-        raw = input(prompt)
-        row_no = resolve_row_choice(raw, len(rows))
-        if row_no == -1:
-            print(messages.PLAN_DELETE_CANCELLED)
-            return 1
-        if row_no is not None:
-            break
-        prompt = messages.CHOICE_BAD
-
-    victim = rows[row_no - 1]
+    victim = choose_calendar_row(
+        rows, messages.PLAN_DELETE_PROMPT, messages.PLAN_DELETE_CANCELLED
+    )
+    if victim is None:
+        return 1
     lines.remove(victim)
     src.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(messages.PLAN_DELETED)
@@ -566,36 +575,11 @@ def run_status(root):
         print(messages.PLAN_STATUS_EMPTY)
         return 1
 
-    base_rows = rows
-    while True:
-        query = input(messages.SEARCH_PROMPT).strip()
-        rows = base_rows
-        if query:
-            rows = filter_rows(base_rows, query)
-            print(messages.SEARCH_FOUND.format(n=len(rows)))
-            if not rows:
-                print(messages.SEARCH_NOTHING)
-                continue
-        break
-
-    for i, row in enumerate(rows, start=1):
-        cells = confirm.fields(row)
-        print(
-            f"{i}. {cells[0]} | {cells[1]} | {cells[2]} ₽ " f"| {cells[3]} | {cells[4]}"
-        )
-
-    prompt = messages.PLAN_STATUS_PROMPT
-    while True:
-        raw = input(prompt)
-        row_no = resolve_row_choice(raw, len(rows))
-        if row_no == -1:
-            print(messages.PLAN_STATUS_CANCELLED)
-            return 1
-        if row_no is not None:
-            break
-        prompt = messages.CHOICE_BAD
-
-    chosen = rows[row_no - 1]
+    chosen = choose_calendar_row(
+        rows, messages.PLAN_STATUS_PROMPT, messages.PLAN_STATUS_CANCELLED
+    )
+    if chosen is None:
+        return 1
     current = confirm.fields(chosen)[4].upper()
 
     lifecycle = cli.choose(STATUS_LIFECYCLE_MENU)
@@ -710,34 +694,11 @@ def run_consume(root):
         print(messages.CONSUME_EMPTY)
         return 1
 
-    base_rows = rows
-    while True:
-        query = input(messages.SEARCH_PROMPT).strip()
-        rows = base_rows
-        if query:
-            rows = filter_rows(base_rows, query)
-            print(messages.SEARCH_FOUND.format(n=len(rows)))
-            if not rows:
-                print(messages.SEARCH_NOTHING)
-                continue
-        break
-
-    for i, row in enumerate(rows, start=1):
-        cells = confirm.fields(row)
-        print(
-            f"{i}. {cells[0]} | {cells[1]} | {cells[2]} ₽ " f"| {cells[3]} | {cells[4]}"
-        )
-
-    prompt = messages.CONSUME_PROMPT
-    while True:
-        raw = input(prompt)
-        row_no = resolve_row_choice(raw, len(rows))
-        if row_no == -1:
-            print(messages.CONSUME_CANCELLED)
-            return 1
-        if row_no is not None:
-            break
-        prompt = messages.CHOICE_BAD
+    chosen = choose_calendar_row(
+        rows, messages.CONSUME_PROMPT, messages.CONSUME_CANCELLED
+    )
+    if chosen is None:
+        return 1
 
     today = date.today()
     # сегодняшний CONF («операций не было») реальное исполнение заменяет (Б.10)
@@ -749,7 +710,6 @@ def run_consume(root):
         print(messages.CONF_REPLACED)
         print(f"  - {conf_row.strip()}")
 
-    chosen = rows[row_no - 1]
     cells = confirm.fields(chosen)
     row_id = entry.next_id(journal, today)
     last_balance = entry.last_balance(journal)
