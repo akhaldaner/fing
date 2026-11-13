@@ -387,6 +387,76 @@ class ResolveFactAmountTest(unittest.TestCase):
             plan.resolve_fact_amount("-500", "779.73"), ("", "nonpositive")
         )
 
+    def test_comma_separator_accepted(self):
+        """Г.1.5: запятая-разделитель приводится к точке."""
+        self.assertEqual(plan.resolve_fact_amount("777,77", "800.00"), ("777.77", None))
+
+    def test_subkopeck_quantized_half_up(self):
+        """Г.1.5: дробь тоньше копейки квантуется ROUND_HALF_UP."""
+        self.assertEqual(plan.resolve_fact_amount("0,77777", "1.00"), ("0.78", None))
+
+
+class MarkFactAmountTest(unittest.TestCase):
+    """Г.1.5: пометка о фактической сумме в комментарии календарной строки."""
+
+    def test_empty_comment_gets_mark(self):
+        self.assertEqual(
+            plan.mark_fact_amount("", "31320.00"), "фактическая сумма: 31320.00"
+        )
+
+    def test_nonempty_comment_appends_mark(self):
+        self.assertEqual(
+            plan.mark_fact_amount("Перенос с 2026-11-15", "31320.00"),
+            "Перенос с 2026-11-15; фактическая сумма: 31320.00",
+        )
+
+
+class ResolveFactMenuTest(unittest.TestCase):
+    """Г.1.5: развилка источника суммы факта (цифры и слова, как везде в CLI)."""
+
+    def test_one_means_plan(self):
+        self.assertEqual(plan.resolve_fact_menu("1"), "plan")
+        self.assertEqual(plan.resolve_fact_menu(" да "), "plan")
+
+    def test_two_means_ask(self):
+        self.assertEqual(plan.resolve_fact_menu("2"), "ask")
+        self.assertEqual(plan.resolve_fact_menu("НЕТ"), "ask")
+
+    def test_zero_or_exit_means_cancel(self):
+        self.assertEqual(plan.resolve_fact_menu("0"), "cancel")
+        self.assertEqual(plan.resolve_fact_menu("выход"), "cancel")
+
+    def test_unknown_is_none(self):
+        self.assertIsNone(plan.resolve_fact_menu("3"))
+        self.assertIsNone(plan.resolve_fact_menu(""))
+
+
+class BuildFactLinePlanNoteTest(unittest.TestCase):
+    """Г.1.5: факт-строка журнала несёт плановую сумму при расхождении."""
+
+    def test_different_amount_mentions_plan(self):
+        cells = [
+            "2026-11-13",
+            "Зарплата",
+            "31320.00",
+            "INCOME",
+            "CONSUMED",
+            "income_timing=EARLY_CONFIRMED",
+            "A-1",
+            "",
+        ]
+        line = plan.build_fact_line(
+            cells, date(2026, 11, 13), "A-2", "1000.00", plan_amount="34800.00"
+        )
+        self.assertIn("планировалось 34800.00", line)
+
+    def test_same_amount_no_note(self):
+        cells = ["2026-11-13", "Кредит", "25073.27", "DEBT", "CONSUMED", "", "A-1", ""]
+        line = plan.build_fact_line(
+            cells, date(2026, 11, 13), "A-2", "1000.00", plan_amount="25073.27"
+        )
+        self.assertNotIn("планировалось", line)
+
 
 if __name__ == "__main__":
     unittest.main()

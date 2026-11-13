@@ -16,7 +16,7 @@ import csv
 import json
 import re
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 import cli
@@ -141,7 +141,7 @@ def eligible_for_consume(cells):
     return lifecycle in CONSUMABLE_LIFECYCLES
 
 
-def build_fact_line(cells, today, row_id, last_balance):
+def build_fact_line(cells, today, row_id, last_balance, plan_amount=""):
     """Факт в JOURNAL из строки CALENDAR (чистая функция, §9.4 + D-021):
     дата — сегодня (машины времени нет, даже для просроченного плана),
     категория — Event плана, EffCategory «—» (свободный текст)."""
@@ -150,6 +150,9 @@ def build_fact_line(cells, today, row_id, last_balance):
     amount = Decimal(amount_raw)
     balance = entry.next_balance(last_balance, sign, amount)
     comment = f"план {dt} '{event}'"
+    # г.1.5: расхождение факта с планом — читатель журнала видит его сразу.
+    if plan_amount and Decimal(amount_raw) != Decimal(plan_amount):
+        comment = f"{comment}; планировалось {plan_amount}"
     if len(cells) > 7 and cells[7]:
         comment = f"{comment}; {cells[7]}"
     return entry.build_line(
@@ -165,12 +168,17 @@ def build_fact_line(cells, today, row_id, last_balance):
     )
 
 
-def consume_calendar_line(line, journal_ref):
+def consume_calendar_line(line, journal_ref, fact_amount=""):
     """Строка CALENDAR как исполненная: Lifecycle=CONSUMED + JournalRef (§9.4).
-    Дата события не сдвигается (VAL-CAL-07) — меняются только две ячейки."""
+    Дата события не сдвигается (VAL-CAL-07) — меняются только ячейки.
+    Г.1.5: при расхождении факта с планом в комментарий дописывается пометка
+    «фактическая сумма: N» (для человека; после CONSUMED прогноз считается
+    из журнала)."""
     cells = confirm.fields(line)
     cells[4] = "CONSUMED"
     cells[6] = journal_ref
+    if fact_amount and fact_amount != cells[2]:
+        cells[7] = mark_fact_amount(cells[7], fact_amount)
     return build_calendar_line(*cells)
 
 
@@ -581,11 +589,12 @@ def run_status(root):
 def resolve_fact_amount(raw, plan_amount):
     """Сумма факта для «исполнено» (чистая функция, тесты — test_plan.py).
 
-    Пустой ввод — сумма из плана. Не-число — ("", "bad"); ноль или минус —
-    ("", "nonpositive"): отрицательный факт в журнал попасть не должен
-    (П-02). Строка суммы возвращается как введена (Decimal её уже принял).
+    Пустой ввод — сумма из плана. Запятая-разделитель приводится к точке.
+    Не-число — ("", "bad"); ноль или минус — ("", "nonpositive"): неположительный
+    факт в журнал попасть не должен (П-02). Принятая сумма квантуется до копеек
+    ROUND_HALF_UP (Г.1.5).
     """
-    raw = raw.strip()
+    raw = raw.strip().replace(",", ".")
     if not raw:
         return plan_amount, None
     try:
@@ -594,7 +603,62 @@ def resolve_fact_amount(raw, plan_amount):
         return "", "bad"
     if amount <= 0:
         return "", "nonpositive"
-    return raw, None
+    # Г.1.5: ниже копейки сумме в журнале жить негде; ROUND_HALF_UP совпадает
+    # с правилом округления на выводе — расхождений между записью и показом нет.
+    return str(amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)), None
+
+
+def mark_fact_amount(comment, amount):
+    """Пометка о фактической сумме в комментарий календарной строки (Г.1.5).
+
+    Чистая функция. Пустой комментарий — просто пометка; непустой —
+    «старый текст; фактическая сумма: N». Плановая сумма в строке не трогается:
+    после CONSUMED прогноз считается из журнала, пометка — для человека.
+    """
+    mark = messages.FACT_IN_CALENDAR.format(amount=amount)
+    return f"{comment}; {mark}" if comment.strip() else mark
+
+
+def resolve_fact_menu(raw):
+    """Развилка источника суммы факта (Г.1.5, чистая функция).
+
+    «1»/«да» — как в плане, «2»/«нет» — ввести вручную, «0»/«выход» — отмена.
+    Слова в любом регистре — единый язык развилок CLI. Неизвестно — None.
+    """
+    raw = raw.strip().casefold()
+    if raw in {"1", "да"}:
+        return "plan"
+    if raw in {"2", "нет"}:
+        return "ask"
+    if raw in {"0", "выход"}:
+        return "cancel"
+    return None
+
+
+def ask_fact_amount(plan_amount):
+    """Ручной ввод фактической суммы (Г.1.5): цикл с переспросом.
+
+    «назад» — вернуться в развилку «как в плане?» (сигнал "__back__";
+    None означает отмену команды). Пустой ввод не принимается — «как в плане»
+    выбирается явно в развилке, тайных умолчаний в этом диалоге нет.
+    Сумму проверяет чистая resolve_fact_amount.
+    """
+    while True:
+        raw = input(messages.FACT_AMOUNT_ENTER).strip()
+        if not raw:
+            print(messages.FACT_AMOUNT_EMPTY)
+            continue
+        if raw.casefold() == "назад":
+            return "__back__"
+        if raw.casefold() == "выход":
+            return None
+        value, problem = resolve_fact_amount(raw, plan_amount)
+        if problem is None:
+            return value
+        if problem == "bad":
+            print(messages.FACT_AMOUNT_BAD.format(raw=raw))
+        else:
+            print(messages.AMOUNT_NOT_POSITIVE)
 
 
 def run_consume(root):
@@ -653,24 +717,37 @@ def run_consume(root):
     row_id = entry.next_id(journal, today)
     last_balance = entry.last_balance(journal)
 
-    # §8.1: факт платежа по кредиту устаряет весь портфель — сразу спрашиваем
-    # реальную сумму банка (Enter = сумма из плана), переводим MODEL в STALE.
+    # Г.1.5: любое «исполнено» спрашивает фактическую сумму: развилка
+    # «как в плане?», при «нет» — ввод с переспросом и путями «назад»/«выход».
+    # §8.1: факт платежа по кредиту устаряет весь портфель — MODEL в STALE.
     is_debt = cells[3].upper() == "DEBT"
+    plan_amount = cells[2]
+    value = None
+    while value is None:
+        raw = input(messages.FACT_SAME_PROMPT.format(amount=plan_amount)).strip()
+        choice = resolve_fact_menu(raw)
+        if choice == "plan":
+            value = plan_amount
+        elif choice == "cancel":
+            print(messages.CONSUME_CANCELLED)
+            return 1
+        elif choice == "ask":
+            entered = ask_fact_amount(plan_amount)
+            if entered == "__back__":
+                continue
+            if entered is None:
+                print(messages.CONSUME_CANCELLED)
+                return 1
+            value = entered
+        else:
+            print(messages.FACT_SAME_BAD)
+    if value != plan_amount:
+        cells[2] = value
     if is_debt:
-        raw = input(messages.DEBT_REAL_AMOUNT_PROMPT.format(amount=cells[2])).strip()
-        value, problem = resolve_fact_amount(raw, cells[2])
-        if problem == "bad":
-            print(messages.DEBT_REAL_AMOUNT_BAD.format(raw=raw))
-            return 1
-        if problem == "nonpositive":
-            print(messages.AMOUNT_NOT_POSITIVE)
-            return 1
-        if value != cells[2]:
-            cells[2] = value
         lines[:] = debt.set_freshness(lines, "STALE")
 
-    fact = build_fact_line(cells, today, row_id, last_balance)
-    consumed = consume_calendar_line(chosen, row_id)
+    fact = build_fact_line(cells, today, row_id, last_balance, plan_amount=plan_amount)
+    consumed = consume_calendar_line(chosen, row_id, fact_amount=value)
 
     lines.insert(lines.index(journal[-1]) + 1, fact)
     lines[lines.index(chosen)] = consumed
