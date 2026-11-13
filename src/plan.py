@@ -131,12 +131,55 @@ def set_lifecycle(line, lifecycle):
     return build_calendar_line(*cells)
 
 
+def apply_edit(cells, field, value):
+    """Правка одного поля строки CALENDAR (чистое ядро, Г.1.6б).
+
+    cells — список из 8 ячеек; field — date/event/amount/lifecycle/flag/
+    comment (Type и JournalRef не правим: перекласс — отдельная команда).
+    Возвращает НОВЫЙ список, входной не меняет. Неизвестное поле — ValueError."""
+    index = {
+        "date": 0,
+        "event": 1,
+        "amount": 2,
+        "lifecycle": 4,
+        "flag": 5,
+        "comment": 7,
+    }
+    if field not in index:
+        raise ValueError(f"неизвестное поле: {field}")
+    new_cells = list(cells)
+    new_cells[index[field]] = value
+    return new_cells
+
+
+def flag_value(typ, yes):
+    """Да/нет -> колонка Flag (чистое ядро, Г.1.6б). Зависит от типа:
+    доход «до обязательных» — income_timing=EARLY_CONFIRMED (нужен
+    Lifecycle=CONFIRMED, §10.3); расход «после дохода» —
+    pay_after_income=true. «Нет» — пустой флаг (порядок по умолчанию)."""
+    if not yes:
+        return ""
+    if typ == "INCOME":
+        return "income_timing=EARLY_CONFIRMED"
+    return "pay_after_income=true"
+
+
+def calendar_amount(typ, value):
+    """Сумма из диалога -> хранимый формат календаря (чистое ядро, Г.1.6б).
+    Ввод всегда положительный (язык журнала); знак — свойство типа:
+    доход положительный, расход отрицательный (как «исполнено», D-021)."""
+    amount = Decimal(value)
+    if typ == "INCOME":
+        return str(amount)
+    return str(-amount)
+
+
 CONSUMABLE_LIFECYCLES = {"PLANNED", "CONFIRMED", "TENTATIVE"}
 
 
 def eligible_for_consume(cells):
     """Исполнить можно живой план (PLANNED/CONFIRMED/TENTATIVE); CONSUMED —
-    доказательство, CANCEED — отменён, исполнению не подлежит."""
+    доказательство, CANCELLED — отменён, исполнению не подлежит."""
     lifecycle = cells[4].strip().upper() if len(cells) > 4 else ""
     return lifecycle in CONSUMABLE_LIFECYCLES
 
@@ -180,7 +223,7 @@ def consume_calendar_line(line, journal_ref, fact_amount=""):
     cells[4] = "CONSUMED"
     cells[6] = journal_ref
     # сравнение по модулю: календарь хранит знак, диалог — абсолютную сумму
-    if fact_amount and abs(decimal(fact_amount)) != abs(decimal(cells[2])):
+    if fact_amount and abs(Decimal(fact_amount)) != abs(Decimal(cells[2])):
         cells[7] = mark_fact_amount(cells[7], fact_amount)
     return build_calendar_line(*cells)
 
@@ -413,6 +456,16 @@ ORDER_INCOME_MENU = [
     ),
 ]
 
+EDIT_FIELD_MENU = [
+    (("дату", "дата"), messages.EDIT_OPT_DATE, "date"),
+    (("название",), messages.EDIT_OPT_EVENT, "event"),
+    (("сумму", "сумма"), messages.EDIT_OPT_AMOUNT, "amount"),
+    (("статус",), messages.EDIT_OPT_LIFECYCLE, "lifecycle"),
+    (("порядок", "флаг"), messages.EDIT_OPT_FLAG, "flag"),
+    (("комментарий",), messages.EDIT_OPT_COMMENT, "comment"),
+    (("готово",), messages.EDIT_OPT_DONE, "done"),
+]
+
 
 def ask_type():
     """Тип события: цифра из меню или слово; None — пустой ввод (отмена)."""
@@ -558,11 +611,83 @@ def run_delete(root):
     return confirm.convert_and_validate(root)
 
 
-def run_status(root):
-    """Сменить статус (Lifecycle) записи календаря: TENTATIVE <-> PLANNED
-    <-> CONFIRMED, отмена (CANCELLED) и возврат из отмены — план должен
-    поспевать за жизнью. CONSUMED не предлагаются: исполненное — доказательство.
-    """
+def ask_edit_date():
+    """Новая дата при правке: проверяется только формат; прошедшие даты
+    разрешены — перенос просроченного плана легален (правка, не создание).
+    Пустой ввод — None: поле не меняем."""
+    while True:
+        raw = input(messages.EDIT_DATE_PROMPT).strip()
+        if not raw:
+            return None
+        try:
+            date.fromisoformat(raw)
+        except ValueError:
+            print(messages.START_INVALID.format(raw=raw))
+            continue
+        return raw
+
+
+def ask_edit_event():
+    """Новое название; пустой ввод — None (не меняем)."""
+    raw = input(messages.EDIT_EVENT_PROMPT).strip()
+    if not raw:
+        return None
+    return raw
+
+
+def ask_edit_amount(current):
+    """Новая сумма при правке: положительное число, язык журнала; пустой
+    ввод — None (не меняем). Переспрос не-числа и неположительного (П-02).
+    Возвращает хранимый формат (знак — свойство типа, calendar_amount)."""
+    typ = current[3].upper()
+    base = current[2] if typ == "INCOME" else str(-Decimal(current[2]))
+    while True:
+        raw = input(messages.EDIT_AMOUNT_PROMPT).strip()
+        if not raw:
+            return None
+        value, problem = resolve_fact_amount(raw, base)
+        if problem is None:
+            return calendar_amount(typ, value)
+        if problem == "bad":
+            print(messages.FACT_AMOUNT_BAD.format(raw=raw))
+        else:
+            print(messages.AMOUNT_NOT_POSITIVE)
+
+
+def ask_edit_lifecycle(current):
+    """Новый статус из меню (как «смени статус»); None — назад без правки
+    (отмена меню или статус совпал с текущим)."""
+    chosen = cli.choose(STATUS_LIFECYCLE_MENU)
+    if chosen is None:
+        return None
+    if chosen == current[4].upper():
+        print(messages.PLAN_STATUS_SAME)
+        return None
+    if chosen == "TENTATIVE":
+        print(messages.TENTATIVE_NOTE)
+    elif current[4].upper() == "TENTATIVE":
+        print(messages.TENTATIVE_LEFT)
+    return chosen
+
+
+def ask_edit_flag(current):
+    """Порядок внутри дня при правке: меню как в «запланируй»; доходу
+    вариант «до обязательных» только со статусом «Подтверждаю» (§10.3) —
+    иначе поле не меняем (None). Пустой ввод — None."""
+    typ = current[3].upper()
+    if typ == "INCOME" and current[4].upper() != "CONFIRMED":
+        return None
+    menu = ORDER_INCOME_MENU if typ == "INCOME" else ORDER_EXPENSE_MENU
+    return cli.choose(menu, default=None)
+
+
+def run_edit(root):
+    """Редактировать запись календаря (Г.1.6б): сессия правок одной строки.
+
+    Выбор строки — общий помощник (только живые: CONSUMED — доказательство,
+    D-022). Поля правятся по одному, строка печатается после каждой правки.
+    Файл трогаем один раз — на «Готово», валидатор тоже один (строгость §9.7
+    вокруг ядра, не внутри диалога). Enter в меню полей = «Готово»."""
     src = root / "data" / SOURCE_NAME
     if not src.exists():
         print(messages.SOURCE_NOT_FOUND)
@@ -572,32 +697,57 @@ def run_status(root):
     rows = [r for r in calendar_rows(lines) if is_open(confirm.fields(r))]
 
     if not rows:
-        print(messages.PLAN_STATUS_EMPTY)
+        print(messages.EDIT_EMPTY)
         return 1
 
-    chosen = choose_calendar_row(
-        rows, messages.PLAN_STATUS_PROMPT, messages.PLAN_STATUS_CANCELLED
+    victim = choose_calendar_row(
+        rows, messages.EDIT_ROW_PROMPT, messages.EDIT_CANCELLED
     )
-    if chosen is None:
+    if victim is None:
         return 1
-    current = confirm.fields(chosen)[4].upper()
 
-    lifecycle = cli.choose(STATUS_LIFECYCLE_MENU)
-    if lifecycle is None:
-        return 1
-    if lifecycle == current:
-        print(messages.PLAN_STATUS_SAME)
-        return 1
-    if lifecycle == "TENTATIVE":
-        print(messages.TENTATIVE_NOTE)
-    elif current == "TENTATIVE":
-        print(messages.TENTATIVE_LEFT)
+    current = confirm.fields(victim)
+    changed = False
 
-    new_line = set_lifecycle(chosen, lifecycle)
-    lines[lines.index(chosen)] = new_line
+    while True:
+        field = cli.choose(EDIT_FIELD_MENU, default=None)
+        if field is None or field == "done":
+            break
+        if field == "date":
+            new = ask_edit_date()
+        elif field == "event":
+            new = ask_edit_event()
+        elif field == "amount":
+            new = ask_edit_amount(current)
+        elif field == "lifecycle":
+            new = ask_edit_lifecycle(current)
+        elif field == "flag":
+            new = ask_edit_flag(current)
+        else:  # comment
+            new = input(messages.EDIT_COMMENT_PROMPT).strip()
+        if new is None:
+            continue
+        current = apply_edit(current, field, new)
+        if (
+            field == "lifecycle"
+            and current[5] == "income_timing=EARLY_CONFIRMED"
+            and new != "CONFIRMED"
+        ):
+            current = apply_edit(current, "flag", "")
+            print(messages.EDIT_FLAG_CLEARED)
+        changed = True
+        print(messages.EDIT_NOW)
+        print("  " + build_calendar_line(*current).strip())
+        print()
+
+    if not changed:
+        print(messages.EDIT_CANCELLED)
+        return 1
+
+    lines[lines.index(victim)] = build_calendar_line(*current)
     src.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(messages.PLAN_STATUS_CHANGED)
-    print(f"  {new_line.strip()}")
+    print(messages.EDIT_DONE)
+    print("  " + build_calendar_line(*current).strip())
     return confirm.convert_and_validate(root)
 
 
@@ -743,7 +893,7 @@ def run_consume(root):
         else:
             print(messages.FACT_SAME_BAD)
     if value != base_amount:
-        cells[2] = value if is_income else str(-decimal(value))
+        cells[2] = value if is_income else str(-Decimal(value))
     if is_debt:
         lines[:] = debt.set_freshness(lines, "STALE")
 

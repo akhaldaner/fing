@@ -74,14 +74,14 @@ FIX_DISPATCH = {
 CALENDAR_MENU = [
     (("запланируй", "запланировать"), messages.MENU_PLAN, "запланируй"),
     (("исполнено", "выполнено"), messages.MENU_CONSUME, "исполнено"),
-    (("статус",), messages.MENU_FIX_STATUS, "статус"),
+    (("редактируй", "правь"), messages.MENU_CALENDAR_EDIT, "редактируй"),
     (("удали", "удалить"), messages.MENU_FIX_DELETE, "удали"),
 ]
 
 CALENDAR_DISPATCH = {
     "запланируй": plan.run_plan,
     "исполнено": plan.run_consume,
-    "статус": plan.run_status,
+    "редактируй": plan.run_edit,
     "удали": plan.run_delete,
 }
 
@@ -156,6 +156,8 @@ def run_command(command):
         "удали",
         "исполнено",
         "статус",
+        "редактируй",
+        "правь",
     ):
         print(messages.USAGE)
         print(messages.UNKNOWN_COMMAND.format(cmd=command))
@@ -174,8 +176,8 @@ def run_command(command):
         return plan.run_plan(ROOT)
     if command == "удали":
         return plan.run_delete(ROOT)
-    if command == "статус":
-        return plan.run_status(ROOT)
+    if command in ("статус", "редактируй", "правь"):
+        return plan.run_edit(ROOT)
 
     model, journal, calendar_rows, credits_rows = load_data()
     warn_if_stale(model, journal)

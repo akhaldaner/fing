@@ -493,5 +493,93 @@ class ResolveRowChoiceTest(unittest.TestCase):
         self.assertIsNone(plan.resolve_row_choice("-1", 3))
 
 
+class ApplyEditTest(unittest.TestCase):
+    """apply_edit (Г.1.6б): правка одного поля строки календаря."""
+
+    def setUp(self):
+        self.cells = [
+            "2026-12-01",
+            "Интернет",
+            "-975.00",
+            "ESSENT",
+            "PLANNED",
+            "",
+            "",
+            "комментарий",
+        ]
+
+    def test_date(self):
+        got = plan.apply_edit(self.cells, "date", "2026-12-03")
+        self.assertEqual(got[0], "2026-12-03")
+
+    def test_other_fields_untouched(self):
+        got = plan.apply_edit(self.cells, "date", "2026-12-03")
+        self.assertEqual(got[1], "Интернет")
+        self.assertEqual(got[2], "-975.00")
+
+    def test_event(self):
+        got = plan.apply_edit(self.cells, "event", "Домашний интернет")
+        self.assertEqual(got[1], "Домашний интернет")
+
+    def test_amount(self):
+        got = plan.apply_edit(self.cells, "amount", "-1000.00")
+        self.assertEqual(got[2], "-1000.00")
+
+    def test_lifecycle(self):
+        got = plan.apply_edit(self.cells, "lifecycle", "CONFIRMED")
+        self.assertEqual(got[4], "CONFIRMED")
+
+    def test_flag(self):
+        got = plan.apply_edit(self.cells, "flag", "pay_after_income=true")
+        self.assertEqual(got[5], "pay_after_income=true")
+
+    def test_comment(self):
+        got = plan.apply_edit(self.cells, "comment", "")
+        self.assertEqual(got[7], "")
+
+    def test_input_not_mutated(self):
+        snapshot = list(self.cells)
+        plan.apply_edit(self.cells, "event", "Новое имя")
+        self.assertEqual(self.cells, snapshot)
+
+    def test_unknown_field_raises(self):
+        with self.assertRaises(ValueError):
+            plan.apply_edit(self.cells, "type", "ONEOFF")
+
+
+class FlagValueTest(unittest.TestCase):
+    """flag_value (Г.1.6б): да/нет -> строка флага, зависит от типа."""
+
+    def test_income_yes(self):
+        self.assertEqual(
+            plan.flag_value("INCOME", True), "income_timing=EARLY_CONFIRMED"
+        )
+
+    def test_income_no(self):
+        self.assertEqual(plan.flag_value("INCOME", False), "")
+
+    def test_essent_yes(self):
+        self.assertEqual(plan.flag_value("ESSENT", True), "pay_after_income=true")
+
+    def test_debt_yes(self):
+        self.assertEqual(plan.flag_value("DEBT", True), "pay_after_income=true")
+
+    def test_expense_no(self):
+        self.assertEqual(plan.flag_value("ESSENT", False), "")
+
+
+class CalendarAmountTest(unittest.TestCase):
+    """calendar_amount (Г.1.6б): ввод положительный, храним по типу."""
+
+    def test_income_stays_positive(self):
+        self.assertEqual(plan.calendar_amount("INCOME", "5000.00"), "5000.00")
+
+    def test_expense_becomes_negative(self):
+        self.assertEqual(plan.calendar_amount("ESSENT", "975.00"), "-975.00")
+
+    def test_debt_becomes_negative(self):
+        self.assertEqual(plan.calendar_amount("DEBT", "25073.27"), "-25073.27")
+
+
 if __name__ == "__main__":
     unittest.main()
