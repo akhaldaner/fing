@@ -315,6 +315,9 @@ PLAN_DELETE_EMPTY = (
 )
 PLAN_DELETE_PROMPT = "Номер записи для удаления: "
 PLAN_DELETE_CANCELLED = "Удаление отменено — календарь не изменён"
+PLAN_DELETE_ASK = "Удалить эту запись?"
+PLAN_DELETE_OPT_KEEP = "Нет, оставить"
+PLAN_DELETE_OPT_DELETE = "Да, удалить"
 PLAN_DELETED = "Запись удалена из календаря:"
 
 # --- Поиск в календаре (Б.11) ---

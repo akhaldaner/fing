@@ -585,8 +585,17 @@ def run_plan(root):
     return confirm.convert_and_validate(root)
 
 
+PLAN_DELETE_CONFIRM_MENU = [
+    (("нет", "оставить"), messages.PLAN_DELETE_OPT_KEEP, "no"),
+    (("да", "удалить"), messages.PLAN_DELETE_OPT_DELETE, "yes"),
+    (("выход",), messages.MENU_EXIT, "exit"),
+]
+
+
 def run_delete(root):
-    """Удалить неисполненное событие календаря (CONSUMED не предлагаются)."""
+    """Удалить неисполненное событие календаря (CONSUMED не предлагаются).
+    Только после явного подтверждения с показом строки; Enter = «Нет» —
+    шаг назад к выбору строки; «выход» — отмена команды (D-041)."""
     src = root / "data" / SOURCE_NAME
     if not src.exists():
         print(messages.SOURCE_NOT_FOUND)
@@ -599,11 +608,24 @@ def run_delete(root):
         print(messages.PLAN_DELETE_EMPTY)
         return 1
 
-    victim = choose_calendar_row(
-        rows, messages.PLAN_DELETE_PROMPT, messages.PLAN_DELETE_CANCELLED
-    )
-    if victim is None:
-        return 1
+    while True:
+        victim = choose_calendar_row(
+            rows, messages.PLAN_DELETE_PROMPT, messages.PLAN_DELETE_CANCELLED
+        )
+        if victim is None:
+            return 1
+
+        print(f"  {victim.strip()}")
+        print(messages.PLAN_DELETE_ASK)
+        answer = cli.choose(PLAN_DELETE_CONFIRM_MENU, default=0)
+        if answer == "exit":
+            print(messages.PLAN_DELETE_CANCELLED)
+            return 1
+        if answer == "yes":
+            break
+        # «Нет» — шаг назад: выбор строки заново через того же помощника —
+        # список на экране и индексы совпадают по построению
+
     lines.remove(victim)
     src.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(messages.PLAN_DELETED)
