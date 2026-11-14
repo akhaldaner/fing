@@ -7,6 +7,8 @@ R-CREDIT-01) без ручной правки MODEL (D-007). Чистые фун
 """
 
 import re
+from collections import namedtuple
+from decimal import Decimal
 
 import confirm
 
@@ -71,3 +73,57 @@ def set_freshness(lines, value):
     else:
         result.insert(section_start + 1, new_line)
     return result
+
+
+RollForwardResult = namedtuple(
+    "RollForwardResult",
+    ["expected", "difference", "within_tolerance", "freshness"],
+)
+
+BASIS_AFTER_PAYMENT = "AFTER_PAYMENT"
+BASIS_BEFORE_PAYMENT = "BEFORE_PAYMENT"
+_MIN_TOLERANCE = Decimal("100")  # §8.4.1: не меньше 100 ₽
+_TOLERANCE_RATE = Decimal("0.0005")  # §8.4.1: и не меньше 0.05 % от остатка
+
+
+def _money(value):
+    """Строка/число → Decimal. Деньги входят строками, без float-шума."""
+    return value if isinstance(value, Decimal) else Decimal(str(value))
+
+
+def roll_forward(
+    previous,
+    basis,
+    last_payment="0.00",
+    interest="0.00",
+    fees="0.00",
+    draws="0.00",
+    bank="0.00",
+):
+    """§8.4.1 DebtRollForwardFunction: вход — строки, выход — результат.
+
+    basis говорит, прошлый снимок до или после последнего платежа:
+    AFTER_PAYMENT — платёж уже сидит в остатке, не трогаем;
+    BEFORE_PAYMENT — платёжа ещё не было, вычитаем его из ожидаемого.
+    Без basis формулу применять запрещено спекой: expected=None,
+    freshness=NEEDS_INPUT — система честно просит данных, не угадывает.
+    """
+    prev = _money(previous)
+    basis = (basis or "").strip().upper()
+    if basis not in (BASIS_AFTER_PAYMENT, BASIS_BEFORE_PAYMENT):
+        return RollForwardResult(None, None, False, "NEEDS_INPUT")
+
+    expected = prev
+    if basis == BASIS_BEFORE_PAYMENT:
+        expected -= _money(last_payment)
+    expected += _money(interest) + _money(fees) + _money(draws)
+
+    difference = abs(expected - _money(bank))
+    tolerance = max(_MIN_TOLERANCE, prev * _TOLERANCE_RATE)
+    within = difference <= tolerance
+    return RollForwardResult(
+        expected,
+        difference,
+        within,
+        "FRESH" if within else "STALE",
+    )

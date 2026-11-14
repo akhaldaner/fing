@@ -83,5 +83,118 @@ class SetFreshnessTest(unittest.TestCase):
         self.assertEqual(result, lines)
 
 
+class RollForwardTest(unittest.TestCase):
+    """§8.4.1: DebtRollForwardFunction — ожидаемый остаток, допуск,
+    FRESH/STALE. Все суммы на входе — строки (деньги из строк, D-спека)."""
+
+    def test_after_payment_basis(self):
+        # снимок ПОСЛЕ последнего платежа: платёж в нём уже сидит,
+        # вычитать нельзя — Expected = previous + проценты/комиссии/дraws
+        result = debt.roll_forward(
+            previous="100000.00",
+            basis="AFTER_PAYMENT",
+            last_payment="5000.00",
+            interest="0.00",
+            fees="0.00",
+            draws="0.00",
+            bank="100100.00",
+        )
+        self.assertEqual(str(result.expected), "100000.00")
+        self.assertEqual(str(result.difference), "100.00")
+        self.assertTrue(result.within_tolerance)
+        self.assertEqual(result.freshness, "FRESH")
+
+    def test_before_payment_basis_subtracts(self):
+        # снимок ДО последнего платежа: платёж ещё не в остатке — вычитаем
+        result = debt.roll_forward(
+            previous="100000.00",
+            basis="BEFORE_PAYMENT",
+            last_payment="5000.00",
+            interest="0.00",
+            fees="0.00",
+            draws="0.00",
+            bank="95050.00",
+        )
+        self.assertEqual(str(result.expected), "95000.00")
+        self.assertTrue(result.within_tolerance)
+        self.assertEqual(result.freshness, "FRESH")
+
+    def test_interest_fees_draws_add_up(self):
+        result = debt.roll_forward(
+            previous="100000.00",
+            basis="AFTER_PAYMENT",
+            last_payment="0.00",
+            interest="300.00",
+            fees="50.00",
+            draws="150.00",
+            bank="100500.00",
+        )
+        self.assertEqual(str(result.expected), "100500.00")
+        self.assertEqual(result.freshness, "FRESH")
+
+    def test_tolerance_is_max_100_or_005pct(self):
+        # 0.05% от 100000 = 50 ₽ < 100 ₽ → допуск 100 ₽
+        result = debt.roll_forward(
+            previous="100000.00",
+            basis="AFTER_PAYMENT",
+            last_payment="0.00",
+            interest="0.00",
+            fees="0.00",
+            draws="0.00",
+            bank="100099.99",
+        )
+        self.assertTrue(result.within_tolerance)
+        self.assertEqual(str(result.difference), "99.99")
+        # 0.05% от 1000000 = 500 ₽ > 100 ₽ → допуск 500 ₽
+        big = debt.roll_forward(
+            previous="1000000.00",
+            basis="AFTER_PAYMENT",
+            last_payment="0.00",
+            interest="0.00",
+            fees="0.00",
+            draws="0.00",
+            bank="1000500.00",
+        )
+        self.assertTrue(big.within_tolerance)
+        over = debt.roll_forward(
+            previous="1000000.00",
+            basis="AFTER_PAYMENT",
+            last_payment="0.00",
+            interest="0.00",
+            fees="0.00",
+            draws="0.00",
+            bank="1000500.01",
+        )
+        self.assertFalse(over.within_tolerance)
+        self.assertEqual(over.freshness, "STALE")
+
+    def test_missing_basis_no_formula(self):
+        # §8.4.1: basis не задан — roll-forward не выполняется, NEEDS_INPUT
+        result = debt.roll_forward(
+            previous="100000.00",
+            basis="",
+            last_payment="0.00",
+            interest="0.00",
+            fees="0.00",
+            draws="0.00",
+            bank="100000.00",
+        )
+        self.assertIsNone(result.expected)
+        self.assertEqual(result.freshness, "NEEDS_INPUT")
+
+    def test_stale_marks_difference(self):
+        result = debt.roll_forward(
+            previous="100000.00",
+            basis="AFTER_PAYMENT",
+            last_payment="0.00",
+            interest="0.00",
+            fees="0.00",
+            draws="0.00",
+            bank="102000.00",
+        )
+        self.assertEqual(str(result.difference), "2000.00")
+        self.assertEqual(result.freshness, "STALE")
+
+
 if __name__ == "__main__":
     unittest.main()
