@@ -581,5 +581,22 @@ class CalendarAmountTest(unittest.TestCase):
         self.assertEqual(plan.calendar_amount("DEBT", "25073.27"), "-25073.27")
 
 
+class BuildPlanLineTest(unittest.TestCase):
+    """П-07: «запланируй» обязан хранить сумму со знаком (календарь —
+    со знаком; человек вводит абсолютную, знак — свойство типа)."""
+
+    def test_expense_negative(self):
+        line = plan.build_plan_line(
+            "2026-11-14", "Водоканал", "1886.61", "ESSENT", "CONFIRMED"
+        )
+        self.assertIn("| -1886.61 |", line)
+
+    def test_income_positive(self):
+        line = plan.build_plan_line(
+            "2026-12-01", "Зарплата", "36457.00", "INCOME", "CONFIRMED"
+        )
+        self.assertIn("| 36457.00 |", line)
+
+
 if __name__ == "__main__":
     unittest.main()

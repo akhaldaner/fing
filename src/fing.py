@@ -54,8 +54,6 @@ ROOT_MENU = [
     (("запись",), messages.MENU_ENTRY, "запись"),
     (("прогноз",), messages.MENU_FORECAST, "прогноз"),
     (("доклад",), messages.MENU_REPORT, "доклад"),
-    (("запланируй",), messages.MENU_PLAN, "запланируй"),
-    (("исполнено",), messages.MENU_CONSUME, "исполнено"),
     (("подтверди",), messages.MENU_CONFIRM, "подтверди"),
     (("правка",), messages.MENU_FIX, "правка"),
     (("справка", "help"), messages.MENU_HELP, "справка"),

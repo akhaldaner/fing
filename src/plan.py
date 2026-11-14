@@ -184,6 +184,20 @@ def eligible_for_consume(cells):
     return lifecycle in CONSUMABLE_LIFECYCLES
 
 
+def build_plan_line(dt, event, amount, typ, lifecycle, flag="", comment=""):
+    """строка calendar из диалога «запланируй»: человек вводит абсолютную
+    сумму, знак — свойство типа (п-07, ядро calendar_amount)."""
+    return build_calendar_line(
+        dt,
+        event,
+        calendar_amount(typ, amount),
+        typ,
+        lifecycle,
+        flag=flag,
+        comment=comment,
+    )
+
+
 def build_fact_line(cells, today, row_id, last_balance, plan_amount=""):
     """Факт в JOURNAL из строки CALENDAR (чистая функция, §9.4 + D-021):
     дата — сегодня (машины времени нет, даже для просроченного плана),
@@ -566,7 +580,7 @@ def run_plan(root):
                 return 1
             event = refined
 
-    new_line = build_calendar_line(
+    new_line = build_plan_line(
         dt, event, amount, typ, lifecycle, flag=flag, comment=comment
     )
 
