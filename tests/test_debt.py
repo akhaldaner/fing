@@ -196,5 +196,55 @@ class RollForwardTest(unittest.TestCase):
         self.assertEqual(result.freshness, "STALE")
 
 
+class SetRollForwardTest(unittest.TestCase):
+    """Г.1.7: запись снимка в ### 4.4 DebtRollForward (стиль set_freshness)."""
+
+    def _lines(self):
+        return [
+            "## 4. MODEL",
+            "### 4.1 Параметры",
+            "| Parameter | Value |",
+            "|---|---|",
+            "| DebtAsOfDate | 2026-10-22 |",
+            "",
+            "### 4.4 DebtRollForward",
+            "| Field | Value |",
+            "|---|---|",
+            "| DebtBankTotalBalance | 550000.00 |",
+            "| DebtPreviousBalanceBasis | AFTER_PAYMENT |",
+            "",
+            "### 4.5 PayoffConfirmations",
+            "| ID | Loan | Status |",
+        ]
+
+    def test_updates_existing_field(self):
+        result = debt.set_rollforward(
+            self._lines(), {"DebtBankTotalBalance": "540000.00"}
+        )
+        self.assertIn("| DebtBankTotalBalance | 540000.00 |", result)
+
+    def test_adds_missing_field_inside_44(self):
+        result = debt.set_rollforward(
+            self._lines(), {"DebtEstimatedInterest": "7800.00"}
+        )
+        self.assertIn("| DebtEstimatedInterest | 7800.00 |", result)
+        # вставлено внутрь 4.4 — до следующего подблока
+        self.assertLess(
+            result.index("| DebtEstimatedInterest | 7800.00 |"),
+            result.index("### 4.5 PayoffConfirmations"),
+        )
+
+    def test_keeps_neighbours_untouched(self):
+        result = debt.set_rollforward(self._lines(), {"DebtBankTotalBalance": "1.00"})
+        self.assertIn("| DebtPreviousBalanceBasis | AFTER_PAYMENT |", result)
+        # §4.1 не трогаем: DebtAsOfDate живёт там, отдельной правкой
+        self.assertIn("| DebtAsOfDate | 2026-10-22 |", result)
+
+    def test_pure_input_unchanged(self):
+        lines = self._lines()
+        debt.set_rollforward(lines, {"DebtBankTotalBalance": "1.00"})
+        self.assertIn("| DebtBankTotalBalance | 550000.00 |", lines)
+
+
 if __name__ == "__main__":
     unittest.main()

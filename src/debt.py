@@ -127,3 +127,54 @@ def roll_forward(
         within,
         "FRESH" if within else "STALE",
     )
+
+
+def set_rollforward(lines, fields):
+    """Записать поля снимка в ### 4.4 DebtRollForward (стиль set_freshness).
+
+    fields — словарь {имя поля: значение}. Существующие поля обновляются
+    на месте, отсутствующие добавляются в конец таблицы 4.4. Другие
+    подблоки (4.1, 4.5) не трогаем. Чистая функция: входные строки
+    не меняем, на выходе — новый список (D-010).
+    """
+    section_start = None  # индекс строки '### 4.4 ...'
+    last_row = None  # последняя строка таблицы 4.4
+    targets = {}  # имя поля -> индекс существующей строки
+
+    in_section = False
+    for i, line in enumerate(lines):
+        if line.startswith("### "):
+            in_section = line.startswith("### 4.4")
+            if in_section:
+                section_start = i
+            continue
+        if line.startswith("## "):
+            in_section = False
+            continue
+        if not in_section or not line.lstrip().startswith("|"):
+            continue
+        cells = confirm.fields(line)
+        if len(cells) < 2 or cells[0].lower() == "field" or _is_separator(cells):
+            continue
+        last_row = i
+        if cells[0] in fields:
+            targets[cells[0]] = i
+
+    if section_start is None:
+        return lines
+
+    result = lines[:]
+    for name, value in fields.items():
+        if name in targets:
+            cells = confirm.fields(result[targets[name]])
+            cells[1] = value
+            result[targets[name]] = "| " + " | ".join(cells) + " |"
+        else:
+            new_line = f"| {name} | {value} |"
+            if last_row is not None:
+                result.insert(last_row + 1, new_line)
+                last_row += 1
+            else:
+                result.insert(section_start + 1, new_line)
+                last_row = section_start + 1
+    return result
