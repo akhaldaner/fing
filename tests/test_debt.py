@@ -246,5 +246,158 @@ class SetRollForwardTest(unittest.TestCase):
         self.assertIn("| DebtBankTotalBalance | 550000.00 |", lines)
 
 
+class JournalEntriesTest(unittest.TestCase):
+    """Г.1.7: переводчик строк журнала → (дата, тип, сумма)."""
+
+    def test_parses_realistic_rows(self):
+        lines = [
+            "| A-20261113-01 | 2026-11-13 | + | INCOME | Зарплата | — | 31320.00 |  |  | 56844.50 |  |  |  |",
+            "| A-20261116-01 | 2026-11-16 | - | DEBT | Кредиты | — | 25073.27 |  |  | 23262.37 |  |  |  |",
+        ]
+        entries = debt.journal_entries(lines)
+
+        self.assertEqual(entries[0].date, "2026-11-13")
+        self.assertEqual(entries[0].typ, "INCOME")
+        self.assertEqual(str(entries[0].amount), "31320.00")
+        self.assertEqual(entries[1].typ, "DEBT")
+        self.assertEqual(str(entries[1].amount), "25073.27")
+
+    def test_skips_garbage(self):
+        lines = [
+            "## 1. `JOURNAL`",
+            "| ---------- | ---------- | - | ------ |  | --- | -------- |  |  | -------- |  |  |  |",
+            "",
+        ]
+        self.assertEqual(debt.journal_entries(lines), [])
+
+
+class PaymentsInWindowTest(unittest.TestCase):
+    """Г.1.7: сумма кредитных платежей между двумя снимками (окно по датам)."""
+
+    def _entries(self):
+        lines = [
+            "| A-20261113-01 | 2026-11-13 | + | INCOME | Зарплата | — | 31320.00 |  |  |  |  |  |  |",
+            "| A-20261114-01 | 2026-11-14 | - | ESSENT | ЖКХ | — | 9049.33 |  |  |  |  |  |  |",
+            "| A-20261116-01 | 2026-11-16 | - | DEBT | Кредиты | — | 25073.27 |  |  |  |  |  |  |",
+            "| A-20261116-02 | 2026-11-16 | - | DEBT | Досрочка | — | 5000.00 |  |  |  |  |  |  |",
+        ]
+        return debt.journal_entries(lines)
+
+    def test_sums_debt_rows_in_window(self):
+        result = debt.payments_in_window(self._entries(), "2026-11-14", "2026-11-16")
+        # окно: ПОСЛЕ 14.11, ДО включительно 16.11; два DEBT складываются
+        self.assertEqual(str(result.total), "30073.27")
+        self.assertEqual(result.count, 2)
+        self.assertEqual(result.last_date, "2026-11-16")
+
+    def test_empty_window(self):
+        result = debt.payments_in_window(self._entries(), "2026-11-16", "2026-11-17")
+        self.assertEqual(str(result.total), "0.00")
+        self.assertEqual(result.count, 0)
+        self.assertIsNone(result.last_date)
+
+
+class ApplyEditsTest(unittest.TestCase):
+    """Г.1.7: «Геката» — один писарь параметров по списку поручений."""
+
+    def _lines(self):
+        return [
+            "## 4. MODEL",
+            "### 4.1 Параметры",
+            "| Parameter | Value |",
+            "|---|---|",
+            "| DebtFreshness | STALE |",
+            "| DebtAsOfDate | 2026-10-22 |",
+            "",
+            "### 4.4 DebtRollForward",
+            "| Field | Value |",
+            "|---|---|",
+            "| DebtBankTotalBalance | 550000.00 |",
+            "",
+            "### 4.5 PayoffConfirmations",
+            "| ID | Loan | Status |",
+        ]
+
+    def test_updates_and_adds_in_one_call(self):
+        edits = [
+            ("### 4.1", "DebtFreshness", "FRESH"),
+            ("### 4.1", "DebtAsOfDate", "2026-11-17"),
+            ("### 4.4", "DebtBankTotalBalance", "523069.46"),
+            ("### 4.4", "DebtEstimatedInterest", "0.00"),
+        ]
+        result = debt.apply_edits(self._lines(), edits)
+
+        self.assertIn("| DebtFreshness | FRESH |", result)
+        self.assertIn("| DebtAsOfDate | 2026-11-17 |", result)
+        self.assertIn("| DebtBankTotalBalance | 523069.46 |", result)
+        self.assertIn("| DebtEstimatedInterest | 0.00 |", result)
+        # новое поле 4.4 встало внутри 4.4 — до 4.5
+        self.assertLess(
+            result.index("| DebtEstimatedInterest | 0.00 |"),
+            result.index("### 4.5 PayoffConfirmations"),
+        )
+
+    def test_pure_input_unchanged(self):
+        lines = self._lines()
+        debt.apply_edits(lines, [("### 4.1", "DebtFreshness", "FRESH")])
+        self.assertIn("| DebtFreshness | STALE |", lines)
+
+
+class AddDRecordTest(unittest.TestCase):
+    """Г.1.7: писарь слоя D — строка по спеке, номер сам, аудит в ячейке."""
+
+    def _lines(self):
+        return [
+            "## 4. MODEL",
+            "### 4.2 Слой D — открытые проблемы",
+            "| ID|Opened|Event|Class|Severity|Status|Action|Due|Resolution|",
+            "| ---|---|---|---|---|---|---|---|---|",
+        ]
+
+    def test_appends_first_record_with_audit(self):
+        record = {
+            "Opened": "2026-11-17",
+            "Event": (
+                "roll-forward; previous=549142.73; basis=BEFORE_PAYMENT; "
+                "payment=25073.27; interest=0.00; expected=524069.46; "
+                "bank=524100.00; difference=30.54; tolerance=261.53"
+            ),
+            "Class": "DEBT",
+            "Severity": "MEDIUM",
+            "Status": "OPEN",
+            "Action": "проверить проценты за период",
+            "Due": "2026-12-01",
+            "Resolution": "",
+        }
+        result = debt.add_d_record(self._lines(), record)
+
+        row = [l for l in result if l.startswith("| D-001")][0]
+        cells = [c.strip() for c in row.strip("|").split("|")]
+        self.assertEqual(cells[0], "D-001")
+        self.assertEqual(cells[2], record["Event"])  # аудит-след целиком
+        self.assertEqual(cells[4], "MEDIUM")
+        # шапка и разделитель на месте
+        self.assertIn(
+            "| ID|Opened|Event|Class|Severity|Status|Action|Due|Resolution|", result
+        )
+
+    def test_second_record_gets_next_id(self):
+        record = {
+            "Opened": "2026-11-17",
+            "Event": "x",
+            "Class": "DEBT",
+            "Severity": "MEDIUM",
+            "Status": "OPEN",
+            "Action": "",
+            "Due": "",
+            "Resolution": "",
+        }
+        once = debt.add_d_record(self._lines(), record)
+        twice = debt.add_d_record(once, record)
+
+        self.assertTrue(any(l.startswith("| D-001") for l in twice))
+        self.assertTrue(any(l.startswith("| D-002") for l in twice))
+
+
 if __name__ == "__main__":
     unittest.main()

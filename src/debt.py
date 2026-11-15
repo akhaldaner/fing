@@ -178,3 +178,171 @@ def set_rollforward(lines, fields):
                 result.insert(section_start + 1, new_line)
                 last_row = section_start + 1
     return result
+
+
+JournalEntry = namedtuple("JournalEntry", ["date", "typ", "amount"])
+WindowPayments = namedtuple("WindowPayments", ["total", "count", "last_date"])
+
+JOURNAL_ID_PREFIX = "A-"  # идентификаторы операций в журнале
+
+
+def journal_entries(lines):
+    """Переводчик строк журнала: (дата, тип, сумма) из каждой строки-факта.
+
+    Знает формат таблицы журнала в одном месте: дата — вторая колонка,
+    тип — четвёртая, сумма — седьмая (модуль суммы; знак — свойство типа).
+    Шапку, разделители и мусор молча пропускает.
+    """
+    entries = []
+    for line in lines:
+        if not line.lstrip().startswith("|"):
+            continue
+        cells = confirm.fields(line)
+        if len(cells) < 7 or _is_separator(cells):
+            continue
+        if not cells[0].startswith(JOURNAL_ID_PREFIX):
+            continue
+        try:
+            amount = _money(cells[6])
+        except ArithmeticError:
+            continue
+        entries.append(JournalEntry(cells[1], cells[3].upper(), amount))
+    return entries
+
+
+def payments_in_window(entries, from_date, to_date):
+    """Сумма кредитных платежей в окне: ПОСЛЕ from_date, ДО to_date включительно.
+
+    from_date — прошлый снимок (его платёж уже учтён в том остатке),
+    to_date — новый снимок. Несколько платежей в окне суммируются.
+    """
+    total = Decimal("0.00")
+    count = 0
+    last_date = None
+    for entry in entries:
+        if entry.typ != "DEBT":
+            continue
+        if not (from_date < entry.date <= to_date):
+            continue
+        total += entry.amount
+        count += 1
+        if last_date is None or entry.date > last_date:
+            last_date = entry.date
+    return WindowPayments(total, count, last_date)
+
+
+def _set_field(lines, section, field, value):
+    """Одно поручение Гекаты: в подблоке section переписать поле field.
+
+    Строка поля есть — обновить на месте; нет — добавить в конец таблицы
+    подблока. Шапки и разделители стражуются. Чистая функция.
+    """
+    section_start = None
+    header_idx = None
+    last_row = None
+    target = None
+
+    in_section = False
+    for i, line in enumerate(lines):
+        if line.startswith("### "):
+            in_section = line.startswith(section)
+            if in_section:
+                section_start = i
+            continue
+        if line.startswith("## "):
+            in_section = False
+            continue
+        if not in_section or not line.lstrip().startswith("|"):
+            continue
+        cells = confirm.fields(line)
+        if not cells or _is_separator(cells):
+            continue
+        if cells[0].lower() in ("parameter", "field", "id"):
+            header_idx = i
+            continue
+        last_row = i
+        if cells[0] == field:
+            target = i
+
+    if section_start is None:
+        return lines
+
+    if target is not None:
+        cells = confirm.fields(lines[target])
+        cells[1] = value
+        result = lines[:]
+        result[target] = "| " + " | ".join(cells) + " |"
+        return result
+
+    new_line = f"| {field} | {value} |"
+    result = lines[:]
+    anchor = last_row if last_row is not None else header_idx
+    result.insert(anchor + 1, new_line)
+    return result
+
+
+def apply_edits(lines, edits):
+    """Геката: список поручений (подблок, поле, значение) — один проход.
+
+    Каждое поручение исполняет _set_field; итог возвращается как новый
+    список строк, входные не трогаем.
+    """
+    result = lines[:]
+    for section, field, value in edits:
+        result = _set_field(result, section, field, value)
+    return result
+
+
+def add_d_record(lines, record):
+    """Писарь слоя D (### 4.2): дописать запись, номер присвоить самой.
+
+    Столбцы берутся из шапки таблицы — формат договор спеки, не выбираем.
+    record — словарь {имя столбца: значение}; «чёрный ящик» проверки
+    кладётся целиком в одну ячейку (через «; », без вертикальных чёрт).
+    """
+    header = None
+    header_idx = None
+    sep_idx = None
+    last_row = None
+    max_id = 0
+
+    in_section = False
+    for i, line in enumerate(lines):
+        if line.startswith("### "):
+            in_section = line.startswith("### 4.2")
+            continue
+        if line.startswith("## "):
+            in_section = False
+            continue
+        if not in_section or not line.lstrip().startswith("|"):
+            continue
+        cells = confirm.fields(line)
+        if not cells:
+            continue
+        if _is_separator(cells):
+            sep_idx = i
+            continue
+        if header is None:
+            header = cells
+            header_idx = i
+            continue
+        last_row = i
+        if cells[0].startswith("D-"):
+            try:
+                max_id = max(max_id, int(cells[0][2:]))
+            except ValueError:
+                pass
+
+    if header is None:
+        return lines
+
+    new_id = f"D-{max_id + 1:03d}"
+    row_cells = [new_id if name == "ID" else record.get(name, "") for name in header]
+    new_line = "| " + " | ".join(row_cells) + " |"
+
+    result = lines[:]
+    anchor = last_row
+    if anchor is None:
+        anchor = sep_idx if sep_idx is not None else header_idx
+    result.insert(anchor + 1, new_line)
+    return result
