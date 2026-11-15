@@ -1,0 +1,286 @@
+"""Команда «обнови»: bank true-up — сверка остатков долгов с банком
+(§8.3–8.4, D-045).
+
+Диалог собирает банковский снимок; вся математика — в чистых функциях
+debt.py (D-045: диалог без математики и без знания формата таблиц).
+Файл перезаписывается неделимо: полный текст во временный файл → бэкап
+копией → os.replace. Ctrl+C в любом месте — отмена, файл не тронут.
+"""
+
+import os
+import shutil
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+import confirm
+import debt
+import messages
+from dashboard import fmt, money
+
+
+def _d(iso_date):
+    """Дата из файла (2026-10-22) → человеческий вид (22.10.2026)."""
+    if not iso_date:
+        return "—"
+    return date.fromisoformat(iso_date).strftime("%d.%m.%Y")
+
+
+def _ask_money(prompt, bad_message, allow_empty=False, empty_value=None):
+    """Спросить сумму, пока не введут число. Пустой Enter — только если
+    разрешён (тогда вернётся empty_value). Запятая и пробелы — простим."""
+    while True:
+        raw = input(prompt).strip().replace(",", ".").replace(" ", "")
+        if not raw and allow_empty:
+            return empty_value
+        try:
+            return Decimal(raw)
+        except InvalidOperation:
+            print(bad_message)
+
+
+def _ask_date(prompt, bad_message, default=None, must_be_after=None):
+    """Спросить дату ГГГГ-ММ-ДД, пока не введут; пустой Enter — default."""
+    while True:
+        raw = input(prompt).strip()
+        if not raw and default is not None:
+            return default
+        try:
+            value = date.fromisoformat(raw)
+        except ValueError:
+            print(bad_message)
+            continue
+        if must_be_after is not None and value.isoformat() <= must_be_after:
+            print(bad_message)
+            continue
+        return value.isoformat()
+
+
+def _ask_next_payment_date(credit):
+    """Дата следующего платежа: Enter — прошлая дата, сдвинутая на месяц."""
+    proposal = debt.next_monthly_date(credit.next_payment_date)
+    while True:
+        raw = input(
+            messages.UPDATE_NEXT_DATE_PROMPT.format(no=credit.no, proposal=proposal)
+        ).strip()
+        if not raw:
+            return proposal
+        try:
+            return date.fromisoformat(raw).isoformat()
+        except ValueError:
+            print(messages.UPDATE_NEXT_DATE_BAD)
+
+
+def _apply_updates(lines, updates):
+    """Переписать остатки и даты по кредитам (писарь-картотекарь)."""
+    result = lines
+    for credit, balance, next_date in updates:
+        result = debt.update_credit(
+            result, credit.no, balance=str(money(balance)), next_payment_date=next_date
+        )
+    return result
+
+
+def _review_updates(updates):
+    """экран сверки: показать введённое и дать исправить до записи.
+
+    возвращает (updates, new_total). команда 0 — отмена: поднимаем тот же
+    сигнал, что и ctrl+c; его ловит страж run_update, файл не тронут.
+    """
+    while true:
+        print(messages.update_review_header)
+        for credit, balance, next_date in updates:
+            print(
+                messages.update_review_line.format(
+                    no=credit.no,
+                    balance=fmt(money(balance)),
+                    next_date=_d(next_date),
+                )
+            )
+        total = sum((b for _, b, _ in updates), decimal("0.00"))
+        print(messages.update_review_total.format(total=fmt(money(total))))
+        print(messages.update_review_options)
+        raw = input("команда: ").strip()
+        if raw == "1":
+            return updates, total
+        if raw == "0":
+            raise keyboardinterrupt
+        if raw == "2":
+            no = input(messages.update_review_which).strip()
+            for i, (credit, _, _) in enumerate(updates):
+                if credit.no == no:
+                    balance = _ask_money(
+                        messages.update_balance_prompt.format(no=credit.no),
+                        messages.update_balance_bad,
+                    )
+                    updates[i] = (credit, balance, _ask_next_payment_date(credit))
+                    break
+            else:
+                print(messages.update_review_no_such)
+        else:
+            print(messages.update_review_bad)
+
+
+def _write_atomic(src, lines, snap):
+    """Неделимая запись: бэкап в папку backups → tmp → os.replace."""
+    text = "\n".join(lines) + "\n"
+    backup_dir = src.parent / "backups"
+    backup_dir.mkdir(exist_ok=True)
+    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    shutil.copy2(src, backup_dir / f"user_data_{stamp}.md")
+    tmp = src.with_name(src.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, src)
+
+
+def _run_update(root):
+    src = Path(root) / "data" / "user_data.md"
+    lines = src.read_text(encoding="utf-8").splitlines()
+
+    freshness = debt.get_param(lines, "### 4.1", "DebtFreshness")
+    prev_as_of = debt.get_param(lines, "### 4.1", "DebtAsOfDate")
+    if freshness != "STALE":
+        print(messages.UPDATE_ALREADY_FRESH.format(as_of=_d(prev_as_of)))
+        return 0
+
+    print(messages.UPDATE_INTRO.format(as_of=_d(prev_as_of)))
+
+    today = date.today().isoformat()
+    snap = _ask_date(
+        messages.UPDATE_DATE_PROMPT.format(today=_d(today)),
+        messages.UPDATE_DATE_BAD.format(as_of=_d(prev_as_of)),
+        default=today,
+        must_be_after=prev_as_of,
+    )
+
+    updates = []
+    for credit in debt.active_credits(lines):
+        balance = _ask_money(
+            messages.UPDATE_BALANCE_PROMPT.format(no=credit.no),
+            messages.UPDATE_BALANCE_BAD,
+        )
+        updates.append((credit, balance, _ask_next_payment_date(credit)))
+    updates, new_total = _review_updates(updates)
+
+    if prev_as_of is None:
+        # Первый снимок в жизни файла: сверять не с чем — запоминаем.
+        print(messages.UPDATE_FIRST_SNAPSHOT)
+        lines2 = _apply_updates(lines, updates)
+        lines2 = debt.apply_edits(
+            lines2,
+            [
+                ("### 4.1", "DebtFreshness", "FRESH"),
+                ("### 4.1", "DebtAsOfDate", snap),
+                ("### 4.4", "DebtPreviousBalance", str(money(new_total))),
+                ("### 4.4", "DebtPreviousBalanceBasis", "AFTER_PAYMENT"),
+                ("### 4.4", "DebtPreviousBalanceDate", snap),
+            ],
+        )
+        _write_atomic(src, lines2, snap)
+        return confirm.convert_and_validate(root)
+
+    estimate = debt.estimate_interest(lines, prev_as_of, snap)
+    interest = _ask_money(
+        messages.UPDATE_INTEREST_PROMPT.format(
+            as_of=_d(prev_as_of), estimate=fmt(money(estimate))
+        ),
+        messages.UPDATE_INTEREST_BAD,
+        allow_empty=True,
+        empty_value=estimate,
+    )
+
+    entries = debt.journal_entries(lines)
+    window = debt.payments_in_window(entries, prev_as_of, snap)
+    prev_total = debt.active_credit_sum(lines)
+    print(
+        messages.UPDATE_PAYMENTS_FOUND.format(
+            prev=_d(prev_as_of), new=_d(snap), amount=fmt(money(window.total))
+        )
+    )
+
+    # Базис выводим из окна, не из архива: платёж окна моложе прежнего
+    # снимка → его нет в остатке → вычитаем (BEFORE_PAYMENT). Хранимое
+    # значение в §4.4 описывает прошлый цикл, на расчёт не влияет (D-046).
+    basis = "BEFORE_PAYMENT" if window.count > 0 else "AFTER_PAYMENT"
+    result = debt.roll_forward(
+        str(prev_total),
+        basis,
+        str(window.total),
+        str(money(interest)),
+        "0.00",
+        "0.00",
+        str(money(new_total)),
+    )
+
+    if result.freshness == "FRESH":
+        lines2 = _apply_updates(lines, updates)
+        lines2 = debt.apply_edits(
+            lines2,
+            [
+                ("### 4.1", "DebtFreshness", "FRESH"),
+                ("### 4.1", "DebtAsOfDate", snap),
+                ("### 4.4", "DebtPreviousBalance", str(money(new_total))),
+                ("### 4.4", "DebtPreviousBalanceBasis", basis),
+                ("### 4.4", "DebtPreviousBalanceDate", snap),
+                ("### 4.4", "DebtLastPaymentAmount", str(money(window.total))),
+                ("### 4.4", "DebtLastPaymentDate", window.last_date or ""),
+                ("### 4.4", "DebtEstimatedInterest", str(money(interest))),
+                ("### 4.4", "DebtFeesCapitalized", "0.00"),
+                ("### 4.4", "DebtNewDraws", "0.00"),
+                ("### 4.4", "DebtBankTotalBalance", str(money(new_total))),
+                ("### 4.4", "DebtBankTotalBalanceDate", snap),
+                ("### 4.4", "DebtRollForwardResult", "FRESH"),
+            ],
+        )
+        print(
+            messages.UPDATE_FRESH.format(
+                diff=fmt(money(result.difference)),
+                tolerance=fmt(money(result.tolerance)),
+            )
+        )
+    else:
+        audit = "; ".join(
+            [
+                "roll-forward",
+                f"previous={money(prev_total)}",
+                f"basis={basis}",
+                f"payment={money(window.total)}",
+                f"interest={money(interest)}",
+                f"expected={money(result.expected)}",
+                f"bank={money(new_total)}",
+                f"difference={money(result.difference)}",
+                f"tolerance={money(result.tolerance)}",
+            ]
+        )
+        lines2 = debt.add_d_record(
+            lines,
+            {
+                "Opened": snap,
+                "Event": audit,
+                "Class": "DEBT",
+                "Severity": "MEDIUM",
+                "Status": "OPEN",
+                "Action": "проверить остатки и проценты, затем повторить «обнови»",
+                "Due": "",
+                "Resolution": "",
+            },
+        )
+        print(
+            messages.UPDATE_STALE.format(
+                diff=fmt(money(result.difference)),
+                tolerance=fmt(money(result.tolerance)),
+            )
+        )
+
+    _write_atomic(src, lines2, snap)
+    return confirm.convert_and_validate(root)
+
+
+def run_update(root):
+    """Обёртка-страж: Ctrl+C в любом месте — вежливая отмена, файл цел."""
+    try:
+        return _run_update(root)
+    except KeyboardInterrupt:
+        print()
+        print(messages.UPDATE_ABORTED)
+        return 1

@@ -18,6 +18,7 @@ import dashboard
 import entry
 import messages
 import plan
+import update
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -156,6 +157,7 @@ def run_command(command):
         "статус",
         "редактируй",
         "правь",
+        "обнови",
     ):
         print(messages.USAGE)
         print(messages.UNKNOWN_COMMAND.format(cmd=command))
@@ -176,6 +178,8 @@ def run_command(command):
         return plan.run_delete(ROOT)
     if command in ("статус", "редактируй", "правь"):
         return plan.run_edit(ROOT)
+    if command == "обнови":
+        return update.run_update(ROOT)
 
     model, journal, calendar_rows, credits_rows = load_data()
     warn_if_stale(model, journal)

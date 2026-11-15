@@ -113,6 +113,7 @@ python3 src/fing.py запланируй  # событие в календарь
 python3 src/fing.py исполнено    # план -> факт + CONSUMED (Б.4)
 python3 src/fing.py статус      # смена статуса плана (Б.3)
 python3 src/fing.py удали       # удаление неисполненной записи календаря
+python3 src/fing.py обнови      # сверка остатков долгов с банком (после платежа)
 python3 -m unittest discover -s tests -v   
 python3 -m pytest tests/ # регрессионные тесты (Фаза А0)
 ```
@@ -135,6 +136,7 @@ fing/
 │   ├── convert_user.py  # user_data.md → CSV + model.json
 │   ├── validate.py      # предполётная валидация
 │   ├── confirm.py       # команда «подтверди» + цепочка convert→validate
+│   ├── update.py        # команда «обнови»: сверка остатков с банком (§8.3–8.4)
 │   ├── correct.py       # команды «исправь»/«перекласс» (§9.7)
 │   ├── entry.py         # команда «запись»: расход/доход/закупка впрок
 │   ├── dates.py         # R-DEF-01…04

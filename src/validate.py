@@ -835,7 +835,7 @@ def main() -> int:
     elif journal_rows:
         try:
             data_as_of = dates_data_as_of(model, journal_rows)
-            info(f"DataAsOfDate (auto, R-DEF-03): {data_as_of.isoformat()}")
+            info(f"Дата среза данных: {data_as_of.isoformat()}")
         except (KeyError, TypeError, ValueError):
             data_as_of = None
 
@@ -843,12 +843,11 @@ def main() -> int:
     validate_credits(credits_rows, model)
 
     info(
-        f"Строк: JOURNAL={len(journal_rows)}, "
-        f"CALENDAR={len(calendar_rows)}, "
-        f"CREDITS={len(credits_rows)}"
+        f"Строк прочитано: журнал — {len(journal_rows)}, "
+        f"календарь — {len(calendar_rows)}, кредиты — {len(credits_rows)}."
     )
 
-    print("PREFLIGHT VALIDATOR")
+    print("Проверка данных")
     print("=" * 40)
 
     for line in INFO:
@@ -856,14 +855,14 @@ def main() -> int:
 
     if ERRORS:
         print()
-        print("RESULT: FAIL")
+        print("Итог: ошибки найдены — расчёт остановлен.")
         print()
-        print("ERRORS:")
+        print("Что не так:")
         for item in ERRORS:
             print(f"- {item}")
     else:
         print()
-        print("RESULT: PASS")
+        print("Итог: всё в порядке.")
 
     if WARNINGS:
         print()

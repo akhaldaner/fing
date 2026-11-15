@@ -78,7 +78,7 @@ def set_freshness(lines, value):
 
 RollForwardResult = namedtuple(
     "RollForwardResult",
-    ["expected", "difference", "within_tolerance", "freshness"],
+    ["expected", "difference", "within_tolerance", "freshness", "tolerance"],
 )
 
 BASIS_AFTER_PAYMENT = "AFTER_PAYMENT"
@@ -112,7 +112,7 @@ def roll_forward(
     prev = _money(previous)
     basis = (basis or "").strip().upper()
     if basis not in (BASIS_AFTER_PAYMENT, BASIS_BEFORE_PAYMENT):
-        return RollForwardResult(None, None, False, "NEEDS_INPUT")
+        return RollForwardResult(None, None, False, "NEEDS_INPUT", None)
 
     expected = prev
     if basis == BASIS_BEFORE_PAYMENT:
@@ -127,6 +127,7 @@ def roll_forward(
         difference,
         within,
         "FRESH" if within else "STALE",
+        tolerance,
     )
 
 
@@ -439,3 +440,47 @@ def next_monthly_date(day_str):
         month, year = 1, year + 1
     last_day = calendar.monthrange(year, month)[1]
     return date(year, month, min(d.day, last_day)).isoformat()
+
+
+def get_param(lines, section, field):
+    """Чтец MODEL: значение поля field в подблоке section (### 4.1, 4.4).
+
+    Поля или подблока нет — None: честное «не знаю», диалог решает,
+    спрашивать у человека или нет. Шапки и разделители пропускает.
+    """
+    in_section = False
+    for line in lines:
+        if line.startswith("### "):
+            in_section = line.startswith(section)
+            continue
+        if line.startswith("## "):
+            in_section = False
+            continue
+        if not in_section or not line.lstrip().startswith("|"):
+            continue
+        cells = confirm.fields(line)
+        if len(cells) < 2 or _is_separator(cells):
+            continue
+        if cells[0].lower() in ("parameter", "field"):
+            continue
+        if cells[0] == field:
+            return cells[1]
+    return None
+
+
+ActiveCredit = namedtuple(
+    "ActiveCredit", ["no", "balance", "next_payment_date", "comment"]
+)
+
+
+def active_credits(lines):
+    """Список активных кредитов: (номер, остаток, дата платежа, комментарий).
+
+    Чем диалог «обнови» перебирает вопросы по кредитам. Закрытых не видит.
+    """
+    result = []
+    for _, cells in _credit_rows(lines):
+        if len(cells) > 7 and cells[7].strip().upper() == "ACTIVE":
+            comment = cells[8] if len(cells) > 8 else ""
+            result.append(ActiveCredit(cells[0], cells[1], cells[4], comment))
+    return result

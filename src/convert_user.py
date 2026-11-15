@@ -361,18 +361,17 @@ def main() -> None:
         json.dumps(model, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
-    print("CONVERTER")
-    print("=" * 40)
-    print(f"JOURNAL rows: {len(journal_rows)}")
-    print(f"CALENDAR rows: {len(calendar_rows)}")
-    print(f"CREDITS rows: {len(credits_rows)}")
-    print(f"MODEL keys: {len(model)}")
+    print(
+        f"Готово: журнал — {len(journal_rows)} строк, "
+        f"календарь — {len(calendar_rows)}, кредиты — {len(credits_rows)}."
+    )
 
     if open_layer_d:
         print()
-        print("WARNING: открытый слой D не пуст:")
+        print("Внимание: в журнале проблем есть открытые записи:")
         for item in open_layer_d:
-            print(f"- {item.get('id')} {item.get('status')} {item.get('event')}")
+            print(f"- {item.get('id')} ({item.get('status')}): {item.get('event')}")
+        print("Расчёты продолжают работать, но расхождение стоит разобрать.")
 
     print()
     print("Дальше запусти:")

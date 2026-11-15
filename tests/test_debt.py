@@ -507,5 +507,59 @@ class NextMonthlyDateTest(unittest.TestCase):
         self.assertEqual(debt.next_monthly_date("2027-01-31"), "2027-02-28")
 
 
+class GetParamTest(unittest.TestCase):
+    """Г.1.7: чтец MODEL — прочитать поле из подблока; нет — None."""
+
+    def _lines(self):
+        return [
+            "### 4.1 Параметры",
+            "| Parameter | Value |",
+            "|---|---|",
+            "| DebtAsOfDate | 2026-10-22 |",
+            "| DebtFreshness | FRESH |",
+            "",
+            "### 4.4 DebtRollForward",
+            "| Field | Value |",
+            "|---|---|",
+            "| DebtPreviousBalanceBasis | BEFORE_PAYMENT |",
+        ]
+
+    def test_reads_value(self):
+        self.assertEqual(
+            debt.get_param(self._lines(), "### 4.1", "DebtAsOfDate"), "2026-10-22"
+        )
+
+    def test_reads_from_44(self):
+        self.assertEqual(
+            debt.get_param(self._lines(), "### 4.4", "DebtPreviousBalanceBasis"),
+            "BEFORE_PAYMENT",
+        )
+
+    def test_missing_returns_none(self):
+        self.assertIsNone(debt.get_param(self._lines(), "### 4.1", "НетТакогоПоля"))
+
+
+class ActiveCreditsTest(unittest.TestCase):
+    """Г.1.7: список активных кредитов — чем диалог перебирает вопросы."""
+
+    def _lines(self):
+        return [
+            "## 2. `CREDITS`",
+            "| No  | Balance   | Payment  | Rate   | NextPaymentDate | EndDate    | PrepayEffect   | Status | Comment |",
+            "| --- | --------- | -------- | ------ | --------------- | ---------- | -------------- | ------ | ------- |",
+            "| 5   | 25190.46  | 2542.87  | 36.3%  | 2026-11-16      | 2027-10-13 | TERM_REDUCTION | ACTIVE | приоритет 1 |",
+            "| 3   | 50000.00  | 500.00   | 15.0%  | 2026-05-01      | 2027-01-01 | TERM_REDUCTION | CLOSED | закрыт |",
+        ]
+
+    def test_lists_active_only(self):
+        result = debt.active_credits(self._lines())
+        self.assertEqual(len(result), 1)
+        credit = result[0]
+        self.assertEqual(credit.no, "5")
+        self.assertEqual(credit.balance, "25190.46")
+        self.assertEqual(credit.next_payment_date, "2026-11-16")
+        self.assertIn("приоритет 1", credit.comment)
+
+
 if __name__ == "__main__":
     unittest.main()

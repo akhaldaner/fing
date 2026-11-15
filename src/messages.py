@@ -536,3 +536,46 @@ NEXT_LIVING = "Жизнь:"
 NEXT_CLOSING = "Остаток на {day}:"
 NEXT_OVER = "Сверх подушки:"
 NEXT_REGULAR_R = "Регулярные платежи в месяц"
+
+# --- Г.1.7: команда «обнови» (bank true-up, D-045) ---
+UPDATE_ALREADY_FRESH = (
+    "Данные о долгах уже свежие (снимок от {as_of}). Обновлять нечего."
+)
+UPDATE_INTRO = (
+    "Данные о долгах устарели: последний снимок — {as_of}.\nОбновим по сведениям банка."
+)
+UPDATE_FIRST_SNAPSHOT = (
+    "Первый снимок долгов: сверять пока не с чем. Перепишу остатки "
+    "по банку и запомню дату — сверка заработает со следующего раза."
+)
+UPDATE_DATE_PROMPT = "Дата снимка (Enter — сегодня, {today}): "
+UPDATE_DATE_BAD = "Дата не понята. Формат ГГГГ-ММ-ДД, позже {as_of}."
+UPDATE_BALANCE_PROMPT = "№{no}, введите остаток по банку, ₽: "
+UPDATE_BALANCE_BAD = "Сумма не понята. Введите число, например 23000.00."
+UPDATE_NEXT_DATE_PROMPT = "№{no}, дата следующего платежа (Enter — {proposal}): "
+UPDATE_NEXT_DATE_BAD = "Дата не понята. Формат ГГГГ-ММ-ДД."
+UPDATE_INTEREST_PROMPT = (
+    "Проценты с {as_of}, ₽ (Enter — оценка по ставкам, ~{estimate}): "
+)
+UPDATE_INTEREST_BAD = "Сумма не понята. Введите число или нажмите Enter для оценки."
+UPDATE_PAYMENTS_FOUND = "Сверяю: с {prev} по {new} в журнале платежей на {amount} ₽."
+UPDATE_FRESH = (
+    "Сошлось: расхождение {diff} ₽ в пределах допуска {tolerance} ₽.\n"
+    "Данные о долгах свежие."
+)
+UPDATE_STALE = (
+    "Не сошлось: разница {diff} ₽ больше допуска {tolerance} ₽.\n"
+    "Записал в журнал проблем. Данные остаются устаревшими "
+    "до разрешения расхождения."
+)
+UPDATE_ABORTED = "Отменено. Файл не тронут."
+
+
+# Экран сверки введённых остатков (шаг назад перед записью)
+UPDATE_REVIEW_HEADER = "Проверьте введённое:"
+UPDATE_REVIEW_LINE = "  №{no} → {balance} ₽, следующий платёж {next_date}"
+UPDATE_REVIEW_TOTAL = "  Сумма остатков: {total} ₽"
+UPDATE_REVIEW_OPTIONS = "  1. Всё верно\n  2. Исправить\n  0. Отмена"
+UPDATE_REVIEW_BAD = "Такого варианта нет."
+UPDATE_REVIEW_WHICH = "Номер кредита для исправления: "
+UPDATE_REVIEW_NO_SUCH = "Такого номера нет в списке."
