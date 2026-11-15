@@ -346,3 +346,60 @@ def add_d_record(lines, record):
         anchor = sep_idx if sep_idx is not None else header_idx
     result.insert(anchor + 1, new_line)
     return result
+
+
+def _credit_rows(lines):
+    """Строки-данные таблицы CREDITS: список (индекс, ячейки).
+
+    Знает формат секции ## 2: номер, остаток, платёж, ставка, дата
+    следующего платежа, дата конца, эффект досрочки, статус, комментарий.
+    Шапку и разделители пропускает. Индексы ячеек см. в active_credit_sum.
+    """
+    rows = []
+    in_section = False
+    for i, line in enumerate(lines):
+        if line.startswith("## "):
+            in_section = line.startswith("## 2.")
+            continue
+        if not in_section or not line.lstrip().startswith("|"):
+            continue
+        cells = confirm.fields(line)
+        if not cells or _is_separator(cells):
+            continue
+        if cells[0].strip().lower() == "no":
+            continue
+        rows.append((i, cells))
+    return rows
+
+
+def active_credit_sum(lines):
+    """Сумма остатков активных кредитов (Decimal, без округления).
+
+    Служит двум целям: перекрёстная сверка с банковским итогом
+    («сумма по кредитам = итогу банка?») и «прошлый остаток» для
+    следующего roll-forward. Закрытые (CLOSED) кредиты не считаем.
+    """
+    total = Decimal("0.00")
+    for _, cells in _credit_rows(lines):
+        if len(cells) > 7 and cells[7].strip().upper() == "ACTIVE":
+            total += _money(cells[1])
+    return total
+
+
+def update_credit(lines, no, balance=None, next_payment_date=None):
+    """Картотекарь CREDITS: переписать у кредита no остаток и/или дату
+    следующего платежа. None — не трогать. Номер не найден — вернуть
+    исходник без изменений. Чистая функция: новый список строк.
+    """
+    for i, cells in _credit_rows(lines):
+        if cells[0] != str(no):
+            continue
+        new_cells = cells[:]
+        if balance is not None:
+            new_cells[1] = balance
+        if next_payment_date is not None:
+            new_cells[4] = next_payment_date
+        result = lines[:]
+        result[i] = "| " + " | ".join(new_cells) + " |"
+        return result
+    return lines

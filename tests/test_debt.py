@@ -399,5 +399,72 @@ class AddDRecordTest(unittest.TestCase):
         self.assertTrue(any(l.startswith("| D-002") for l in twice))
 
 
+class ActiveCreditSumTest(unittest.TestCase):
+    """Г.1.7: сумма остатков активных кредитов — для cross-check и
+    как «прошлый остаток» следующего roll-forward."""
+
+    def _lines(self):
+        return [
+            "## 2. `CREDITS`",
+            "| No  | Balance   | Payment  | Rate   | NextPaymentDate | EndDate    | PrepayEffect   | Status | Comment |",
+            "| --- | --------- | -------- | ------ | --------------- | ---------- | -------------- | ------ | ------- |",
+            "| 5   | 25190.46  | 2542.87  | 36.3%  | 2026-11-16      | 2027-10-13 | TERM_REDUCTION | ACTIVE | приоритет 1 |",
+            "| 1   | 311529.36 | 13233.04 | 19.95% | 2026-11-16      | 2029-03-22 | TERM_REDUCTION | ACTIVE | приоритет 4 |",
+            "| 3   | 9000.00   | 500.00   | 15.0%  | 2026-05-01      | 2027-01-01 | TERM_REDUCTION | CLOSED | закрыт |",
+        ]
+
+    def test_sums_active_only(self):
+        result = debt.active_credit_sum(self._lines())
+        self.assertEqual(str(result), "336719.82")  # 25190.46 + 311529.36
+
+    def test_pure(self):
+        lines = self._lines()
+        debt.active_credit_sum(lines)
+        self.assertIn("| 5   | 25190.46", lines[3])
+
+
+class UpdateCreditTest(unittest.TestCase):
+    """Г.1.7: картотекарь CREDITS — переписать остаток/дату по номеру кредита."""
+
+    def _lines(self):
+        return [
+            "## 2. `CREDITS`",
+            "| No  | Balance   | Payment  | Rate   | NextPaymentDate | EndDate    | PrepayEffect   | Status | Comment |",
+            "| --- | --------- | -------- | ------ | --------------- | ---------- | -------------- | ------ | ------- |",
+            "| 5   | 25190.46  | 2542.87  | 36.3%  | 2026-11-16      | 2027-10-13 | TERM_REDUCTION | ACTIVE | приоритет 1 |",
+            "| 1   | 311529.36 | 13233.04 | 19.95% | 2026-11-16      | 2029-03-22 | TERM_REDUCTION | ACTIVE | приоритет 4 |",
+        ]
+
+    def test_updates_balance_only(self):
+        result = debt.update_credit(self._lines(), "5", balance="23000.00")
+        self.assertIn("| 5 | 23000.00", "\n".join(result))
+        # сосед не тронут
+        self.assertIn("| 1   | 311529.36", "\n".join(result))
+
+    def test_updates_next_payment_date(self):
+        result = debt.update_credit(self._lines(), "5", next_payment_date="2026-12-16")
+        row = [l for l in result if l.startswith("| 5 ")][0]
+        self.assertIn("2026-12-16", row)
+        self.assertIn("25190.46", row)  # остаток не меняли
+
+    def test_updates_both(self):
+        result = debt.update_credit(
+            self._lines(), "1", balance="300000.00", next_payment_date="2026-12-16"
+        )
+        row = [l for l in result if l.startswith("| 1 ")][0]
+        self.assertIn("300000.00", row)
+        self.assertIn("2026-12-16", row)
+
+    def test_unknown_credit_unchanged(self):
+        lines = self._lines()
+        result = debt.update_credit(lines, "99", balance="1.00")
+        self.assertEqual(result, lines)
+
+    def test_pure(self):
+        lines = self._lines()
+        debt.update_credit(lines, "5", balance="23000.00")
+        self.assertIn("| 5   | 25190.46", lines[3])
+
+
 if __name__ == "__main__":
     unittest.main()
