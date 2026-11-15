@@ -11,6 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from decimal import Decimal  # noqa: E402  (деньги в тестах — как в коде)
+
 import debt  # noqa: E402  (импорт ниже sys.path — норма для тестов)
 
 
@@ -464,6 +466,45 @@ class UpdateCreditTest(unittest.TestCase):
         lines = self._lines()
         debt.update_credit(lines, "5", balance="23000.00")
         self.assertIn("| 5   | 25190.46", lines[3])
+
+
+class EstimateInterestTest(unittest.TestCase):
+    """Г.1.7: оценка процентов по ставкам CREDITS — простые проценты
+    по дням между снимками; Enter-дефолт в диалоге «обнови»."""
+
+    def _lines(self):
+        return [
+            "## 2. `CREDITS`",
+            "| No  | Balance   | Payment  | Rate   | NextPaymentDate | EndDate    | PrepayEffect   | Status | Comment |",
+            "| --- | --------- | -------- | ------ | --------------- | ---------- | -------------- | ------ | ------- |",
+            "| 5   | 25190.46  | 2542.87  | 36.3%  | 2026-11-16      | 2027-10-13 | TERM_REDUCTION | ACTIVE | приоритет 1 |",
+            "| 1   | 100000.00 | 13233.04 | 19.95% | 2026-11-16      | 2029-03-22 | TERM_REDUCTION | ACTIVE | приоритет 4 |",
+            "| 3   | 50000.00  | 500.00   | 15.0%  | 2026-05-01      | 2027-01-01 | TERM_REDUCTION | CLOSED | закрыт |",
+        ]
+
+    def test_simple_interest_25_days(self):
+        # 22.10 → 16.11 = 25 дней; закрытый №3 не считается
+        result = debt.estimate_interest(self._lines(), "2026-10-22", "2026-11-16")
+        # на выводе округляем (деньги — только на выводе)
+        self.assertEqual(str(result.quantize(Decimal("0.01"))), "1992.75")
+
+    def test_zero_days_no_interest(self):
+        result = debt.estimate_interest(self._lines(), "2026-11-16", "2026-11-16")
+        self.assertEqual(str(result.quantize(Decimal("0.01"))), "0.00")
+
+
+class NextMonthlyDateTest(unittest.TestCase):
+    """Г.1.7: дата следующего платежа = прошлая, сдвинутая на месяц."""
+
+    def test_plain_shift(self):
+        self.assertEqual(debt.next_monthly_date("2026-11-16"), "2026-12-16")
+
+    def test_year_wrap(self):
+        self.assertEqual(debt.next_monthly_date("2026-12-16"), "2027-01-16")
+
+    def test_month_end_clamps(self):
+        # 31 января → февраль короткий, день прижимаем к 28
+        self.assertEqual(debt.next_monthly_date("2027-01-31"), "2027-02-28")
 
 
 if __name__ == "__main__":

@@ -8,8 +8,9 @@ R-CREDIT-01) без ручной правки MODEL (D-007). Чистые фун
 
 import re
 from collections import namedtuple
+import calendar
+from datetime import date
 from decimal import Decimal
-
 import confirm
 
 FRESHNESS_PARAM = "DebtFreshness"
@@ -403,3 +404,38 @@ def update_credit(lines, no, balance=None, next_payment_date=None):
         result[i] = "| " + " | ".join(new_cells) + " |"
         return result
     return lines
+
+
+def estimate_interest(lines, from_date, to_date):
+    """Оценка процентов по ставкам CREDITS: сумма по активным кредитам
+    «остаток × ставка × дни ÷ 365» (простые проценты по дням окна).
+
+    Честная подпись «оценка»: банк может считать чуть иначе, но точности
+    хватает на допуск roll-forward. Округления здесь нет — округляем только
+    на выводе. Закрытые кредиты не считаем.
+    """
+    days = (date.fromisoformat(to_date) - date.fromisoformat(from_date)).days
+    if days <= 0:
+        return Decimal("0.00")
+    total = Decimal("0.00")
+    for _, cells in _credit_rows(lines):
+        if len(cells) <= 7 or cells[7].strip().upper() != "ACTIVE":
+            continue
+        rate = _money(cells[3].strip().rstrip("%")) / Decimal("100")
+        total += _money(cells[1]) * rate * days / Decimal("365")
+    return total
+
+
+def next_monthly_date(day_str):
+    """Дата ровно через месяц: 16.11 → 16.12, декабрь → январь.
+
+    Если в следующем месяце такого числа нет (31.01 → февраль),
+    прижимаем к последнему дню месяца (28.02). Помощник для подсказки
+    «дата следующего платежа» в диалоге «обнови».
+    """
+    d = date.fromisoformat(day_str)
+    year, month = d.year, d.month + 1
+    if month == 13:
+        month, year = 1, year + 1
+    last_day = calendar.monthrange(year, month)[1]
+    return date(year, month, min(d.day, last_day)).isoformat()
