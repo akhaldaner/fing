@@ -38,6 +38,8 @@ secrets.json
 data/*
 !data/.gitkeep
 ЖУРНАЛ.md
+ПАКТ.md
+РУКОВОДСТВО.md
 
 # Obsidian
 .obsidian/
