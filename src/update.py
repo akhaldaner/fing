@@ -87,38 +87,38 @@ def _review_updates(updates):
     возвращает (updates, new_total). команда 0 — отмена: поднимаем тот же
     сигнал, что и ctrl+c; его ловит страж run_update, файл не тронут.
     """
-    while true:
-        print(messages.update_review_header)
+    while True:
+        print(messages.UPDATE_REVIEW_HEADER)
         for credit, balance, next_date in updates:
             print(
-                messages.update_review_line.format(
+                messages.UPDATE_REVIEW_LINE.format(
                     no=credit.no,
                     balance=fmt(money(balance)),
                     next_date=_d(next_date),
                 )
             )
-        total = sum((b for _, b, _ in updates), decimal("0.00"))
-        print(messages.update_review_total.format(total=fmt(money(total))))
-        print(messages.update_review_options)
+        total = sum((b for _, b, _ in updates), Decimal("0.00"))
+        print(messages.UPDATE_REVIEW_TOTAL.format(total=fmt(money(total))))
+        print(messages.UPDATE_REVIEW_OPTIONS)
         raw = input("команда: ").strip()
         if raw == "1":
             return updates, total
         if raw == "0":
-            raise keyboardinterrupt
+            raise KeyboardInterrupt
         if raw == "2":
-            no = input(messages.update_review_which).strip()
+            no = input(messages.UPDATE_REVIEW_WHICH).strip()
             for i, (credit, _, _) in enumerate(updates):
                 if credit.no == no:
                     balance = _ask_money(
-                        messages.update_balance_prompt.format(no=credit.no),
-                        messages.update_balance_bad,
+                        messages.UPDATE_BALANCE_PROMPT.format(no=credit.no),
+                        messages.UPDATE_BALANCE_BAD,
                     )
                     updates[i] = (credit, balance, _ask_next_payment_date(credit))
                     break
             else:
-                print(messages.update_review_no_such)
+                print(messages.UPDATE_REVIEW_NO_SUCH)
         else:
-            print(messages.update_review_bad)
+            print(messages.UPDATE_REVIEW_BAD)
 
 
 def _write_atomic(src, lines, snap):
