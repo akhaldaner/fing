@@ -7,9 +7,11 @@
 Формат строки — строго как у A-20261104-CONF в исходнике.
 """
 
+import re
 import subprocess
 import sys
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 import messages
 
@@ -38,6 +40,76 @@ def journal_rows(lines):
 def fields(row_line):
     """Разрезать строку таблицы на ячейки и убрать пробелы по краям."""
     return [cell.strip() for cell in row_line.strip().strip("|").split("|")]
+
+
+def _parse_money(raw):
+    """Деньги из свободного ввода: запятая и пробелы простим; None — мусор."""
+    try:
+        return Decimal(raw.replace(",", ".").replace(" ", ""))
+    except InvalidOperation:
+        return None
+
+
+def _is_separator(cells):
+    """Строка-разделитель markdown-таблицы (|---|:--:|)."""
+    return bool(cells) and all(re.fullmatch(r":?-+:?", c) for c in cells)
+
+
+def add_d_record(lines, record):
+    """Писарь слоя D (### 4.2): дописать запись, номер присвоить самой.
+
+    Переезд из debt.py (17.11): слой D теперь пишут двое — «обнови» и
+    сверка кассы; писарь один и живёт здесь. Столбцы берутся из шапки
+    таблицы — формат договор спеки, не выбираем. record — словарь
+    {имя столбца: значение}; «чёрный ящик» кладётся целиком в одну
+    ячейку (через «; », без вертикальных чёрт).
+    """
+    header = None
+    header_idx = None
+    sep_idx = None
+    last_row = None
+    max_id = 0
+
+    in_section = False
+    for i, line in enumerate(lines):
+        if line.startswith("### "):
+            in_section = line.startswith("### 4.2")
+            continue
+        if line.startswith("## "):
+            in_section = False
+            continue
+        if not in_section or not line.lstrip().startswith("|"):
+            continue
+        cells = fields(line)
+        if not cells:
+            continue
+        if _is_separator(cells):
+            sep_idx = i
+            continue
+        if header is None:
+            header = cells
+            header_idx = i
+            continue
+        last_row = i
+        if cells[0].startswith("D-"):
+            try:
+                max_id = max(max_id, int(cells[0][2:]))
+            except ValueError:
+                pass
+
+    if header is None:
+        return lines
+
+    new_id = f"D-{max_id + 1:03d}"
+    row_cells = [new_id if name == "ID" else record.get(name, "") for name in header]
+    new_line = "| " + " | ".join(row_cells) + " |"
+
+    result = lines[:]
+    anchor = last_row
+    if anchor is None:
+        anchor = sep_idx if sep_idx is not None else header_idx
+    result.insert(anchor + 1, new_line)
+    return result
 
 
 def convert_and_validate(root):
@@ -78,6 +150,45 @@ def run(root):
         if b:
             balance = b
 
+    # сверка кассы с банком (17.11): необязательный контроль арифметики
+    # журнала. Enter — пропуск; расхождение > 10 ₽ — находка в слое D.
+    d_record = None
+    if balance:
+        raw = input(messages.BANK_BALANCE_PROMPT).strip()
+        if raw:
+            bank = _parse_money(raw)
+            if bank is None:
+                print(messages.NOT_A_NUMBER.format(raw=raw))
+            else:
+                calc = Decimal(balance)
+                diff = bank - calc
+                if abs(diff) <= Decimal("10.00"):
+                    print(messages.BANK_MATCH)
+                else:
+                    shown = diff.copy_abs().quantize(
+                        Decimal("0.01"), rounding=ROUND_HALF_UP
+                    )
+                    print(
+                        messages.BANK_MISMATCH.format(
+                            calc=balance, bank=bank, diff=shown
+                        )
+                    )
+                    d_record = {
+                        "Opened": today.isoformat(),
+                        "Event": (
+                            f"cash-check; computed={balance}; bank={bank}; "
+                            f"difference={shown}"
+                        ),
+                        "Class": "CASH",
+                        "Severity": "MEDIUM",
+                        "Status": "OPEN",
+                        "Action": (
+                            "проверить последние записи: [исправь] при опечатке, "
+                            "[запись] при забытом расходе"
+                        ),
+                        "Due": "",
+                        "Resolution": "",
+                    }
     from_day = (last_date + timedelta(days=1)).isoformat()
     today_s = today.isoformat()
     new_line = (
@@ -87,8 +198,10 @@ def run(root):
     )
 
     lines.insert(lines.index(rows[-1]) + 1, new_line)
+    if d_record is not None:
+        lines = add_d_record(lines, d_record)
     src.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(messages.CONFIRM_ADDED)
+    print(messages.CONFIRMED_ADDED)
     print(f"  {new_line.strip()}")
 
     # цепочка: исходник -> convert_user.py -> validate.py

@@ -295,59 +295,9 @@ def apply_edits(lines, edits):
     return result
 
 
-def add_d_record(lines, record):
-    """Писарь слоя D (### 4.2): дописать запись, номер присвоить самой.
-
-    Столбцы берутся из шапки таблицы — формат договор спеки, не выбираем.
-    record — словарь {имя столбца: значение}; «чёрный ящик» проверки
-    кладётся целиком в одну ячейку (через «; », без вертикальных чёрт).
-    """
-    header = None
-    header_idx = None
-    sep_idx = None
-    last_row = None
-    max_id = 0
-
-    in_section = False
-    for i, line in enumerate(lines):
-        if line.startswith("### "):
-            in_section = line.startswith("### 4.2")
-            continue
-        if line.startswith("## "):
-            in_section = False
-            continue
-        if not in_section or not line.lstrip().startswith("|"):
-            continue
-        cells = confirm.fields(line)
-        if not cells:
-            continue
-        if _is_separator(cells):
-            sep_idx = i
-            continue
-        if header is None:
-            header = cells
-            header_idx = i
-            continue
-        last_row = i
-        if cells[0].startswith("D-"):
-            try:
-                max_id = max(max_id, int(cells[0][2:]))
-            except ValueError:
-                pass
-
-    if header is None:
-        return lines
-
-    new_id = f"D-{max_id + 1:03d}"
-    row_cells = [new_id if name == "ID" else record.get(name, "") for name in header]
-    new_line = "| " + " | ".join(row_cells) + " |"
-
-    result = lines[:]
-    anchor = last_row
-    if anchor is None:
-        anchor = sep_idx if sep_idx is not None else header_idx
-    result.insert(anchor + 1, new_line)
-    return result
+# Писарь слоя D переехал в confirm.py (17.11): там же живёт сверка кассы.
+# Имя сохранено — старые вызовы (update.py, тесты) не меняем.
+add_d_record = confirm.add_d_record
 
 
 def _credit_rows(lines):
