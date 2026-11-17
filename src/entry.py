@@ -141,6 +141,20 @@ def ask_type():
     return cli.choose(TYPE_MENU)
 
 
+def ask_category(model):
+    """Категория расхода/закупки по алиасам MODEL; переспрос в цикле
+    (D-040): неопознанная категория не выбрасывает из команды в меню,
+    а спрашивает снова. None — отмена: [выход] или 0."""
+    while True:
+        raw = input(messages.CATEGORY_PROMPT).strip()
+        if raw.lower() in ("выход", "0"):
+            return None
+        component = consumption.resolve_component({"category": raw}, model)
+        if component is not None:
+            return raw, component
+        print(messages.CATEGORY_UNKNOWN)
+
+
 def ask_amount(prompt):
     """Спросить сумму по подсказке prompt; None — ввод невалиден."""
     raw = input(prompt).strip().replace(",", ".")
@@ -276,11 +290,10 @@ def run(root):
             return 1
         amount = Decimal("0.00")
     else:
-        category = input(messages.CATEGORY_PROMPT).strip()
-        component = consumption.resolve_component({"category": category}, model)
-        if component is None:
-            print(messages.CATEGORY_UNKNOWN)
+        asked = ask_category(model)
+        if asked is None:
             return 1
+        category, component = asked
         eff_category = consumption.LABELS[component]
         sign = "-"
         amount = ask_amount(messages.AMOUNT_PROMPT)

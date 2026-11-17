@@ -6,8 +6,7 @@ quick_dashboard() — быстрый дашборд §14.1, выводится �
 """
 
 from datetime import date, timedelta
-from decimal import Decimal, ROUND_HALF_UP
-
+from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
 import consumption
 import dates
 import emergency
@@ -108,9 +107,16 @@ def money_until_income(available, by_date, need_fn, start_day, income_date):
     obligations = Decimal("0")
     living = Decimal("0")
     for day in emergency.days_range(start_day, income_date):
-        for row in by_date.get(day.isoformat(), []):
-            if row.get("type", "").strip() in MANDATORY_TYPES:
-                obligations += abs(Decimal(row["amount"].strip()))
+        rows = by_date.get(day.isoformat(), [])
+        if day == income_date:
+            # день дохода: только то, что платится ДО поступления;
+            # события с флагом «после дохода» (§10.3) не входят
+            _early, scheduled, _regular, _deferred = forecast.split_day(rows)
+            obligations += abs(scheduled)
+        else:
+            for row in rows:
+                if row.get("type", "").strip() in MANDATORY_TYPES:
+                    obligations += abs(Decimal(row["amount"].strip()))
         living += need_fn(day)
     return {
         "obligations": obligations,
@@ -448,23 +454,43 @@ def print_next_section(ctx):
             print(f"    {messages.NEXT_OVER:26s} {fmt(money(m['over']))} ₽")
 
 
+def even_daily_cap(caps, start_day, income_date):
+    """Усреднённый дневной лимит до дохода (решение 17.11): сумма бюджетов
+    сегментов, поделённая на все дни окна — вниз до 1 ₽ (D-002). Сегменты
+    §11.2 остаются машинными; человеку выходит одно число."""
+    total_days = (income_date - start_day).days + 1
+    spendable = sum(
+        Decimal(seg["daily_cap_floor"]) * ((seg["end"] - seg["start"]).days + 1)
+        for seg in caps
+    )
+    if spendable <= 0 or total_days <= 0:
+        return Decimal("0")
+    return max(
+        Decimal("1"), (spendable / total_days).to_integral_value(rounding=ROUND_FLOOR)
+    )
+
+
 def print_worst_day_advice(ctx):
-    """Б.7: минус по кассе при норме трат + конкретный дневной лимит,
-    приводящий траекторию к нулю на худшем дне (§11, первый сегмент)."""
+    """Б.7: минус по кассе при норме трат. Лимит печатается здесь, только
+    если аварийный режим не активен — иначе его печатает блок режима,
+    чтобы число не дублировалось (решение 17.11)."""
     d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
     print(
         messages.WORST_DAY_MINUS.format(
             date=d_str, amount=fmt(money(-ctx["pillow_worst"]))
         )
     )
-    seg = ctx["caps"][0]
-    if seg["daily_cap_floor"] > 0:
-        print(messages.WORST_DAY_CAP.format(n=seg["daily_cap_floor"], date=d_str))
-    elif seg["structural_gap"]:
-        # бюджет сегмента отрицательный — правда про обязательства
-        print(messages.WORST_DAY_STRUCTURAL)
+    if ctx["em_active"]:
+        return
+    daily = even_daily_cap(ctx["caps"], ctx["start"], ctx["income_date"])
+    if daily > 0:
+        print(
+            messages.WORST_DAY_CAP.format(
+                n=daily, date=f"{ctx['income_date']:%d.%m.%Y}"
+            )
+        )
     else:
-        # бюджет есть, но меньше 1 ₽/день — минус делает жизнь, не обязательства
+        # свободного бюджета нет вовсе — минус делает жизнь, не обязательства
         print(
             messages.EMERGENCY_ZERO_BUDGET.format(
                 date=d_str, income=f"{ctx['income_date']:%d.%m.%Y}"
@@ -473,9 +499,10 @@ def print_worst_day_advice(ctx):
 
 
 def print_emergency_instructions(ctx):
-    """Б.7: аварийный режим инструкцией — по сколько тратить в каждом
-    сегменте и когда режим закончится. Лимиты не публикуем, если
-    solvency-проверка не сошлась (известное правило из ЖУРНАЛА)."""
+    """Б.7: аварийный режим — одно число: усреднённый дневной лимит до
+    конца режима (сегменты §11.2 — машинные, решение 17.11). Лимиты не
+    публикуем, если solvency-проверка не сошлась (D-014)."""
+    d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
     print(
         messages.EMERGENCY_INSTRUCTION_TITLE.format(
             date=f"{ctx['h_emergency']:%d.%m.%Y}"
@@ -490,14 +517,11 @@ def print_emergency_instructions(ctx):
             )
         )
         return
-    for seg in ctx["caps"]:
-        if seg["start"] == seg["end"]:
-            days_str = f"{seg['start']:%d.%m.%Y}"
-        else:
-            days_str = f"{seg['start']:%d.%m.%Y}–{seg['end']:%d.%m.%Y}"
+    daily = even_daily_cap(ctx["caps"], ctx["start"], ctx["income_date"])
+    if daily > 0:
         print(
-            messages.EMERGENCY_INSTRUCTION_LINE.format(
-                days=days_str, n=seg["daily_cap_floor"]
+            messages.WORST_DAY_CAP.format(
+                n=daily, date=f"{ctx['income_date']:%d.%m.%Y}"
             )
         )
     early, scheduled, regular, deferred = forecast.split_day(
@@ -529,7 +553,6 @@ def quick_dashboard(ctx, model):
         ctx["income_date"],
     )
 
-    print(f"{messages.STATUS_DATA}: OK")
     print(f"{messages.DATA_AS_OF}: {ctx['as_of']:%d.%m.%Y}")
     print_envelope_block(ctx, model, plan, prepay_day)
     if ctx["pillow_worst"] < 0:

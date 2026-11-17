@@ -1,15 +1,19 @@
 """Тесты Фазы А.1 для src/entry.py: чистые сборщики строк журнала."""
 
+import io
 import sys
 import unittest
+from contextlib import redirect_stdout
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]  # корень проекта (папка fing)
 sys.path.insert(0, str(ROOT / "src"))  # чтобы видеть модули src/
 
 import confirm  # noqa: E402
+import consumption  # noqa: E402
 import entry  # noqa: E402
 
 
@@ -193,6 +197,34 @@ class LastBalanceEffectiveTest(unittest.TestCase):
 
     def test_no_anchor_returns_empty(self):
         self.assertEqual(entry.last_balance([]), "")
+
+
+class AskCategoryTest(unittest.TestCase):
+    """17.11: переспрос категории (D-040) — мимо алиаса не выбрасывает
+    из команды; [выход]/0 отменяют. Сосед (resolve_component) подменён —
+    проверяем сам цикл диалога."""
+
+    def _ask(self, inputs):
+        def fake_resolve(row, _model):
+            # имитация алиасов: «мусор» не опознаётся, остальное — «food»
+            return None if row["category"] == "мусор" else "food"
+
+        with mock.patch("builtins.input", side_effect=inputs), mock.patch(
+            "consumption.resolve_component", side_effect=fake_resolve
+        ), redirect_stdout(io.StringIO()):
+            return entry.ask_category({})
+
+    def test_alias_accepted_first_try(self):
+        self.assertEqual(self._ask(["продукты"]), ("продукты", "food"))
+
+    def test_unknown_asks_again(self):
+        self.assertEqual(self._ask(["мусор", "хлеб"]), ("хлеб", "food"))
+
+    def test_exit_word_cancels(self):
+        self.assertIsNone(self._ask(["выход"]))
+
+    def test_zero_cancels(self):
+        self.assertIsNone(self._ask(["0"]))
 
 
 if __name__ == "__main__":
