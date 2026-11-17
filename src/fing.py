@@ -2,6 +2,9 @@
 
 python3 src/fing.py прогноз   — быстрый дашборд §14.1
 python3 src/fing.py доклад    — полный доклад §14.2
+
+Главное меню — доменная структура (Г.1.6г, D-043/D-048): Календарь,
+Журнал, Дашборд, Кредиты, Справка. Прямые команды и алиасы неизменны.
 """
 
 import csv
@@ -50,25 +53,16 @@ def warn_if_stale(model, journal):
         print()
 
 
+# Меню — данные (D-043): кортежи (алиасы, подпись, значение). Рисует и
+# спрашивает один контейнер cli.run_menu; обработка — через словари-диспетчеры.
+
 ROOT_MENU = [
     (("календарь",), messages.MENU_CALENDAR, "календарь"),
-    (("запись",), messages.MENU_ENTRY, "запись"),
-    (("прогноз",), messages.MENU_FORECAST, "прогноз"),
-    (("доклад",), messages.MENU_REPORT, "доклад"),
-    (("подтверди",), messages.MENU_CONFIRM, "подтверди"),
-    (("правка",), messages.MENU_FIX, "правка"),
+    (("журнал",), messages.MENU_JOURNAL, "журнал"),
+    (("дашборд",), messages.MENU_DASHBOARD, "дашборд"),
+    (("кредиты",), messages.MENU_CREDITS, "кредиты"),
     (("справка", "help"), messages.MENU_HELP, "справка"),
 ]
-
-FIX_MENU = [
-    (("исправь", "исправить"), messages.MENU_FIX_ENTRY, "исправь"),
-    (("перекласс", "переклассифицировать"), messages.MENU_FIX_RECLASS, "перекласс"),
-]
-
-FIX_DISPATCH = {
-    "исправь": correct.run_fix,
-    "перекласс": correct.run_reclass,
-}
 
 CALENDAR_MENU = [
     (("запланируй", "запланировать"), messages.MENU_PLAN, "запланируй"),
@@ -84,55 +78,77 @@ CALENDAR_DISPATCH = {
     "удали": plan.run_delete,
 }
 
+JOURNAL_MENU = [
+    (("запись", "записать"), messages.MENU_ENTRY, "запись"),
+    (("подтверди", "подтвердить"), messages.MENU_CONFIRM, "подтверди"),
+    (("исправь", "исправить"), messages.MENU_FIX_ENTRY, "исправить"),
+    (("перекласс", "переклассифицировать"), messages.MENU_FIX_RECLASS, "перекласс"),
+]
+
+JOURNAL_DISPATCH = {
+    "запись": entry.run,
+    "подтверди": confirm.run,
+    "исправить": correct.run_fix,
+    "перекласс": correct.run_reclass,
+}
+
+DASHBOARD_MENU = [
+    (("прогноз",), messages.MENU_FORECAST_ITEM, "прогноз"),
+    (("доклад",), messages.MENU_REPORT_ITEM, "доклад"),
+]
+
+CREDITS_MENU = [
+    (("обнови", "обновить"), messages.MENU_CREDITS_UPDATE, "обнови"),
+]
+
 
 def ask_root_command():
-    """Главное меню: цифра или слово; None — выйти (0, «выход» или пусто).
-
-    Неизвестный ввод — меню показывается снова, без сообщений об ошибке:
-    развилка предполагает выбор из списка, а не экзамен на орфографию."""
-    while True:
-        print()
-        cli.print_options(ROOT_MENU)
-        print(f"  0. {messages.MENU_EXIT}")
-        raw = input(messages.COMMAND_PROMPT)
-        word = raw.strip().lower()
-        if word in ("", "0", "выход", "exit", "q"):
-            return None
-        idx = cli.resolve_choice(raw, ROOT_MENU, default=None)
-        if idx is not None:
-            return ROOT_MENU[idx][2]
+    """Главное меню (контейнер, D-043); None — выйти."""
+    return cli.run_menu(None, ROOT_MENU, messages.MENU_EXIT, ("выход", "exit", "q"))
 
 
 def run_calendar_menu():
-    """Подменю «Календарь»: планы — запланировать, исполнить, статус,
-    удалить. 0/назад — в главное меню; неизвестный ввод — показываем снова."""
-    while True:
-        print()
-        cli.print_options(CALENDAR_MENU)
-        print(f"  0. {messages.MENU_BACK}")
-        raw = input(messages.COMMAND_PROMPT)
-        word = raw.strip().lower()
-        if word in ("", "0", "назад"):
-            return 0
-        idx = cli.resolve_choice(raw, CALENDAR_MENU, default=None)
-        if idx is not None:
-            return CALENDAR_DISPATCH[CALENDAR_MENU[idx][2]](ROOT)
+    """Подменю «Календарь» (контейнер, D-043); 0/назад — в главное меню."""
+    cmd = cli.run_menu(None, CALENDAR_MENU, messages.MENU_BACK, ("назад",))
+    if cmd is None:
+        return 0
+    return CALENDAR_DISPATCH[cmd](ROOT)
 
 
-def run_fix_menu():
-    """Подменю «Исправить или переклассифицировать» (Б.10): 0/назад — в
-    главное меню; неизвестный ввод — подменю показывается снова, без ругани."""
-    while True:
-        print()
-        cli.print_options(FIX_MENU)
-        print(f"  0. {messages.MENU_BACK}")
-        raw = input(messages.COMMAND_PROMPT)
-        word = raw.strip().lower()
-        if word in ("", "0", "назад"):
-            return 0
-        idx = cli.resolve_choice(raw, FIX_MENU, default=None)
-        if idx is not None:
-            return FIX_DISPATCH[FIX_MENU[idx][2]](ROOT)
+def run_journal_menu():
+    """Подменю «Журнал» (Г.1.6г): записи и исправления фактов."""
+    cmd = cli.run_menu(None, JOURNAL_MENU, messages.MENU_BACK, ("назад",))
+    if cmd is None:
+        return 0
+    return JOURNAL_DISPATCH[cmd](ROOT)
+
+
+def run_dashboard(command):
+    """прогноз/доклад: загрузка данных, предупреждение о срезе, вывод."""
+    model, journal, calendar_rows, credits_rows = load_data()
+    warn_if_stale(model, journal)
+    ctx = dashboard.gather(model, journal, calendar_rows, credits_rows)
+    if command == "прогноз":
+        dashboard.quick_dashboard(ctx, model)
+    else:
+        dashboard.full_report(ctx, model)
+    return 0
+
+
+def run_dashboard_menu():
+    """Подменю «Дашборд» (Г.1.6г): прогноз и полный доклад."""
+    cmd = cli.run_menu(None, DASHBOARD_MENU, messages.MENU_BACK, ("назад",))
+    if cmd is None:
+        return 0
+    return run_dashboard(cmd)
+
+
+def run_credits_menu():
+    """Подменю «Кредиты» (Г.1.6г): сверка с банком после платежа."""
+    cmd = cli.run_menu(None, CREDITS_MENU, messages.MENU_BACK, ("назад",))
+    if cmd is None:
+        return 0
+    return update.run_update(ROOT)
 
 
 def run_command(command):
@@ -142,8 +158,12 @@ def run_command(command):
         return 0
     if command == "календарь":
         return run_calendar_menu()
-    if command == "правка":
-        return run_fix_menu()
+    if command in ("журнал", "правка"):
+        return run_journal_menu()
+    if command == "дашборд":
+        return run_dashboard_menu()
+    if command == "кредиты":
+        return run_credits_menu()
     if command not in (
         "прогноз",
         "доклад",
@@ -180,15 +200,7 @@ def run_command(command):
         return plan.run_edit(ROOT)
     if command == "обнови":
         return update.run_update(ROOT)
-
-    model, journal, calendar_rows, credits_rows = load_data()
-    warn_if_stale(model, journal)
-    ctx = dashboard.gather(model, journal, calendar_rows, credits_rows)
-    if command == "прогноз":
-        dashboard.quick_dashboard(ctx, model)
-    else:
-        dashboard.full_report(ctx, model)
-    return 0
+    return run_dashboard(command)
 
 
 def main(argv):

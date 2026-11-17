@@ -50,3 +50,29 @@ def choose(options, default=None):
         if idx is not None:
             option = options[idx]
             return option[2] if len(option) > 2 else idx
+
+
+def run_menu(title, options, exit_label, extra_exit=()):
+    """Универсальный контейнер меню (Г.1.6г, D-043).
+
+    title — подпись над списком (None — без подписи); options — кортежи
+    (алиасы, подпись, значение); exit_label — подпись нулевого пункта;
+    extra_exit — слова, означающие выход (корень: «выход»; подменю: «назад»).
+
+    Возвращает значение выбранного пункта; None — выход (пустой Enter, 0
+    или слово из extra_exit). Неизвестный ввод — меню показывается снова,
+    без ругани (Б.10, D-048: развилка предполагает выбор, а не экзамен).
+    """
+    while True:
+        print()
+        if title:
+            print(title)
+        print_options(options)
+        print(f"  0. {exit_label}")
+        raw = input(messages.COMMAND_PROMPT)
+        word = raw.strip().lower()
+        if word in ("", "0", *extra_exit):
+            return None
+        idx = resolve_choice(raw, options, default=None)
+        if idx is not None:
+            return options[idx][2]
