@@ -90,7 +90,7 @@ class RollForwardTest(unittest.TestCase):
     FRESH/STALE. Все суммы на входе — строки (деньги из строк, D-спека)."""
 
     def test_after_payment_basis(self):
-        # снимок ПОСЛЕ последнего платежа: платёж в нём уже сидит,
+        # снимок ПОСЛЕ последнего платежа: платеж в нем уже сидит,
         # вычитать нельзя — Expected = previous + проценты/комиссии/дraws
         result = debt.roll_forward(
             previous="100000.00",
@@ -107,7 +107,7 @@ class RollForwardTest(unittest.TestCase):
         self.assertEqual(result.freshness, "FRESH")
 
     def test_before_payment_basis_subtracts(self):
-        # снимок ДО последнего платежа: платёж ещё не в остатке — вычитаем
+        # снимок ДО последнего платежа: платеж еще не в остатке — вычитаем
         result = debt.roll_forward(
             previous="100000.00",
             basis="BEFORE_PAYMENT",
@@ -239,7 +239,7 @@ class SetRollForwardTest(unittest.TestCase):
     def test_keeps_neighbours_untouched(self):
         result = debt.set_rollforward(self._lines(), {"DebtBankTotalBalance": "1.00"})
         self.assertIn("| DebtPreviousBalanceBasis | AFTER_PAYMENT |", result)
-        # §4.1 не трогаем: DebtAsOfDate живёт там, отдельной правкой
+        # §4.1 не трогаем: DebtAsOfDate живет там, отдельной правкой
         self.assertIn("| DebtAsOfDate | 2026-10-22 |", result)
 
     def test_pure_input_unchanged(self):

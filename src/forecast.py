@@ -1,6 +1,6 @@
 """Ежедневная таблица прогноза ликвидности по §10.3 спецификации FING_CORE.
 
-Шаг 3 — упрощённая модель: только события календаря
+Шаг 3 — упрощенная модель: только события календаря
 INCOME / ESSENT / DEBT / ONEOFF. living_need = 0 (подключим на шаге 4).
 Деньги — только Decimal (§6.9), округление — только на выводе.
 """
@@ -36,12 +36,12 @@ def group_by_date(events):
 
 
 def is_early_income(row):
-    """Доход с income_timing=EARLY_CONFIRMED идёт ДО обязательств (§10.3)."""
+    """Доход с income_timing=EARLY_CONFIRMED идет ДО обязательств (§10.3)."""
     return "income_timing=EARLY_CONFIRMED" in row.get("flag", "")
 
 
 def is_deferred(row):
-    """Обязательство с pay_after_income=true идёт ПОСЛЕ доходов (§10.3)."""
+    """Обязательство с pay_after_income=true идет ПОСЛЕ доходов (§10.3)."""
     return "pay_after_income=true" in row.get("flag", "")
 
 
@@ -78,7 +78,7 @@ def build_worksheet(
     """Построить daily worksheet: одна строка-словарь на каждый день (§10.3.1).
 
     living_need_fn — функция day -> Decimal (живая потребность дня).
-    None — упрощённая модель без потребления (шаг 3).
+    None — упрощенная модель без потребления (шаг 3).
     """
     rows = []
     cash = Decimal(opening_balance)  # cash_open первого дня
@@ -87,7 +87,7 @@ def build_worksheet(
         day_str = day.isoformat()
         early, scheduled, regular, deferred = split_day(by_date.get(day_str, []))
         if living_need_fn is None:
-            living_need = Decimal("0")  # упрощённая модель (шаг 3)
+            living_need = Decimal("0")  # упрощенная модель (шаг 3)
         else:
             living_need = living_need_fn(day)  # §10.5
 

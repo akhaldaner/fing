@@ -72,7 +72,7 @@ class ParseSyntheticFixtureTest(unittest.TestCase):
 
     def test_model_defaults_and_auto_date(self):
         """Значения по умолчанию и авто-режим даты среза (R-DEF-03):
-        DataAsOfDate пустой — дата возьмётся из журнала."""
+        DataAsOfDate пустой — дата возьмется из журнала."""
         self.assertEqual(self.model["currency"], "RUB")
         self.assertEqual(self.model["pil_safe"], "15000")
         self.assertEqual(self.model["data_as_of_date"], "")

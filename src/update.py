@@ -28,7 +28,7 @@ def _d(iso_date):
 
 def _ask_money(prompt, bad_message, allow_empty=False, empty_value=None):
     """Спросить сумму, пока не введут число. Пустой Enter — только если
-    разрешён (тогда вернётся empty_value). Запятая и пробелы — простим."""
+    разрешен (тогда вернется empty_value). Запятая и пробелы — простим."""
     while True:
         raw = input(prompt).strip().replace(",", ".").replace(" ", "")
         if not raw and allow_empty:
@@ -90,7 +90,7 @@ def _apply_updates(lines, updates):
 
 
 def _review_updates(updates):
-    """экран сверки: показать введённое и дать исправить до записи.
+    """экран сверки: показать введенное и дать исправить до записи.
 
     возвращает (updates, new_total). команда 0 — отмена: поднимаем тот же
     сигнал, что и ctrl+c; его ловит страж run_update, файл не тронут.
@@ -206,9 +206,9 @@ def _run_update(root):
         )
     )
 
-    # Базис выводим из окна, не из архива: платёж окна моложе прежнего
+    # Базис выводим из окна, не из архива: платеж окна моложе прежнего
     # снимка → его нет в остатке → вычитаем (BEFORE_PAYMENT). Хранимое
-    # значение в §4.4 описывает прошлый цикл, на расчёт не влияет (D-046).
+    # значение в §4.4 описывает прошлый цикл, на расчет не влияет (D-046).
     basis = "BEFORE_PAYMENT" if window.count > 0 else "AFTER_PAYMENT"
     result = debt.roll_forward(
         str(prev_total),
@@ -285,7 +285,7 @@ def _run_update(root):
 
 
 def run_update(root):
-    """Обёртка-страж: Ctrl+C в любом месте — вежливая отмена, файл цел."""
+    """Обертка-страж: Ctrl+C в любом месте — вежливая отмена, файл цел."""
     try:
         return _run_update(root)
     except KeyboardInterrupt:

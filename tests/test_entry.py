@@ -140,8 +140,8 @@ class ResolveTypeTest(unittest.TestCase):
 
 
 class InfoEntryTest(unittest.TestCase):
-    """А.3, §17-16: INFO-кэшбэк — рублёвый остаток не меняется,
-    снимок бонусов живёт в своей колонке (§9.2)."""
+    """А.3, §17-16: INFO-кэшбэк — рублевый остаток не меняется,
+    снимок бонусов живет в своей колонке (§9.2)."""
 
     def test_info_aliases(self):
         """'кэшбэк' и 'бонус' опознаются как INFO."""
@@ -201,12 +201,12 @@ class LastBalanceEffectiveTest(unittest.TestCase):
 
 class AskCategoryTest(unittest.TestCase):
     """17.11: переспрос категории (D-040) — мимо алиаса не выбрасывает
-    из команды; [выход]/0 отменяют. Сосед (resolve_component) подменён —
+    из команды; [выход]/0 отменяют. Сосед (resolve_component) подменен —
     проверяем сам цикл диалога."""
 
     def _ask(self, inputs):
         def fake_resolve(row, _model):
-            # имитация алиасов: «мусор» не опознаётся, остальное — «food»
+            # имитация алиасов: «мусор» не опознается, остальное — «food»
             return None if row["category"] == "мусор" else "food"
 
         with mock.patch("builtins.input", side_effect=inputs), mock.patch(

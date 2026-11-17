@@ -226,11 +226,11 @@ class OverdueCalendarTest(unittest.TestCase):
         self.assertEqual(problems, [])
 
     def test_overdue_mandatory_marked(self):
-        """ESSENT/DEBT — явная пометка «обязательный платёж»."""
+        """ESSENT/DEBT — явная пометка «обязательный платеж»."""
         problems = validate.overdue_calendar_warnings(
             [crow(dt="2027-01-03", typ="ESSENT")], self.as_of
         )
-        self.assertIn("обязательный платёж", problems[0])
+        self.assertIn("обязательный платеж", problems[0])
 
     def test_consumed_not_overdue(self):
         problems = validate.overdue_calendar_warnings(
@@ -285,7 +285,7 @@ class CalendarDuplicateTest(unittest.TestCase):
 
 
 class EarlyConfirmedFlagTest(unittest.TestCase):
-    """Флаг EARLY_CONFIRMED живёт только в открытом плане (баг в бою 13.11.2026)."""
+    """Флаг EARLY_CONFIRMED живет только в открытом плане (баг в бою 13.11.2026)."""
 
     def test_consumed_with_flag_is_clean(self):
         validate.ERRORS.clear()

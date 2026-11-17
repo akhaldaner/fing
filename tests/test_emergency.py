@@ -106,7 +106,7 @@ class CapsTest(unittest.TestCase):
 
     def test_cap_is_budget_per_day(self):
         """Бюджет 100 ₽ на 3 дня, потребность 50 ₽/день → cap = 100/3
-        (бюджет жёстче нормы), статус OK, резерв NET."""
+        (бюджет жестче нормы), статус OK, резерв NET."""
         records = make_records()
         self.assertEqual(len(records), 1)
         rec = records[0]

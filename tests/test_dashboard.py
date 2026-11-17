@@ -46,7 +46,7 @@ class LatestCashbackTest(unittest.TestCase):
         )
 
     def test_zero_is_real_snapshot(self):
-        """«0» — честный снимок: банк показал пустой бонусный счёт,
+        """«0» — честный снимок: банк показал пустой бонусный счет,
         и это зафиксировано."""
         journal = [jrow("2027-01-01", "100"), jrow("2027-01-02", "0")]
         self.assertEqual(
@@ -88,7 +88,7 @@ class ReservedOutflowsTest(unittest.TestCase):
         self.assertEqual(got, Decimal("0"))
 
     def test_expense_amounts_are_negative(self):
-        """Суммы расходов в календаре отрицательные — бронь берём по модулю."""
+        """Суммы расходов в календаре отрицательные — бронь берется по модулю."""
         events = [crow("2027-02-10", "Интернет", "-800", "ESSENT")]
         got = dashboard.reserved_outflows(events, date(2027, 2, 5), date(2027, 2, 20))
         self.assertEqual(got, Decimal("800"))
@@ -152,7 +152,7 @@ class MoneyUntilIncomeTest(unittest.TestCase):
         self.assertEqual(plan["left"], Decimal("4200"))  # 20000 − 15500 − 300
 
     def test_income_event_not_reserved(self):
-        """Доход внутри окна — не обязательство и в резерв не идёт."""
+        """Доход внутри окна — не обязательство и в резерв не идет."""
         by_date = {"2027-02-10": [crow("2027-02-10", "Зарплата", "90000", "INCOME")]}
         plan = dashboard.money_until_income(
             Decimal("0"),
@@ -230,7 +230,7 @@ class EnvelopeSplitTest(unittest.TestCase):
         self.assertEqual(got["status"], "none")
 
     def test_below_minimum_all_to_pillow(self):
-        """Остаток меньше минимума подушки — весь остаток идёт в подушку,
+        """Остаток меньше минимума подушки — весь остаток идет в подушку,
         свободных нет."""
         got = dashboard.envelope_split(
             Decimal("11000"),
@@ -245,7 +245,7 @@ class EnvelopeSplitTest(unittest.TestCase):
         self.assertEqual(got["status"], "not_formed")
 
     def test_formed_between_min_and_opt(self):
-        """Между минимумом и оптимумом: весь остаток идёт в подушку,
+        """Между минимумом и оптимумом: весь остаток идет в подушку,
         свободных нет."""
         got = dashboard.envelope_split(
             Decimal("13300"),
@@ -260,7 +260,7 @@ class EnvelopeSplitTest(unittest.TestCase):
         self.assertEqual(got["status"], "formed")
 
     def test_optimal_free_above_pillow(self):
-        """Оптимум достигнут: подушка = оптимум, всё сверх — свободно."""
+        """Оптимум достигнут: подушка = оптимум, все сверх — свободно."""
         got = dashboard.envelope_split(
             Decimal("30000"),
             Decimal("800"),

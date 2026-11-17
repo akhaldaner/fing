@@ -59,10 +59,10 @@ def add_d_record(lines, record):
     """Писарь слоя D (### 4.2): дописать запись, номер присвоить самой.
 
     Переезд из debt.py (17.11): слой D теперь пишут двое — «обнови» и
-    сверка кассы; писарь один и живёт здесь. Столбцы берутся из шапки
+    сверка кассы; писарь один и живет здесь. Столбцы берутся из шапки
     таблицы — формат договор спеки, не выбираем. record — словарь
-    {имя столбца: значение}; «чёрный ящик» кладётся целиком в одну
-    ячейку (через «; », без вертикальных чёрт).
+    {имя столбца: значение}; «черный ящик» кладется целиком в одну
+    ячейку (через «; », без вертикальных черт).
     """
     header = None
     header_idx = None
@@ -110,6 +110,17 @@ def add_d_record(lines, record):
         anchor = sep_idx if sep_idx is not None else header_idx
     result.insert(anchor + 1, new_line)
     return result
+
+
+def remove_today_conf(lines, journal, today):
+    """Убрать сегодняшний CONF («операций не было»): реальная операция дня
+    его заменяет (Б.10). Возвращает (строки, conf-строка или None); входной
+    список не меняет — пересобирается копия (D-010)."""
+    conf_id = f"A-{today:%Y%m%d}-CONF"
+    conf_row = next((r for r in journal if fields(r)[0] == conf_id), None)
+    if conf_row is None:
+        return lines, None
+    return [line for line in lines if line != conf_row], conf_row
 
 
 def convert_and_validate(root):

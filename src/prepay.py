@@ -1,0 +1,149 @@
+"""Команда «досрочка» (Г.2): досрочное погашение кредитов.
+
+Точка входа — подменю домена «Кредиты» (решение 17.11): человек гасит
+кредит, а не «делает запись». Путь записи общий — строку собирает тот же
+писарь (entry.build_line), что и в «записи» и «исполнено».
+Безопасный максимум — §12.3, теми же функциями, что считает дашборд;
+превышение — предупреждение с переспросом, запись возможна (решение
+17.11). Переплата сверх остатка портфеля — записывается как есть.
+Факт платежа по кредиту устаряет портфель (§8.1): MODEL в STALE.
+"""
+
+import csv
+import json
+from datetime import date
+from decimal import Decimal
+
+import confirm
+import dashboard
+import debt
+import entry
+import messages
+
+SOURCE_NAME = "user_data.md"
+CATEGORY = "Кредиты"
+COMMENT = "досрочное погашение"
+
+
+def load_tables(root):
+    """model.json и три CSV-таблицы из data/.
+
+    Дублирует fing.load_data: prepay не может импортировать fing (тот
+    сам импортирует prepay — замкнутый круг). Автоподготовка (Г.1.9)
+    гарантирует: к моменту вызова файлы свежие.
+    """
+    data = root / "data"
+    model = json.loads((data / "model.json").read_text(encoding="utf-8"))
+    tables = {}
+    for name in ("journal", "calendar", "credits"):
+        with (data / f"{name}.csv").open(encoding="utf-8") as f:
+            tables[name] = list(csv.DictReader(f))
+    return model, tables["journal"], tables["calendar"], tables["credits"]
+
+
+def check_prepay(amount, safe_max):
+    """Контроль §12.3 (чистая функция): True — сумма в пределах
+    безопасного максимума; False — превышение, нужно предупреждение."""
+    return amount <= safe_max
+
+
+def build_prepay_line(row_id, day, amount, last_balance):
+    """Строка DEBT-факта досрочки в JOURNAL (чистая функция).
+
+    Формат тот же, что у платежа через «исполнено» (§9.1): сумма
+    положительная, знак — свойство типа, EffCategory «—» (кредитные
+    платежи в нормы жизни не входят)."""
+    balance = entry.next_balance(last_balance, "-", amount)
+    return entry.build_line(
+        row_id=row_id,
+        day=day,
+        sign="-",
+        op_type="DEBT",
+        category=CATEGORY,
+        eff_category="—",
+        amount=amount,
+        balance=balance,
+        comment=COMMENT,
+    )
+
+
+def ask_over_max(amount, safe_max):
+    """Переспрос при превышении безопасного максимума (D-040-поведение:
+    неопознанный ответ не выбрасывает из команды, а спрашивается снова).
+    True — записать, False — отмена ([нет] или [выход])."""
+    print(
+        messages.PREPAY_TOO_MUCH.format(
+            max=dashboard.fmt(dashboard.money(safe_max)),
+            amount=dashboard.fmt(dashboard.money(amount)),
+        )
+    )
+    while True:
+        raw = input(messages.PREPAY_CONFIRM_PROMPT).strip().lower()
+        if raw in ("да", "д", "yes", "y"):
+            return True
+        if raw in ("нет", "н", "no", "n", "выход", "0"):
+            return False
+        print(messages.PREPAY_CONFIRM_BAD)
+
+
+def run(root):
+    """Диалог «досрочка»: заморозка → максимум → сумма → контроль → запись."""
+    src = root / "data" / SOURCE_NAME
+    if not src.exists():
+        print(messages.SOURCE_NOT_FOUND)
+        return 1
+
+    model, journal_csv, calendar_csv, credits_csv = load_tables(root)
+    ctx = dashboard.gather(model, journal_csv, calendar_csv, credits_csv)
+    gate = dashboard.first_failed_gate(model, ctx["em_active"])
+    if gate is not None:
+        blocker = {
+            "HG-01": messages.BLOCKER_ADVICE_HG01,
+            "HG-02": messages.BLOCKER_ADVICE_HG02,
+        }.get(gate, messages.PREPAY_BLOCKED_EMERGENCY)
+        print(blocker)
+        return 1
+
+    safe_max = dashboard.max_prepay_possible(
+        ctx["current_floor"],
+        ctx["next_regular"],
+        ctx["pillow_worst"],
+        Decimal(model["pil_safe"]),
+        None,
+    )
+    print(
+        f"{messages.PREPAY_SAFE_MAX}: " f"{dashboard.fmt(dashboard.money(safe_max))} ₽"
+    )
+
+    amount = entry.ask_amount(messages.PREPAY_AMOUNT_PROMPT)
+    if amount is None:
+        return 1
+
+    if not check_prepay(amount, safe_max):
+        if not ask_over_max(amount, safe_max):
+            print(messages.PREPAY_CANCELLED)
+            return 1
+
+    lines = src.read_text(encoding="utf-8").splitlines()
+    journal = confirm.journal_rows(lines)
+    today = date.today()
+
+    # сегодняшний CONF («операций не было») реальная досрочка заменяет
+    lines, conf_row = confirm.remove_today_conf(lines, journal, today)
+    if conf_row is not None:
+        journal.remove(conf_row)
+        print(messages.CONF_REPLACED)
+        print(f"  - {conf_row.strip()}")
+
+    row_id = entry.next_id(journal, today)
+    last_balance = entry.last_balance(journal)
+    fact = build_prepay_line(row_id, today.isoformat(), amount, last_balance)
+
+    lines[:] = debt.set_freshness(lines, "STALE")
+    last_row = confirm.journal_rows(lines)[-1]
+    lines.insert(lines.index(last_row) + 1, fact)
+    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(messages.PREPAY_ADDED)
+    print(f"  {fact.strip()}")
+    print(messages.DEBT_NOW_STALE)
+    return confirm.convert_and_validate(root)

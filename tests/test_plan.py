@@ -40,7 +40,7 @@ class ResolveCalendarTypeTest(unittest.TestCase):
             self.assertEqual(plan.resolve_calendar_type(raw), "ESSENT")
 
     def test_debt_aliases(self):
-        for raw in ("кредит", "платёж по кредиту", "платеж по кредиту", "долг"):
+        for raw in ("кредит", "платеж по кредиту", "платеж по кредиту", "долг"):
             self.assertEqual(plan.resolve_calendar_type(raw), "DEBT")
 
     def test_oneoff_aliases(self):
@@ -208,7 +208,7 @@ class FindDuplicateTest(unittest.TestCase):
 class SetLifecycleTest(unittest.TestCase):
     """Смена Lifecycle на месте: меняется только ячейка 5, остальное — как было."""
 
-    ROW = "| 2027-01-15 | премия | 30000.00 | INCOME | PLANNED | | | ждём |"
+    ROW = "| 2027-01-15 | премия | 30000.00 | INCOME | PLANNED | | | ждем |"
 
     def test_lifecycle_replaced(self):
         new_line = plan.set_lifecycle(self.ROW, "CONFIRMED")
@@ -219,7 +219,7 @@ class SetLifecycleTest(unittest.TestCase):
 
     def test_other_cells_untouched(self):
         new_line = plan.set_lifecycle(self.ROW, "TENTATIVE")
-        self.assertEqual(cells_of(new_line)[5:], ["", "", "ждём"])
+        self.assertEqual(cells_of(new_line)[5:], ["", "", "ждем"])
 
 
 class EligibleForConsumeTest(unittest.TestCase):
@@ -273,7 +273,7 @@ class BuildFactLineTest(unittest.TestCase):
 
     def test_expense_plan_negative_amount_normalized(self):
         # Календарь хранит расход со знаком минус; журнал — сумма всегда
-        # положительная + Sign (§9.1, D-002): иначе баланс РАСТЁТ на платеже.
+        # положительная + Sign (§9.1, D-002): иначе баланс РАСТЕТ на платеже.
         cells = ["2027-02-05", "интернет", "-975.00", "ESSENT", "CONFIRMED", "", "", ""]
         line = plan.build_fact_line(
             cells, date(2027, 2, 1), "A-20270201-09", "10000.00"
@@ -302,7 +302,7 @@ class ConsumeCalendarLineTest(unittest.TestCase):
         self.assertEqual(cells[7], "")
 
 
-# --- Б.10: порядок дохода и страж дублей без учёта регистра ---
+# --- Б.10: порядок дохода и страж дублей без учета регистра ---
 
 
 class ResolveFlagIncomeOrderTest(unittest.TestCase):
@@ -443,7 +443,7 @@ class ResolveFactMenuTest(unittest.TestCase):
 
 
 class BuildFactLinePlanNoteTest(unittest.TestCase):
-    """Г.1.5: факт-строка журнала несёт плановую сумму при расхождении."""
+    """Г.1.5: факт-строка журнала несет плановую сумму при расхождении."""
 
     def test_different_amount_mentions_plan(self):
         cells = [
@@ -489,7 +489,7 @@ class ResolveRowChoiceTest(unittest.TestCase):
         self.assertIsNone(plan.resolve_row_choice("4", 3))
 
     def test_minus_one_text_is_reask_not_exit(self):
-        # введённое «-1» — это не команда «выход», а промах: переспрос
+        # введенное «-1» — это не команда «выход», а промах: переспрос
         self.assertIsNone(plan.resolve_row_choice("-1", 3))
 
 

@@ -19,7 +19,7 @@ TWOPLACES = Decimal("0.01")
 def money(value):
     """Округление ТОЛЬКО для вывода: 2 знака, ROUND_HALF_UP (§6.9).
 
-    Возвращает Decimal: сумма остаётся суммой и проверяется вычислениями.
+    Возвращает Decimal: сумма остается суммой и проверяется вычислениями.
     Для печати оборачивается в fmt()."""
     return value.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
 
@@ -33,7 +33,7 @@ def fmt(value):
 
 
 def latest_cashback(journal):
-    """Последний зафиксированный снимок бонусного счёта (§9.2, DS-16).
+    """Последний зафиксированный снимок бонусного счета (§9.2, DS-16).
 
     Пустая Cashback — «не зафиксировано», а не ноль: такая строка не
     затирает предыдущий снимок (§17-30: пустой не наследуется
@@ -56,7 +56,7 @@ def reserved_outflows(events, start_day, h_day):
     """Б.5 / R-DEF-08: сколько денег в окне прогноза уже зарезервировано
     живыми обязательствами. На вход — только активные события (активность
     отбирает forecast.active_events: PLANNED/CONFIRMED, TENTATIVE — нет).
-    Суммы расходов в календаре отрицательные — берём модуль."""
+    Суммы расходов в календаре отрицательные — берется модуль."""
     total = Decimal("0")
     for row in events:
         if row.get("type", "").strip() not in MANDATORY_TYPES:
@@ -83,7 +83,7 @@ def overdue_risks(events, worksheet):
 
 
 def print_overdue_risks(risks):
-    """Жёсткое предупреждение по каждому платежу с риском просрочки (Б.5)."""
+    """Жесткое предупреждение по каждому платежу с риском просрочки (Б.5)."""
     if not risks:
         return
     print(messages.OVERDUE_RISK_HEADER)
@@ -136,7 +136,7 @@ def pillow_status(pillow, minimum, optimal):
 
 
 def envelope_split(available, obligations, living, pil_min, pil_opt):
-    """Б.8: раскладка счёта по конвертам — чистая функция.
+    """Б.8: раскладка счета по конвертам — чистая функция.
 
     Водопад: обязательства → жизнь → подушка (до оптимума) → свободно.
     Возвращает: needed (обязательства + жизнь), left (остаток после нужд;
@@ -224,7 +224,7 @@ def gather(model, journal, calendar_rows, credits_rows):
     consumed, remaining, total_left = consumption.remaining_norm(journal, model, as_of)
     spent_mtd = sum(consumed.values(), Decimal("0"))
 
-    # бонусный счёт: последняя непустая Cashback в журнале (§9.2, DS-16)
+    # бонусный счет: последняя непустая Cashback в журнале (§9.2, DS-16)
     cashback, cashback_date = latest_cashback(journal)
 
     # нормы дня по месяцам горизонта (DS-15)
@@ -350,7 +350,7 @@ def print_envelope_block(ctx, model, plan, prepay_day):
     for label, amount in rows:
         print(f"  {label:32s} {fmt(money(amount))} ₽")
     if split["left"] < 0:
-        # конверты не сходятся — подушку и «свободно» не показываем вовсе
+        # конверты не сходятся — подушка и «свободно» не выводятся вовсе
         print(
             messages.MONEY_SHORTAGE.format(
                 amount=fmt(money(-split["left"])),
@@ -455,8 +455,8 @@ def print_next_section(ctx):
 
 
 def even_daily_cap(caps, start_day, income_date):
-    """Усреднённый дневной лимит до дохода (решение 17.11): сумма бюджетов
-    сегментов, поделённая на все дни окна — вниз до 1 ₽ (D-002). Сегменты
+    """Усредненный дневной лимит до дохода (решение 17.11): сумма бюджетов
+    сегментов, поделенная на все дни окна — вниз до 1 ₽ (D-002). Сегменты
     §11.2 остаются машинными; человеку выходит одно число."""
     total_days = (income_date - start_day).days + 1
     spendable = sum(
@@ -499,7 +499,7 @@ def print_worst_day_advice(ctx):
 
 
 def print_emergency_instructions(ctx):
-    """Б.7: аварийный режим — одно число: усреднённый дневной лимит до
+    """Б.7: аварийный режим — одно число: усредненный дневной лимит до
     конца режима (сегменты §11.2 — машинные, решение 17.11). Лимиты не
     публикуем, если solvency-проверка не сошлась (D-014)."""
     d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
@@ -509,7 +509,7 @@ def print_emergency_instructions(ctx):
         )
     )
     if not ctx["sim"]["passed"]:
-        # лимиты построены, но траектория всё равно в минус —
+        # лимиты построены, но траектория все равно в минус —
         # причина структурная (обязательства vs доход), не в данных
         print(
             messages.EMERGENCY_STRUCTURAL_FAIL.format(
@@ -620,7 +620,7 @@ def prepaid_inventory_now(prepaid_items, start_day):
 
 
 def _first_payment_dates(by_date, start_day):
-    """Первые даты: ближайший обязательный платёж и ближайший кредитный."""
+    """Первые даты: ближайший обязательный платеж и ближайший кредитный."""
     mandatory = debt = None
     day = start_day
     while mandatory is None or debt is None:
@@ -712,7 +712,7 @@ def full_report(ctx, model):
     print(f"  {messages.HIGH_PROBLEMS}: {messages.NO_PROBLEMS}")
     print(f"  {messages.MEDIUM_PROBLEMS}: {messages.NO_PROBLEMS}")
 
-    # Футер: норма дня по месяцам горизонта, бонусный счёт
+    # Футер: норма дня по месяцам горизонта, бонусный счет
     norms = "; ".join(
         f"{messages.MONTHS[m]} {fmt(money(v))}"
         for (y, m), v in ctx["month_norms"].items()

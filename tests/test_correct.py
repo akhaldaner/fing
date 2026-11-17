@@ -15,7 +15,7 @@ import correct  # noqa: E402
 import entry  # noqa: E402
 from unittest.mock import MagicMock, patch  # noqa: E402
 
-# Исходная операция: REG −1500 ₽ «Еда» 10.01.2027, баланс после неё 10000.
+# Исходная операция: REG −1500 ₽ «Еда» 10.01.2027, баланс после нее 10000.
 ORIG = [
     "SYN-001",
     "2027-01-10",
@@ -127,7 +127,7 @@ class FindRowTest(unittest.TestCase):
         self.assertIsNone(correct.find_row([line], "SYN-GHOST"))
 
     def test_is_correction_guard(self):
-        """Строка с Ref — корректировка: guard ловит её."""
+        """Строка с Ref — корректировка: guard ловит ее."""
         plain = entry.build_line(
             row_id="SYN-001",
             day="2027-01-10",
@@ -175,7 +175,7 @@ class StockPeriodFixPairTest(unittest.TestCase):
 
     def test_restate_pair(self):
         """30d → 60d: new = полная сумма, исходный Start, новый период;
-        нетто-таяние 25 ₽/день на всём окне — прошлое не искажается."""
+        нетто-таяние 25 ₽/день на всем окне — прошлое не искажается."""
         pair = correct.stock_period_fix_pair(ORIG_STOCK, "SYN-C1", "SYN-C2", 60)
         rev, new = (cells(line) for line in pair)
         self.assertEqual(rev[2], "+")  # знак против исходного
@@ -195,7 +195,7 @@ class StockPeriodFixPairTest(unittest.TestCase):
 
 
 class HasCorrectionTest(unittest.TestCase):
-    """Б.6: одна правка на строку — повтор запрещён (§9.7)."""
+    """Б.6: одна правка на строку — повтор запрещен (§9.7)."""
 
     def test_finds_correction_by_ref(self):
         rev = correct.reverse_line(ORIG_STOCK, "SYN-C1")

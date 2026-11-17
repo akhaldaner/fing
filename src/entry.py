@@ -2,10 +2,10 @@
 
 Типы: расход REG, доход INCOME, закупка впрок STOCK/RARE,
 обязательное ESSENT, разовая ONEOFF, снимок бонусов INFO (А.2–А.3).
-Расход и закупка: категория опознаётся по алиасам MODEL (consumption);
+Расход и закупка: категория опознается по алиасам MODEL (consumption);
 для закупки дополнительно спрашиваются период (21d/12m) и дата начала.
 ESSENT/ONEOFF — свободный текст; INFO: Amount=0, баланс не меняется,
-новое значение бонусного счёта — в колонку Cashback (§9.2).
+новое значение бонусного счета — в колонку Cashback (§9.2).
 Строка дописывается в data/user_data.md, затем convert -> validate.
 
 Фаза А.1: сборка строки вынесена в чистые функции build_line / next_balance /
@@ -170,9 +170,9 @@ def ask_amount(prompt):
 
 
 def ask_cashback():
-    """Снимок бонусного счёта (§9.2); None — ввод невалиден.
+    """Снимок бонусного счета (§9.2); None — ввод невалиден.
 
-    Нуль допустим: банк вправе показать пустой бонусный счёт —
+    Нуль допустим: банк вправе показать пустой бонусный счет —
     это валидный снимок. Отрицательное отвергаем.
     """
     raw = input(messages.CASHBACK_PROMPT).strip().replace(",", ".")
@@ -222,7 +222,7 @@ def ask_start(unit, today):
 
 
 def ask_comment():
-    """Комментарий; None — содержит запрещённый символ |."""
+    """Комментарий; None — содержит запрещенный символ |."""
     comment = input(messages.COMMENT_PROMPT).strip()
     if "|" in comment:
         print(messages.BAD_COMMENT)
@@ -276,7 +276,7 @@ def run(root):
         eff_category = "—"
         amount = ask_amount(messages.AMOUNT_INCOME_PROMPT)
     elif op_type in ("ESSENT", "ONEOFF"):
-        # §9: категория — свободный текст, по алиасам MODEL не опознаётся
+        # §9: категория — свободный текст, по алиасам MODEL не опознается
         category = input(messages.CATEGORY_PROMPT).strip()
         eff_category = "—"
         sign = "-"
@@ -313,7 +313,8 @@ def run(root):
     if comment is None:
         return 1
 
-    # сервисные RARE не создают prepaid (DD-14) — предупреждаем, но пишем
+    # сервисные RARE не создают prepaid (DD-14) — предупреждение выводится,
+    # запись все равно пишется
     if op_type == "RARE" and consumption.is_rare_service(
         {"type": "RARE", "category": category, "comment": comment}, model
     ):

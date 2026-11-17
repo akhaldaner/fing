@@ -20,7 +20,7 @@ def available_cash(reported_balance):
 
 
 def days_range(start, end):
-    """Все даты от start до end включительно — отдаёт по одной, не список.
+    """Все даты от start до end включительно — отдает по одной, не список.
 
     yield — генератор: цикл for получает даты лениво, по мере надобности.
     """
@@ -31,7 +31,7 @@ def days_range(start, end):
 
 
 def emergency_active(projected_pillow_worst, min_cash_after_scheduled, current_floor):
-    """§11: режим активен, если верно хотя бы одно из трёх условий."""
+    """§11: режим активен, если верно хотя бы одно из трех условий."""
     return (
         projected_pillow_worst < 0 or current_floor < 0 or min_cash_after_scheduled < 0
     )
@@ -40,7 +40,7 @@ def emergency_active(projected_pillow_worst, min_cash_after_scheduled, current_f
 def next_income_date(by_date, start_day):
     """Дата первого официального дохода, не раньше start_day."""
     day = start_day
-    while True:  # идём вперёд, пока не найдём доход
+    while True:  # идем вперед, пока не найдем доход
         early, scheduled, regular, deferred = split_day(
             by_date.get(day.isoformat(), [])
         )
@@ -51,7 +51,7 @@ def next_income_date(by_date, start_day):
 
 def current_floor(by_date, start_day, income_date, available):
     """R-DEF-10 (упрощение по ЖУРНАЛУ): минимум траектории без living_need
-    от start_day до ближайшего дохода включительно, с учётом флагов §10.3."""
+    от start_day до ближайшего дохода включительно, с учетом флагов §10.3."""
     cash = Decimal(available)
     floor = None
     for day in days_range(start_day, income_date):

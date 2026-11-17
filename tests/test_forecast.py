@@ -41,7 +41,7 @@ DAY1 = date(2027, 2, 1)
 class IntradayOrderTest(unittest.TestCase):
     """§17-7, 8, 9: порядок операций внутри дня по §10.3.
 
-    Во всех трёх тестах: баланс 2000, расход -1000, доход +5000.
+    Во всех трех тестах: баланс 2000, расход -1000, доход +5000.
     Меняется только порядок применения — меняется day_min.
     """
 
@@ -124,7 +124,7 @@ class ArithmeticCheckTest(unittest.TestCase):
 
     def test_tampered_close_fails(self):
         """Подделали cash_close последнего дня на +10 — самопроверка FAIL:
-        это доказывает, что §10.7 реально считает, а не пропускает всё."""
+        это доказывает, что §10.7 реально считает, а не пропускает все."""
         ws = worksheet_for(self._three_day_events(), DAY1, 3)
         ws[-1]["cash_close"] += Decimal("10")
         res_c, res_w, passed = forecast.arithmetic_check(ws, "2000", TOLERANCE)
@@ -134,7 +134,7 @@ class ArithmeticCheckTest(unittest.TestCase):
 
 
 class CashbackNotInForecastTest(unittest.TestCase):
-    """§17-30: бонусы не участвуют в рублёвом прогнозе."""
+    """§17-30: бонусы не участвуют в рублевом прогнозе."""
 
     def test_info_event_not_a_flow(self):
         """INFO нет среди FLOW_TYPES — событие-кэшбэк даже
@@ -143,8 +143,8 @@ class CashbackNotInForecastTest(unittest.TestCase):
         self.assertEqual(forecast.active_events(events), [])
 
     def test_cashback_field_does_not_move_cash(self):
-        """Поле cashback в событии игнорируется расчётом: деньги двигает
-        только amount. Огромный «бонусный счёт» не спасает от расхода."""
+        """Поле cashback в событии игнорируется расчетом: деньги двигает
+        только amount. Огромный «бонусный счет» не спасает от расхода."""
         events = [event(DAY1, "ESSENT", "-100")]
         events[0]["cashback"] = "99999"
         row = worksheet_for(events, DAY1, 1)[0]

@@ -62,7 +62,7 @@ def add_months(year, month, n):
 def resolve_component(row, model):
     """§6.1.1: EffCategory-компонент побеждает; иначе первый алиас-подстрока.
 
-    Неопределённая категория -> None: спека запрещает распределять молча.
+    Неопределенная категория -> None: спека запрещает распределять молча.
     """
     eff = (row.get("eff_category") or "").strip().lower()
     for c in COMPONENTS:
@@ -108,7 +108,7 @@ def is_provisional(row):
 
 
 def is_rare_service(row, model):
-    """DD-14: RARE-service не создаёт prepaid (услуга потреблена сразу)."""
+    """DD-14: RARE-service не создает prepaid (услуга потреблена сразу)."""
     if (row.get("type") or "").strip().upper() != "RARE":
         return False
     category = (row.get("category") or "").strip().lower()
@@ -119,7 +119,7 @@ def is_rare_service(row, model):
 
 
 def active_prepaid(journal_rows, model, start_day, h_forecast):
-    """Собрать prepaid-позиции, чьё покрытие задевает окно прогноза.
+    """Собрать prepaid-позиции, чье покрытие задевает окно прогноза.
 
     Фильтры: период задан, не provisional (§6.4), не RARE-service (DD-14),
     категория опознана (§6.1.1), покрытие пересекается с окном прогноза.
@@ -208,7 +208,7 @@ def confidence_buffer(full_months):
         return Decimal("0.05")
     if full_months < 6:
         return Decimal("0.02")
-    return Decimal("0")  # >= 6 и нет HIGH: 0–2% по решению; берём 0
+    return Decimal("0")  # >= 6 и нет HIGH: 0–2% по решению; берется 0
 
 
 def l_norm_from_model(model):
@@ -243,7 +243,7 @@ def remaining_norm(journal_rows, model, as_of):
     """Остаток по норме до конца месяца, по компонентам и итогом (§14.2).
 
     Остаток[c] = L_norm[c] − потребление с начала месяца среза:
-    REG месяца + дневное таяние подтверждённых STOCK/RARE.
+    REG месяца + дневное таяние подтвержденных STOCK/RARE.
     Provisional, RARE-service и кэшбэк не участвуют (§6.4, DD-14).
 
     Возвращает (consumed, remaining, total_remaining) — словари по компонентам.
@@ -251,7 +251,7 @@ def remaining_norm(journal_rows, model, as_of):
     month_start = as_of.replace(day=1)
     consumed = {c: Decimal("0") for c in COMPONENTS}
 
-    # REG — прямые траты месяца (категория — с учётом RECLASS, §9.7)
+    # REG — прямые траты месяца (категория — с учетом RECLASS, §9.7)
     overrides = reclass_overrides(journal_rows)
     for row in journal_rows:
         when = date.fromisoformat((row.get("date") or "").strip())

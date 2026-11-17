@@ -311,7 +311,7 @@ def build_model_json(
     model.setdefault("arithmetic_residual_tolerance", "1.00")
 
     # Эти пороги пока не лежат в USER DATA, но нужны validator'у.
-    # Позже вынесём их в отдельный config.
+    # TODO: вынести в отдельный config.
     model.setdefault("discrepancy_rounding", "1.00")
     model.setdefault("discrepancy_soft_max", "15.00")
     model.setdefault("discrepancy_medium_max", "50.00")
@@ -371,7 +371,7 @@ def main() -> None:
         print("Внимание: в журнале проблем есть открытые записи:")
         for item in open_layer_d:
             print(f"- {item.get('id')} ({item.get('status')}): {item.get('event')}")
-        print("Расчёты продолжают работать, но расхождение стоит разобрать.")
+        print("Расчеты продолжают работать, но расхождение стоит разобрать.")
 
 
 if __name__ == "__main__":

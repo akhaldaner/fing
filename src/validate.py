@@ -349,7 +349,7 @@ def calendar_fact_conflicts(
     calendar_rows: list[dict[str, str]], journal_rows: list[dict[str, str]]
 ) -> list[str]:
     """VAL-CAL-04 / INV-CAL-03: факт в JOURNAL исполнил событие, которое
-    в CALENDAR всё ещё PLANNED/CONFIRMED — конфликт (двойной учёт, §9.4).
+    в CALENDAR все еще PLANNED/CONFIRMED — конфликт (двойной учет, §9.4).
 
     Совпадение — по дате, типу и сумме (по модулю): план «10.01 оплатить
     500 ONEOFF» исполнен фактом «10.01 −500 ONEOFF». Возвращает список
@@ -409,7 +409,7 @@ def calendar_fact_conflicts(
     calendar_rows: list[dict[str, str]], journal_rows: list[dict[str, str]]
 ) -> list[str]:
     """VAL-CAL-04 / INV-CAL-03: факт в JOURNAL исполнил событие, которое
-    в CALENDAR всё ещё PLANNED/CONFIRMED — конфликт (двойной учёт, §9.4).
+    в CALENDAR все еще PLANNED/CONFIRMED — конфликт (двойной учет, §9.4).
 
     Совпадение — по дате, типу и сумме (по модулю): план «10.01 оплатить
     500 ONEOFF» исполнен фактом «10.01 −500 ONEOFF». Возвращает список
@@ -485,7 +485,7 @@ def overdue_calendar_warnings(
         if dt <= data_as_of:
             event = str(row.get("event") or "").strip()
             typ = str(row.get("type") or "").strip().upper()
-            mandatory = " Это обязательный платёж." if typ in {"ESSENT", "DEBT"} else ""
+            mandatory = " Это обязательный платеж." if typ in {"ESSENT", "DEBT"} else ""
             problems.append(
                 messages.VAL_WARN_OVERDUE_PLAN.format(
                     event=event,
@@ -610,7 +610,7 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
                 # а не дублируется в каждом прогоне.
                 if pending != 0 and not accept_history:
                     warning(
-                        "JOURNAL: операции до первого подтверждённого Balance "
+                        "JOURNAL: операции до первого подтвержденного Balance "
                         "не проверены в цепочке (доверенная история отключена "
                         "в policy.json)"
                     )
@@ -659,11 +659,11 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
         info(f"JOURNAL: известные принятые расхождения: {items}")
     if not started:
         warning(
-            "JOURNAL: нет ни одного подтверждённого Balance; цепочка остатков не проверена"
+            "JOURNAL: нет ни одного подтвержденного Balance; цепочка остатков не проверена"
         )
     elif pending != 0:
         warning(
-            f"JOURNAL: после последнего подтверждённого Balance есть непроведённые операции на {pending} ₽"
+            f"JOURNAL: после последнего подтвержденного Balance есть непроведенные операции на {pending} ₽"
         )
 
     return ids
@@ -678,7 +678,7 @@ def validate_calendar(
     if not rows:
         return
 
-    # VAL-CAL-04 / INV-CAL-03: факт исполнил живой план — двойной учёт
+    # VAL-CAL-04 / INV-CAL-03: факт исполнил живой план — двойной учет
     for problem in calendar_fact_conflicts(rows, journal_rows):
         error(problem)
 
@@ -855,14 +855,14 @@ def main() -> int:
 
     if ERRORS:
         print()
-        print("Итог: ошибки найдены — расчёт остановлен.")
+        print("Итог: ошибки найдены — расчет остановлен.")
         print()
         print("Что не так:")
         for item in ERRORS:
             print(f"- {item}")
     else:
         print()
-        print("Итог: всё в порядке.")
+        print("Итог: все в порядке.")
 
     if WARNINGS:
         print()

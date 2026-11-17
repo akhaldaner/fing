@@ -60,7 +60,7 @@ def month_drawdown_sum(items, component, year, month):
 
 
 class ProvisionalTest(unittest.TestCase):
-    """§17-4: provisional-STOCK не создаёт официальный prepaid."""
+    """§17-4: provisional-STOCK не создает официальный prepaid."""
 
     def test_provisional_stock_excluded(self):
         """STOCK с [provisional-period] отсутствует в active_prepaid."""
@@ -81,7 +81,7 @@ class ProvisionalTest(unittest.TestCase):
         self.assertEqual(items, [])
 
     def test_fixture_provisional_excluded_stock_kept(self):
-        """Фикстура: SYN-006 (provisional) исключён, SYN-003 (обычный STOCK)
+        """Фикстура: SYN-006 (provisional) исключен, SYN-003 (обычный STOCK)
         и SYN-005 (RARE) на месте."""
         text = (ROOT / "tests" / "fixtures" / "user_data.md").read_text(
             encoding="utf-8"
@@ -192,7 +192,7 @@ class RareCoverageTest(unittest.TestCase):
 
     def test_daily_rate_uses_actual_month_days(self):
         """§17-66: дневная ставка = 3000/3/число дней СВОЕГО месяца:
-        январь 31 день, февраль 28, март 31. Смешивание '/31 на всё'
+        январь 31 день, февраль 28, март 31. Смешивание '/31 на все'
         дало бы в феврале ставку 1000/31 — сравнение точное, тест упал бы."""
         jan = consumption.prepaid_drawdown(self.items, date(2027, 1, 15))
         feb = consumption.prepaid_drawdown(self.items, date(2027, 2, 15))
@@ -267,7 +267,7 @@ class ReclassLFactTest(unittest.TestCase):
 
     def test_reclass_moves_prepaid_drawdown(self):
         """RECLASS на STOCK: едовая закупка становится хозяйственной —
-        таяние идёт уже по новому компоненту (EffCategory для L_fact, §9.7)."""
+        таяние идет уже по новому компоненту (EffCategory для L_fact, §9.7)."""
         journal = [
             dict(
                 jrow(

@@ -52,7 +52,7 @@ class SyntheticJournalDatesTest(unittest.TestCase):
         self.assertEqual(last["balance"], "985.00")
 
     def test_auto_date_from_journal_rdef03(self):
-        """R-DEF-03 (авто-режим): DataAsOfDate нет в MODEL — берём из журнала."""
+        """R-DEF-03 (авто-режим): DataAsOfDate нет в MODEL — берется из журнала."""
         journal = [journal_row("SYN-001", "2027-01-15", "950.00")]
         as_of = dates.data_as_of_date({}, journal)
         self.assertEqual(as_of, date(2027, 1, 15))
@@ -108,7 +108,7 @@ class SnapshotStalenessTest(unittest.TestCase):
         )
 
     def test_stale_two_days(self):
-        """Срез позавчерашний — один неподтверждённый день."""
+        """Срез позавчерашний — один неподтвержденный день."""
         self.assertEqual(
             dates.snapshot_staleness(date(2027, 1, 3), date(2027, 1, 5)), 1
         )
@@ -120,7 +120,7 @@ class SnapshotStalenessTest(unittest.TestCase):
         )
 
     def test_across_month_boundary_stale(self):
-        """Срез 31.01, сегодня 02.02 — один неподтверждённый день (01.02)."""
+        """Срез 31.01, сегодня 02.02 — один неподтвержденный день (01.02)."""
         self.assertEqual(
             dates.snapshot_staleness(date(2027, 1, 31), date(2027, 2, 2)), 1
         )

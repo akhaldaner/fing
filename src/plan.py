@@ -1,7 +1,7 @@
 """Команды календаря: «запланируй» и «удали» (Фаза Б.3).
 
 Календарь — планы, а не факты: будущий ONEOFF/ESSENT/DEBT/INCOME до
-фактического списания живёт только здесь (§9.4); факт потом закрывает план
+фактического списания живет только здесь (§9.4); факт потом закрывает план
 через «исполнено» (Б.4). Строка дописывается в блок ## 3. файла
 data/user_data.md; удаление допустимо только пока событие не исполнено
 (CONSUMED — доказательство с JournalRef, страж). Публикация — цепочка
@@ -49,7 +49,7 @@ CALENDAR_TYPE_ALIASES = {
     "страховка": "ESSENT",
     # DEBT
     "кредит": "DEBT",
-    "платёж по кредиту": "DEBT",
+    "платеж по кредиту": "DEBT",
     "платеж по кредиту": "DEBT",
     "долг": "DEBT",
     # ONEOFF
@@ -179,7 +179,7 @@ CONSUMABLE_LIFECYCLES = {"PLANNED", "CONFIRMED", "TENTATIVE"}
 
 def eligible_for_consume(cells):
     """Исполнить можно живой план (PLANNED/CONFIRMED/TENTATIVE); CONSUMED —
-    доказательство, CANCELLED — отменён, исполнению не подлежит."""
+    доказательство, CANCELLED — отменен, исполнению не подлежит."""
     lifecycle = cells[4].strip().upper() if len(cells) > 4 else ""
     return lifecycle in CONSUMABLE_LIFECYCLES
 
@@ -205,7 +205,7 @@ def build_fact_line(cells, today, row_id, last_balance, plan_amount=""):
     dt, event, amount_raw, typ = cells[0], cells[1], cells[2], cells[3].upper()
     sign = "+" if typ == "INCOME" else "-"
     # Журнал хранит сумму всегда положительной (§9.1); календарь — со
-    # знаком: берём модуль, иначе баланс РАСТЁТ на платеже расхода.
+    # знаком: берется модуль, иначе баланс растет на платеже расхода.
     amount = abs(Decimal(amount_raw))
     balance = entry.next_balance(last_balance, sign, amount)
     comment = f"план {dt} '{event}'"
@@ -288,7 +288,7 @@ def _search_term(term):
     """Слово запроса — предикат «строка подходит» (Б.11).
 
     Приоритет: алиас типа («кредит») → дата («15.12», «2026-12») → подстрока
-    названия/комментария без учёта регистра."""
+    названия/комментария без учета регистра."""
     t = term.strip().casefold()
     if not t:
         return lambda cells: True
@@ -315,7 +315,7 @@ def filter_rows(rows, query):
     """Отобрать строки CALENDAR поисковым запросом (чистая, Б.11).
 
     Слова через пробел — каждое сужает выборку (логика «и»): тип по алиасу,
-    префикс даты, подстрока названия/комментария (без учёта регистра).
+    префикс даты, подстрока названия/комментария (без учета регистра).
     Пустой запрос — все строки. Результат отсортирован по дате."""
     preds = [_search_term(t) for t in query.split()]
     matched = [r for r in rows if all(p(confirm.fields(r)) for p in preds)]
@@ -396,7 +396,7 @@ def data_as_of(root):
     """DataAsOfDate: явная из model.json, иначе авто из journal.csv (R-DEF-03).
 
     None — вычислить не удалось; страж даты тогда пропускается (валидатор
-    всё равно отметит просроченный план предупреждением).
+    все равно отметит просроченный план предупреждением).
     """
     model = json.loads((root / "data" / "model.json").read_text(encoding="utf-8"))
     explicit = str(model.get("data_as_of_date") or "").strip()
@@ -510,7 +510,7 @@ def ask_flag(typ, lifecycle):
 
     Вариант дохода «до обязательных» ставит income_timing=EARLY_CONFIRMED,
     а валидатор требует для него Lifecycle=CONFIRMED (§10.3) — при другом
-    статусе вопрос не задаётся, остаётся порядок по умолчанию.
+    статусе вопрос не задается, остается порядок по умолчанию.
     """
     if typ == "INCOME":
         if lifecycle != "CONFIRMED":
@@ -557,7 +557,7 @@ def run_plan(root):
         return 1
 
     # страж задвоения дохода: найден дубль — уточняем, другой это доход
-    # или ошибочный дубль; дубль не создаём (D-022)
+    # или ошибочный дубль; дубль не создаем (D-022)
     if typ == "INCOME":
         twin = find_duplicate(rows, dt, event, typ)
         if twin is not None:
@@ -864,8 +864,8 @@ def ask_fact_amount(plan_amount):
 
 def run_consume(root):
     """Исполнить план: факт в JOURNAL (сегодня, D-021) + CALENDAR=CONSUMED
-    с JournalRef (§9.4). Замыкает защиту от двойного учёта: план из прогноза
-    исключён, касса учтена, связь однонаправленная (CALENDAR.JournalRef).
+    с JournalRef (§9.4). Замыкает защиту от двойного учета: план из прогноза
+    исключен, касса учтена, связь однонаправленная (CALENDAR.JournalRef).
     """
     src = root / "data" / SOURCE_NAME
     if not src.exists():
@@ -888,10 +888,8 @@ def run_consume(root):
 
     today = date.today()
     # сегодняшний CONF («операций не было») реальное исполнение заменяет (Б.10)
-    conf_id = f"A-{today:%Y%m%d}-CONF"
-    conf_row = next((r for r in journal if confirm.fields(r)[0] == conf_id), None)
+    lines, conf_row = confirm.remove_today_conf(lines, journal, today)
     if conf_row is not None:
-        lines.remove(conf_row)
         journal.remove(conf_row)
         print(messages.CONF_REPLACED)
         print(f"  - {conf_row.strip()}")
@@ -905,7 +903,7 @@ def run_consume(root):
     # §8.1: факт платежа по кредиту устаряет весь портфель — MODEL в STALE.
     is_debt = cells[3].upper() == "DEBT"
     # Диалог говорит на языке модуля (как журнал); знак — свойство типа:
-    # для расхода факт возвращаем в календарь отрицательным (его формат).
+    # для расхода факт возвращается в календарь отрицательным (его формат).
     is_income = cells[3].upper() == "INCOME"
     plan_amount = cells[2]
     base_amount = plan_amount if is_income else str(-Decimal(plan_amount))

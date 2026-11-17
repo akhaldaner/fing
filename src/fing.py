@@ -22,6 +22,7 @@ import dashboard
 import entry
 import messages
 import plan
+import prepay
 import update
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,7 +42,7 @@ def load_data():
 def warn_if_stale(model, journal):
     """Напоминание системы: срез устарел — сначала «подтверди» (D-024, §5.5).
 
-    Авто-CONF не пишем: CONF утверждает факт «операций не было»,
+    Авто-CONF не создается: CONF утверждает факт «операций не было»,
     который знает только пользователь (D-008).
     """
     try:
@@ -60,15 +61,15 @@ def prepare_data():
     Конвертер и валидатор запускаются автоматически; при сбое команда
     не выполняется — вывод на устаревших или неконсистентных данных
     недопустим. Успешная подготовка ничего не печатает: строки статуса
-    «всё в порядке» убраны в шаге Г.1.7 как информационный шум.
+    «все в порядке» убраны в шаге Г.1.7 как информационный шум.
     """
     conv = subprocess.run(
         [sys.executable, str(ROOT / "src" / "convert_user.py")],
         capture_output=True,
         text=True,
     )
-    # конвертер не падает с ненулевым кодом даже при пропаже файла — ловим
-    # по его визитке «Готово:» в выводе
+    # конвертер не падает с ненулевым кодом даже при пропаже файла —
+    # ошибка ловится по строке «Готово:» в его выводе
     if conv.returncode != 0 or "Готово:" not in conv.stdout:
         if conv.stdout:
             print(conv.stdout)
@@ -98,6 +99,16 @@ ROOT_MENU = [
     (("кредиты",), messages.MENU_CREDITS, "кредиты"),
     (("справка", "help"), messages.MENU_HELP, "справка"),
 ]
+
+CREDITS_MENU = [
+    (("досрочка", "внести"), messages.MENU_PREPAY, "досрочка"),
+    (("обнови", "обновить"), messages.MENU_CREDITS_UPDATE, "обнови"),
+]
+
+CREDITS_DISPATCH = {
+    "досрочка": prepay.run,
+    "обнови": update.run_update,
+}
 
 CALENDAR_MENU = [
     (("запланируй", "запланировать"), messages.MENU_PLAN, "запланируй"),
@@ -130,10 +141,6 @@ JOURNAL_DISPATCH = {
 DASHBOARD_MENU = [
     (("прогноз",), messages.MENU_FORECAST_ITEM, "прогноз"),
     (("доклад",), messages.MENU_REPORT_ITEM, "доклад"),
-]
-
-CREDITS_MENU = [
-    (("обнови", "обновить"), messages.MENU_CREDITS_UPDATE, "обнови"),
 ]
 
 
@@ -179,11 +186,11 @@ def run_dashboard_menu():
 
 
 def run_credits_menu():
-    """Подменю «Кредиты» (Г.1.6г): сверка с банком после платежа."""
+    """Подменю «Кредиты» (Г.1.6г): досрочное погашение, сверка с банком."""
     cmd = cli.run_menu(None, CREDITS_MENU, messages.MENU_BACK, ("назад",))
     if cmd is None:
         return 0
-    return update.run_update(ROOT)
+    return CREDITS_DISPATCH[cmd](ROOT)
 
 
 def run_command(command):
@@ -213,6 +220,7 @@ def run_command(command):
         "редактируй",
         "правь",
         "обнови",
+        "досрочка",
     ):
         print(messages.USAGE)
         print(messages.UNKNOWN_COMMAND.format(cmd=command))
@@ -237,6 +245,8 @@ def run_command(command):
         return plan.run_edit(ROOT)
     if command == "обнови":
         return update.run_update(ROOT)
+    if command == "досрочка":
+        return prepay.run(ROOT)
     return run_dashboard(command)
 
 
