@@ -9,6 +9,7 @@ python3 src/fing.py доклад    — полный доклад §14.2
 
 import csv
 import json
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -53,8 +54,42 @@ def warn_if_stale(model, journal):
         print()
 
 
-# Меню — данные (D-043): кортежи (алиасы, подпись, значение). Рисует и
-# спрашивает один контейнер cli.run_menu; обработка — через словари-диспетчеры.
+def prepare_data():
+    """Г.1.9: автоподготовка данных перед любой командой, которая их читает.
+
+    Конвертер и валидатор запускаются автоматически; при сбое команда
+    не выполняется — вывод на устаревших или неконсистентных данных
+    недопустим. Успешная подготовка ничего не печатает: строки статуса
+    «всё в порядке» убраны в шаге Г.1.7 как информационный шум.
+    """
+    conv = subprocess.run(
+        [sys.executable, str(ROOT / "src" / "convert_user.py")],
+        capture_output=True,
+        text=True,
+    )
+    # конвертер не падает с ненулевым кодом даже при пропаже файла — ловим
+    # по его визитке «Готово:» в выводе
+    if conv.returncode != 0 or "Готово:" not in conv.stdout:
+        if conv.stdout:
+            print(conv.stdout)
+        if conv.stderr:
+            print(conv.stderr)
+        print(messages.PREPARE_FAILED)
+        return False
+    val = subprocess.run(
+        [sys.executable, str(ROOT / "src" / "validate.py")],
+        capture_output=True,
+        text=True,
+    )
+    if val.returncode != 0:
+        if val.stdout:
+            print(val.stdout)
+        if val.stderr:
+            print(val.stderr)
+        print(messages.PREPARE_FAILED)
+        return False
+    return True
+
 
 ROOT_MENU = [
     (("календарь",), messages.MENU_CALENDAR, "календарь"),
@@ -182,6 +217,8 @@ def run_command(command):
         print(messages.USAGE)
         print(messages.UNKNOWN_COMMAND.format(cmd=command))
         return 2
+    if not prepare_data():
+        return 1
     if command == "подтверди":
         return confirm.run(ROOT)
     if command == "исполнено":
