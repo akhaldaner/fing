@@ -373,10 +373,6 @@ def main() -> None:
             print(f"- {item.get('id')} ({item.get('status')}): {item.get('event')}")
         print("Расчёты продолжают работать, но расхождение стоит разобрать.")
 
-    print()
-    print("Дальше запусти:")
-    print("python3 src/validate.py")
-
 
 if __name__ == "__main__":
     main()

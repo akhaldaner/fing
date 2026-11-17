@@ -44,16 +44,19 @@ def _ask_date(prompt, bad_message, default=None, must_be_after=None):
     while True:
         raw = input(prompt).strip()
         if not raw and default is not None:
-            return default
+            value = default
+            break
         try:
-            value = date.fromisoformat(raw)
+            value = date.fromisoformat(raw).isoformat()
         except ValueError:
             print(bad_message)
             continue
-        if must_be_after is not None and value.isoformat() <= must_be_after:
+        if must_be_after is not None and value <= must_be_after:
             print(bad_message)
             continue
-        return value.isoformat()
+        break
+    print(messages.UPDATE_ACCEPTED.format(value=_d(value)))
+    return value
 
 
 def _ask_next_payment_date(credit):
@@ -64,11 +67,16 @@ def _ask_next_payment_date(credit):
             messages.UPDATE_NEXT_DATE_PROMPT.format(no=credit.no, proposal=proposal)
         ).strip()
         if not raw:
-            return proposal
+            value = proposal
+            break
         try:
-            return date.fromisoformat(raw).isoformat()
+            value = date.fromisoformat(raw).isoformat()
         except ValueError:
             print(messages.UPDATE_NEXT_DATE_BAD)
+            continue
+        break
+    print(messages.UPDATE_ACCEPTED.format(value=_d(value)))
+    return value
 
 
 def _apply_updates(lines, updates):
@@ -100,7 +108,7 @@ def _review_updates(updates):
         total = sum((b for _, b, _ in updates), Decimal("0.00"))
         print(messages.UPDATE_REVIEW_TOTAL.format(total=fmt(money(total))))
         print(messages.UPDATE_REVIEW_OPTIONS)
-        raw = input("команда: ").strip()
+        raw = input(messages.COMMAND_PROMPT).strip()
         if raw == "1":
             return updates, total
         if raw == "0":
@@ -182,7 +190,7 @@ def _run_update(root):
     estimate = debt.estimate_interest(lines, prev_as_of, snap)
     interest = _ask_money(
         messages.UPDATE_INTEREST_PROMPT.format(
-            as_of=_d(prev_as_of), estimate=fmt(money(estimate))
+            as_of=_d(prev_as_of), new=_d(snap), estimate=fmt(money(estimate))
         ),
         messages.UPDATE_INTEREST_BAD,
         allow_empty=True,
