@@ -10,7 +10,7 @@ import re
 from collections import namedtuple
 import calendar
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import confirm
 
 FRESHNESS_PARAM = "DebtFreshness"
@@ -460,3 +460,70 @@ def aggregate_payment(lines):
             nearest = when
         total += _money(cells[2])
     return AggregatePayment(nearest, total)
+
+
+def parse_rate(raw):
+    """Ставка из ячейки: «12%» → Decimal(12); пусто или мусор → None."""
+    try:
+        return _money(raw.strip().rstrip("%"))
+    except (InvalidOperation, AttributeError):
+        return None
+
+
+def parse_priority(no):
+    """Первая цифра имени — приоритет очереди. Цифры нет → None."""
+    digits = ""
+    for ch in no.strip():
+        if ch.isdigit():
+            digits += ch
+        elif digits:
+            break
+    return int(digits) if digits else None
+
+
+def _active_credit_cells(lines):
+    """Ячейки активных кредитов — общий фильтр функций очереди."""
+    return [
+        cells
+        for _, cells in _credit_rows(lines)
+        if len(cells) > 7 and cells[7].strip().upper() == "ACTIVE"
+    ]
+
+
+def suggested_priority_order(lines):
+    """Выгодный порядок погашения (чистая функция): ставка по убыванию,
+    при равных ставках — меньший остаток первым (раньше освобождается
+    платёж). Ставка неизвестна — в конец очереди. Возвращает список
+    кортежей (имя, ставка, остаток) в новом порядке."""
+    keyed = [
+        (cells[0], parse_rate(cells[3]), _money(cells[1]))
+        for cells in _active_credit_cells(lines)
+    ]
+    keyed.sort(key=lambda item: (item[1] is None, -(item[1] or Decimal("0")), item[2]))
+    return keyed
+
+
+def current_priority_order(lines):
+    """Текущая очередь: пронумерованные по приоритету, без цифры —
+    как в файле, после всех пронумерованных."""
+    rows = [
+        (cells[0], parse_priority(cells[0])) for cells in _active_credit_cells(lines)
+    ]
+    numbered = sorted((p, no) for no, p in rows if p is not None)
+    tail = [no for no, p in rows if p is None]
+    return [no for _, no in numbered] + tail
+
+
+def apply_priority_order(lines, ordered_names):
+    """Переписать No кредитов очередью: первому — приоритет 1 (писарь).
+    Чистая функция: новый список строк, исходник не тронут (D-010)."""
+    result = lines[:]
+    positions = {cells[0]: i for i, cells in _credit_rows(lines)}
+    for n, name in enumerate(ordered_names, start=1):
+        i = positions.get(name)
+        if i is None:
+            continue
+        cells = confirm.fields(result[i])
+        cells[0] = f"{n} приоритет в очереди на досрочное погашение"
+        result[i] = "| " + " | ".join(cells) + " |"
+    return result

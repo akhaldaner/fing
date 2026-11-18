@@ -293,13 +293,37 @@ def _run_update(root):
                 print(messages.UPDATE_PLAN_ADDED)
                 print(f"  {new_line.strip()}")
             # агрегат MODEL = подтвержденные банком числа (чинит дрейф даты)
+            # якорь ### 4.1: параметры живут в главной таблице MODEL, запись
+            # в ### 4.3 плодила дубль поля (трофей репетиции 18.11)
             lines2 = debt.apply_edits(
                 lines2,
                 [
-                    ("### 4.3", "DebtAggregateNextPaymentDate", agg.date),
-                    ("### 4.3", "DebtAggregateMonthlyPayment", str(money(agg.total))),
+                    ("### 4.1", "DebtAggregateNextPaymentDate", agg.date),
+                    ("### 4.1", "DebtAggregateMonthlyPayment", str(money(agg.total))),
                 ],
             )
+        # Приоритеты: выгодный порядок предлагаем, по подтверждении пишем
+        suggested = debt.suggested_priority_order(lines2)
+        suggested_names = [no for no, _, _ in suggested]
+        if suggested_names != debt.current_priority_order(lines2):
+            print(messages.PRIORITY_PROPOSAL_HEADER)
+            for n, (no, rate, balance) in enumerate(suggested, start=1):
+                rate_text = f"{rate}%" if rate is not None else "неизвестна"
+                print(
+                    messages.PRIORITY_PROPOSAL_LINE.format(
+                        n=n, name=no, rate=rate_text, balance=fmt(money(balance))
+                    )
+                )
+            while True:
+                raw = input(messages.PRIORITY_CONFIRM_PROMPT).strip().lower()
+                if raw in ("да", "д", "yes", "y"):
+                    lines2 = debt.apply_priority_order(lines2, suggested_names)
+                    print(messages.PRIORITY_ASSIGNED)
+                    break
+                if raw in ("нет", "н", "no", "n"):
+                    print(messages.PRIORITY_DECLINED)
+                    break
+                print(messages.PRIORITY_CONFIRM_BAD)
         print(
             messages.UPDATE_FRESH.format(
                 diff=fmt(money(result.difference)),
