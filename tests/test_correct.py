@@ -15,7 +15,7 @@ import correct  # noqa: E402
 import entry  # noqa: E402
 from unittest.mock import MagicMock, patch  # noqa: E402
 
-# Исходная операция: REG −1500 ₽ «Еда» 10.01.2027, баланс после нее 10000.
+# Исходная операция: REG −1500 ₽ 'Еда' 10.01.2027, баланс после нее 10000.
 ORIG = [
     "SYN-001",
     "2027-01-10",
@@ -39,7 +39,7 @@ def cells(line):
 
 
 class ReverseNewTest(unittest.TestCase):
-    """§17-20: корректировка по ID — reverse+new, нетто корректный, Ref указан."""
+    """§17-20: корректировка по ID - reverse+new, нетто корректный, Ref указан."""
 
     def test_reverse_negates_original(self):
         """reverse: противоположный знак, те же тип/сумма/дата,
@@ -62,7 +62,7 @@ class ReverseNewTest(unittest.TestCase):
         self.assertEqual(new[11], "SYN-001")
 
     def test_pair_net_effect_is_corrected_amount(self):
-        """§17-20 «нетто корректный»: reverse(+1500) + new(−800) = −800."""
+        """§17-20 'нетто корректный': reverse(+1500) + new(−800) = −800."""
         rev = cells(correct.reverse_line(ORIG, "SYN-C1"))
         new = cells(correct.corrected_line(ORIG, "SYN-C2", Decimal("800")))
         net = Decimal(rev[6]) - Decimal(new[6])  # +1500 и −800
@@ -70,14 +70,14 @@ class ReverseNewTest(unittest.TestCase):
         self.assertEqual(Decimal(new[6]), Decimal("800.00"))
 
     def test_income_reverse_flips_to_minus(self):
-        """Доход исправляется так же: reverse со знаком «−»."""
+        """Доход исправляется так же: reverse со знаком '−'."""
         orig = [
             "SYN-002",
             "2027-01-10",
             "+",
             "INCOME",
             "зарплата",
-            "—",
+            "-",
             "50000.00",
             "",
             "",
@@ -92,7 +92,7 @@ class ReverseNewTest(unittest.TestCase):
 
 
 class ReclassLineTest(unittest.TestCase):
-    """§17-36: RECLASS CAT_A→CAT_B — EffCategory = новая, Amount = 0,
+    """§17-36: RECLASS CAT_A→CAT_B - EffCategory = новая, Amount = 0,
     Balance не меняется."""
 
     def test_reclass_line_format(self):
@@ -108,7 +108,7 @@ class ReclassLineTest(unittest.TestCase):
 
 
 class FindRowTest(unittest.TestCase):
-    """Поиск исходной строки и защита от «исправления исправления»."""
+    """Поиск исходной строки и защита от 'исправления исправления'."""
 
     def test_find_row_by_id(self):
         line = entry.build_line(
@@ -127,7 +127,7 @@ class FindRowTest(unittest.TestCase):
         self.assertIsNone(correct.find_row([line], "SYN-GHOST"))
 
     def test_is_correction_guard(self):
-        """Строка с Ref — корректировка: guard ловит ее."""
+        """Строка с Ref - корректировка: guard ловит ее."""
         plain = entry.build_line(
             row_id="SYN-001",
             day="2027-01-10",
@@ -152,7 +152,7 @@ class FindRowTest(unittest.TestCase):
         self.assertTrue(correct.is_correction(confirm.fields(fixed)))
 
 
-# Исходная STOCK: −1500 ₽ «Уход», 30 дней с 01.11.2027 (подписка).
+# Исходная STOCK: −1500 ₽ 'Уход', 30 дней с 01.11.2027 (подписка).
 ORIG_STOCK = [
     "SYN-101",
     "2027-11-01",
@@ -175,7 +175,7 @@ class StockPeriodFixPairTest(unittest.TestCase):
 
     def test_restate_pair(self):
         """30d → 60d: new = полная сумма, исходный Start, новый период;
-        нетто-таяние 25 ₽/день на всем окне — прошлое не искажается."""
+        нетто-таяние 25 ₽/день на всем окне - прошлое не искажается."""
         pair = correct.stock_period_fix_pair(ORIG_STOCK, "SYN-C1", "SYN-C2", 60)
         rev, new = (cells(line) for line in pair)
         self.assertEqual(rev[2], "+")  # знак против исходного
@@ -188,14 +188,14 @@ class StockPeriodFixPairTest(unittest.TestCase):
         self.assertEqual(new[11], "SYN-101")
 
     def test_same_period_refused(self):
-        """Новый период совпадает со старым — None, исправлять нечего."""
+        """Новый период совпадает со старым - None, исправлять нечего."""
         self.assertIsNone(
             correct.stock_period_fix_pair(ORIG_STOCK, "SYN-C1", "SYN-C2", 30)
         )
 
 
 class HasCorrectionTest(unittest.TestCase):
-    """Б.6: одна правка на строку — повтор запрещен (§9.7)."""
+    """Б.6: одна правка на строку - повтор запрещен (§9.7)."""
 
     def test_finds_correction_by_ref(self):
         rev = correct.reverse_line(ORIG_STOCK, "SYN-C1")
@@ -206,10 +206,10 @@ class HasCorrectionTest(unittest.TestCase):
 
 
 class CorrectionGuardsTest(unittest.TestCase):
-    """Протокол №1 / С7: страж «одна правка на строку» и плейсхолдер «-»."""
+    """Протокол №1 / С7: страж 'одна правка на строку' и плейсхолдер '-'."""
 
     def setUp(self):
-        # П-04: отказ «уже есть корректировка» печатается в stdout —
+        # П-04: отказ 'уже есть корректировка' печатается в stdout -
         # прячем, чтобы вывод прогона оставался чистым.
         self._out = contextlib.redirect_stdout(io.StringIO())
         self._out.__enter__()
@@ -218,13 +218,13 @@ class CorrectionGuardsTest(unittest.TestCase):
         self._out.__exit__(None, None, None)
 
     def test_dash_ref_is_not_correction(self):
-        """Ref «-» — пустой заполнитель, строка исходная (баг С7)."""
+        """Ref '-' - пустой заполнитель, строка исходная (баг С7)."""
         orig = ORIG.copy()
         orig[11] = "-"
         self.assertFalse(correct.is_correction(orig))
 
     def test_second_fix_refused(self):
-        """Повторное «исправь» той же строки — отказ до ввода суммы (§9.7)."""
+        """Повторное 'исправь' той же строки - отказ до ввода суммы (§9.7)."""
         orig_line = entry.build_line(
             row_id="SYN-001",
             day="2027-01-10",
@@ -246,7 +246,7 @@ class CorrectionGuardsTest(unittest.TestCase):
         self.assertEqual(rc, 1)
 
     def test_reclass_after_fix_refused(self):
-        """Перекласс уже исправленной строки — отказ (§9.7)."""
+        """Перекласс уже исправленной строки - отказ (§9.7)."""
         orig_line = entry.build_line(
             row_id="SYN-001",
             day="2027-01-10",

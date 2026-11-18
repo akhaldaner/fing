@@ -4,8 +4,8 @@
 (§11.3), solvency simulation (§11.3.1), SurvivalFloor (§11.4).
 
 Допущения (зафиксированы в ЖУРНАЛЕ): CommittedCash = 0 → AvailableCash =
-ReportedBalance; Current_Floor — минимум траектории без living_need до
-ближайшего дохода. Деньги — только Decimal, округление только на выводе.
+ReportedBalance; Current_Floor - минимум траектории без living_need до
+ближайшего дохода. Деньги - только Decimal, округление только на выводе.
 """
 
 from datetime import timedelta
@@ -20,9 +20,9 @@ def available_cash(reported_balance):
 
 
 def days_range(start, end):
-    """Все даты от start до end включительно — отдает по одной, не список.
+    """Все даты от start до end включительно - отдает по одной, не список.
 
-    yield — генератор: цикл for получает даты лениво, по мере надобности.
+    yield - генератор: цикл for получает даты лениво, по мере надобности.
     """
     day = start
     while day <= end:
@@ -77,7 +77,7 @@ def emergency_boundary_set(by_date, start_day, h_emergency):
 
 
 def emergency_segments(by_date, start_day, h_emergency):
-    """§11.2: каждая дата границы — однодневный сегмент [d,d]; склейка запрещена."""
+    """§11.2: каждая дата границы - однодневный сегмент [d,d]; склейка запрещена."""
     segments = []
     cursor = start_day
     for d in emergency_boundary_set(by_date, start_day, h_emergency):
@@ -91,7 +91,7 @@ def emergency_segments(by_date, start_day, h_emergency):
 
 
 def _future_required(by_date, after_day, h_emergency):
-    """§11.3: резерв под будущие обязательства — net и timing, строго до H_emergency."""
+    """§11.3: резерв под будущие обязательства - net и timing, строго до H_emergency."""
     future_incomes = Decimal("0")
     future_outflows = Decimal("0")
     timing_future_required = Decimal("0")
@@ -103,7 +103,7 @@ def _future_required(by_date, after_day, h_emergency):
         future_incomes += early + regular
         future_outflows += -(
             scheduled + deferred
-        )  # обязательства — положительной суммой
+        )  # обязательства - положительной суммой
         # timing: обычный доход не закрывает обязательство до него того же дня
         running += early
         running += scheduled
@@ -131,7 +131,7 @@ def emergency_caps(
 ):
     """§11.3: детерминированные фазовые лимиты по каноническим сегментам.
 
-    need_fn(day) -> Decimal — живая потребность дня (из consumption).
+    need_fn(day) -> Decimal - живая потребность дня (из consumption).
     Возвращает список объектов сегментов (EmergencySegmentObject, §11.6).
     """
     records = []
@@ -196,7 +196,7 @@ def emergency_caps(
 
 
 def solvency_simulation(by_date, start_day, h_emergency, records, need_fn):
-    """§11.3.1: внутренняя проверка — траты min(living_need, cap) не уводят в минус.
+    """§11.3.1: внутренняя проверка - траты min(living_need, cap) не уводят в минус.
 
     Публикуем caps нельзя, если min_cash_after_scheduled или min_day_min < 0.
     """

@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]  # корень проекта (папка fing)
 sys.path.insert(0, str(ROOT / "src"))  # чтобы видеть модули src/
 
-import forecast  # noqa: E402  (импорт ниже sys.path — норма для тестов)
+import forecast  # noqa: E402  (импорт ниже sys.path - норма для тестов)
 
 TOLERANCE = Decimal("0.01")  # как arithmetic_residual_tolerance в MODEL
 
@@ -42,11 +42,11 @@ class IntradayOrderTest(unittest.TestCase):
     """§17-7, 8, 9: порядок операций внутри дня по §10.3.
 
     Во всех трех тестах: баланс 2000, расход -1000, доход +5000.
-    Меняется только порядок применения — меняется day_min.
+    Меняется только порядок применения - меняется day_min.
     """
 
     def test_obligation_before_income_by_default(self):
-        """§17-7: обязательство и доход в один день без флага —
+        """§17-7: обязательство и доход в один день без флага -
         худший момент считает обязательство до дохода."""
         events = [
             event(DAY1, "ESSENT", "-1000"),
@@ -58,7 +58,7 @@ class IntradayOrderTest(unittest.TestCase):
         self.assertEqual(row["cash_close"], Decimal("6000"))
 
     def test_pay_after_income_flag(self):
-        """§17-8: pay_after_income=true — обязательство применяется
+        """§17-8: pay_after_income=true - обязательство применяется
         после доходов дня."""
         events = [
             event(DAY1, "ESSENT", "-1000", flag="pay_after_income=true"),
@@ -70,7 +70,7 @@ class IntradayOrderTest(unittest.TestCase):
         self.assertEqual(row["day_min"], Decimal("2000"))
 
     def test_early_confirmed_income_flag(self):
-        """§17-9: income_timing=EARLY_CONFIRMED — доход применяется
+        """§17-9: income_timing=EARLY_CONFIRMED - доход применяется
         до обязательств дня."""
         events = [
             event(DAY1, "ESSENT", "-1000"),
@@ -83,7 +83,7 @@ class IntradayOrderTest(unittest.TestCase):
 
 
 class WorstDateTest(unittest.TestCase):
-    """§17-69: равные минимумы на двух датах — WorstDate = самая ранняя."""
+    """§17-69: равные минимумы на двух датах - WorstDate = самая ранняя."""
 
     def test_equal_minima_earliest_day_wins(self):
         """День 2 (расход -500) и день 3 (доход +3000 без флага) имеют
@@ -123,7 +123,7 @@ class ArithmeticCheckTest(unittest.TestCase):
         self.assertTrue(passed)
 
     def test_tampered_close_fails(self):
-        """Подделали cash_close последнего дня на +10 — самопроверка FAIL:
+        """Подделали cash_close последнего дня на +10 - самопроверка FAIL:
         это доказывает, что §10.7 реально считает, а не пропускает все."""
         ws = worksheet_for(self._three_day_events(), DAY1, 3)
         ws[-1]["cash_close"] += Decimal("10")
@@ -137,14 +137,14 @@ class CashbackNotInForecastTest(unittest.TestCase):
     """§17-30: бонусы не участвуют в рублевом прогнозе."""
 
     def test_info_event_not_a_flow(self):
-        """INFO нет среди FLOW_TYPES — событие-кэшбэк даже
+        """INFO нет среди FLOW_TYPES - событие-кэшбэк даже
         с lifecycle=CONFIRMED не входит в денежный поток."""
         events = [event(DAY1, "INFO", "0")]
         self.assertEqual(forecast.active_events(events), [])
 
     def test_cashback_field_does_not_move_cash(self):
         """Поле cashback в событии игнорируется расчетом: деньги двигает
-        только amount. Огромный «бонусный счет» не спасает от расхода."""
+        только amount. Огромный 'бонусный счет' не спасает от расхода."""
         events = [event(DAY1, "ESSENT", "-100")]
         events[0]["cashback"] = "99999"
         row = worksheet_for(events, DAY1, 1)[0]

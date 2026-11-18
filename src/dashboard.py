@@ -1,8 +1,8 @@
 """Дашборд по §14 спецификации FING_CORE.
 
-gather() — собирает все показатели из готовых модулей (один проход по данным);
-quick_dashboard() — быстрый дашборд §14.1, выводится по умолчанию.
-Все строки — из messages.py; деньги — Decimal, округление только на выводе.
+gather() - собирает все показатели из готовых модулей (один проход по данным);
+quick_dashboard() - быстрый дашборд §14.1, выводится по умолчанию.
+Все строки - из messages.py; деньги - Decimal, округление только на выводе.
 """
 
 from datetime import date, timedelta
@@ -28,17 +28,17 @@ def fmt(value):
     """Строка для печати: 2 знака, тысячи пробелом (549 142.73).
 
     Чистое представление: не считает, только показывает. Контракт:
-    вызывается только как fmt(money(x)) — округление делает money()."""
+    вызывается только как fmt(money(x)) - округление делает money()."""
     return f"{value:,.2f}".replace(",", " ")
 
 
 def latest_cashback(journal):
     """Последний зафиксированный снимок бонусного счета (§9.2, DS-16).
 
-    Пустая Cashback — «не зафиксировано», а не ноль: такая строка не
+    Пустая Cashback - 'не зафиксировано', а не ноль: такая строка не
     затирает предыдущий снимок (§17-30: пустой не наследуется
     принудительно). Возвращает (Decimal, дата-строка); если снимков
-    нет — (0, "").
+    нет - (0, "").
     """
     cashback, cashback_date = Decimal("0"), ""
     for row in journal:
@@ -48,15 +48,15 @@ def latest_cashback(journal):
     return cashback, cashback_date
 
 
-# Типы календаря, резервирующие деньги (R-DEF-08; INCOME — нет)
+# Типы календаря, резервирующие деньги (R-DEF-08; INCOME - нет)
 MANDATORY_TYPES = {"ESSENT", "DEBT", "ONEOFF"}
 
 
 def reserved_outflows(events, start_day, h_day):
     """Б.5 / R-DEF-08: сколько денег в окне прогноза уже зарезервировано
-    живыми обязательствами. На вход — только активные события (активность
-    отбирает forecast.active_events: PLANNED/CONFIRMED, TENTATIVE — нет).
-    Суммы расходов в календаре отрицательные — берется модуль."""
+    живыми обязательствами. На вход - только активные события (активность
+    отбирает forecast.active_events: PLANNED/CONFIRMED, TENTATIVE - нет).
+    Суммы расходов в календаре отрицательные - берется модуль."""
     total = Decimal("0")
     for row in events:
         if row.get("type", "").strip() not in MANDATORY_TYPES:
@@ -68,9 +68,9 @@ def reserved_outflows(events, start_day, h_day):
 
 
 def overdue_risks(events, worksheet):
-    """Б.5: ESSENT/DEBT, чей день в worksheet уходит в минус по day_min —
+    """Б.5: ESSENT/DEBT, чей день в worksheet уходит в минус по day_min -
     риск просрочки платежа. Возвращает список кортежей (событие, строка дня);
-    пусто — рисков нет. Событие вне окна (нет строки дня) пропускается."""
+    пусто - рисков нет. Событие вне окна (нет строки дня) пропускается."""
     by_day = {row["date"]: row for row in worksheet}
     risks = []
     for row in events:
@@ -101,16 +101,16 @@ def print_overdue_risks(risks):
 def money_until_income(available, by_date, need_fn, start_day, income_date):
     """Б.7: распределение денег до следующего дохода (чистая функция).
 
-    Обязательства — активные ESSENT/DEBT/ONEOFF от start_day до дохода
-    включительно; жизнь — сумма living_need за те же дни; остаток =
-    available − обязательства − жизнь (отрицательный — не хватает)."""
+    Обязательства - активные ESSENT/DEBT/ONEOFF от start_day до дохода
+    включительно; жизнь - сумма living_need за те же дни; остаток =
+    available − обязательства − жизнь (отрицательный - не хватает)."""
     obligations = Decimal("0")
     living = Decimal("0")
     for day in emergency.days_range(start_day, income_date):
         rows = by_date.get(day.isoformat(), [])
         if day == income_date:
             # день дохода: только то, что платится ДО поступления;
-            # события с флагом «после дохода» (§10.3) не входят
+            # события с флагом 'после дохода' (§10.3) не входят
             _early, scheduled, _regular, _deferred = forecast.split_day(rows)
             obligations += abs(scheduled)
         else:
@@ -136,12 +136,12 @@ def pillow_status(pillow, minimum, optimal):
 
 
 def envelope_split(available, obligations, living, pil_min, pil_opt):
-    """Б.8: раскладка счета по конвертам — чистая функция.
+    """Б.8: раскладка счета по конвертам - чистая функция.
 
     Водопад: обязательства → жизнь → подушка (до оптимума) → свободно.
     Возвращает: needed (обязательства + жизнь), left (остаток после нужд;
-    отрицательный — не хватает), pillow (часть остатка под подушку),
-    free (сверх подушки), status подушки ('none' — остатка нет)."""
+    отрицательный - не хватает), pillow (часть остатка под подушку),
+    free (сверх подушки), status подушки ('none' - остатка нет)."""
     needed = obligations + living
     left = available - needed
     if left <= 0:
@@ -165,7 +165,7 @@ def envelope_split(available, obligations, living, pil_min, pil_opt):
 
 def blocker_advice(gate, h_emergency):
     """Б.7: блокер досрочки человеческим языком, с ближайшим шагом;
-    None — блокеров нет."""
+    None - блокеров нет."""
     if gate == "HG-01":
         return messages.BLOCKER_ADVICE_HG01
     if gate == "HG-02":
@@ -248,7 +248,7 @@ def gather(model, journal, calendar_rows, credits_rows):
     debt_total = sum(
         (Decimal((r.get("balance") or "0").strip()) for r in active), Decimal("0")
     )
-    # Б.9: очередь с остатками — «№5 (25 190.46 ₽) → ...»; порядок строк = приоритеты
+    # Б.9: очередь с остатками - '№5 (25 190.46 ₽) → ...'; порядок строк = приоритеты
     queue = " → ".join(
         f"№{(r.get('no') or '').strip()} "
         f"({fmt(money(Decimal((r.get('balance') or '0').strip())))} ₽)"
@@ -256,7 +256,7 @@ def gather(model, journal, calendar_rows, credits_rows):
     )
     target_floor = next_regular + l_norm_total / 2  # R-DEF-11 (активные кредиты)
 
-    # Б.5: бронь обязательств (R-DEF-08) и риски просрочки — чистые функции
+    # Б.5: бронь обязательств (R-DEF-08) и риски просрочки - чистые функции
     reserved = reserved_outflows(events, start, h_forecast)
     overdue = overdue_risks(events, worksheet)
 
@@ -303,8 +303,8 @@ def gather(model, journal, calendar_rows, credits_rows):
 def first_failed_gate(model, em_active):
     """§12.1: первый проваленный hard gate по приоритету.
 
-    Допущения (ЖУРНАЛ): HG-00 — dashboard запускается только после PASS
-    validate.py; HG-03 — открытых HIGH в слое D нет; HG-06 неприменим без
+    Допущения (ЖУРНАЛ): HG-00 - dashboard запускается только после PASS
+    validate.py; HG-03 - открытых HIGH в слое D нет; HG-06 неприменим без
     запроса досрочки конкретного кредита.
     """
     if model.get("debt_freshness", "").upper() == "STALE":
@@ -324,10 +324,10 @@ def max_prepay_possible(current_floor, next_regular, pillow_worst, pil_safe, gat
 
 
 def print_envelope_block(ctx, model, plan, prepay_day):
-    """Б.8: конверты — обязательства, жизнь, подушка, свободно.
+    """Б.8: конверты - обязательства, жизнь, подушка, свободно.
 
-    Пороги подушки — как в Б.7: минимум = pil_critical, оптимум = target_floor
-    (R-DEF-11). Одно «свободно» вместо конкурирующих сумм."""
+    Пороги подушки - как в Б.7: минимум = pil_critical, оптимум = target_floor
+    (R-DEF-11). Одно 'свободно' вместо конкурирующих сумм."""
     split = envelope_split(
         ctx["available"],
         plan["obligations"],
@@ -350,7 +350,7 @@ def print_envelope_block(ctx, model, plan, prepay_day):
     for label, amount in rows:
         print(f"  {label:32s} {fmt(money(amount))} ₽")
     if split["left"] < 0:
-        # конверты не сходятся — подушка и «свободно» не выводятся вовсе
+        # конверты не сходятся - подушка и 'свободно' не выводятся вовсе
         print(
             messages.MONEY_SHORTAGE.format(
                 amount=fmt(money(-split["left"])),
@@ -382,13 +382,13 @@ def print_envelope_block(ctx, model, plan, prepay_day):
 
 
 def monthly_rollout(worksheet, target_floor):
-    """Б.9: «Что дальше» — помесячная раскладка по конвертам (чистая функция).
+    """Б.9: 'Что дальше' - помесячная раскладка по конвертам (чистая функция).
 
     Агрегирует daily worksheet: доходы (early+regular), обязательные
-    платежи (|scheduled|+|deferred| — ESSENT/DEBT/ONEOFF, как в конвертах),
+    платежи (|scheduled|+|deferred| - ESSENT/DEBT/ONEOFF, как в конвертах),
     жизнь (living_need), остаток на последний день месяца в горизонте,
     избыток сверх подушки (target_floor, только положительный).
-    truncated — месяц обрезан концом прогноза (последнее событие календаря).
+    truncated - месяц обрезан концом прогноза (последнее событие календаря).
     """
     months = {}
     order = []
@@ -429,8 +429,8 @@ def monthly_rollout(worksheet, target_floor):
 
 
 def print_next_section(ctx):
-    """Б.9: печать «Что дальше» — месяцы до конца прогноза; обрезанный
-    горизонтом месяц помечен, «Сверх подушки» — только положительное."""
+    """Б.9: печать 'Что дальше' - месяцы до конца прогноза; обрезанный
+    горизонтом месяц помечен, 'Сверх подушки' - только положительное."""
     print(f"\n=== {messages.SECTION_NEXT} ===")
     print(messages.NEXT_NOTE)
     first = date.fromisoformat(ctx["worksheet"][0]["date"])
@@ -456,7 +456,7 @@ def print_next_section(ctx):
 
 def even_daily_cap(caps, start_day, income_date):
     """Усредненный дневной лимит до дохода (решение 17.11): сумма бюджетов
-    сегментов, поделенная на все дни окна — вниз до 1 ₽ (D-002). Сегменты
+    сегментов, поделенная на все дни окна - вниз до 1 ₽ (D-002). Сегменты
     §11.2 остаются машинными; человеку выходит одно число."""
     total_days = (income_date - start_day).days + 1
     spendable = sum(
@@ -472,7 +472,7 @@ def even_daily_cap(caps, start_day, income_date):
 
 def print_worst_day_advice(ctx):
     """Б.7: минус по кассе при норме трат. Лимит печатается здесь, только
-    если аварийный режим не активен — иначе его печатает блок режима,
+    если аварийный режим не активен - иначе его печатает блок режима,
     чтобы число не дублировалось (решение 17.11)."""
     d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
     print(
@@ -490,7 +490,7 @@ def print_worst_day_advice(ctx):
             )
         )
     else:
-        # свободного бюджета нет вовсе — минус делает жизнь, не обязательства
+        # свободного бюджета нет вовсе - минус делает жизнь, не обязательства
         print(
             messages.EMERGENCY_ZERO_BUDGET.format(
                 date=d_str, income=f"{ctx['income_date']:%d.%m.%Y}"
@@ -499,8 +499,8 @@ def print_worst_day_advice(ctx):
 
 
 def print_emergency_instructions(ctx):
-    """Б.7: аварийный режим — одно число: усредненный дневной лимит до
-    конца режима (сегменты §11.2 — машинные, решение 17.11). Лимиты не
+    """Б.7: аварийный режим - одно число: усредненный дневной лимит до
+    конца режима (сегменты §11.2 - машинные, решение 17.11). Лимиты не
     публикуем, если solvency-проверка не сошлась (D-014)."""
     d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
     print(
@@ -509,7 +509,7 @@ def print_emergency_instructions(ctx):
         )
     )
     if not ctx["sim"]["passed"]:
-        # лимиты построены, но траектория все равно в минус —
+        # лимиты построены, но траектория все равно в минус -
         # причина структурная (обязательства vs доход), не в данных
         print(
             messages.EMERGENCY_STRUCTURAL_FAIL.format(
@@ -537,8 +537,8 @@ def print_emergency_instructions(ctx):
 
 
 def quick_dashboard(ctx, model):
-    """Быстрый дашборд §14.1 — человеческий слой (Б.7): без кодов и
-    шифровок; каждое предупреждение — с ближайшим шагом."""
+    """Быстрый дашборд §14.1 - человеческий слой (Б.7): без кодов и
+    шифровок; каждое предупреждение - с ближайшим шагом."""
     gate = first_failed_gate(model, ctx["em_active"])
     pil_safe = Decimal(model["pil_safe"])
     max_prepay = max_prepay_possible(
@@ -571,7 +571,13 @@ def quick_dashboard(ctx, model):
     print(f"{messages.PREPAY_STATUS}: {prepay_status}")
     print(f"{messages.PREPAY_CORE_LIMIT}: {fmt(money(max_prepay))} ₽")
     advice = blocker_advice(gate, ctx["h_emergency"])
-    print(f"{messages.PREPAY_BLOCKER}: {advice or messages.BLOCKER_NONE}")
+    if advice:
+        shown = advice
+    elif max_prepay <= 0:
+        shown = messages.BLOCKER_NO_MONEY
+    else:
+        shown = messages.BLOCKER_NONE
+    print(f"{messages.PREPAY_BLOCKER}: {shown}")
 
     if ctx["em_active"]:
         print_emergency_instructions(ctx)
@@ -638,10 +644,10 @@ def _first_payment_dates(by_date, start_day):
 
 
 def full_report(ctx, model):
-    """Полный дашборд §14.2 — доклад (Б.9).
+    """Полный дашборд §14.2 - доклад (Б.9).
 
     Структура: конверты и предупреждения (тот же слой, что в прогнозе),
-    жизнь текущего месяца, «Что дальше» — помесячная раскладка до конца
+    жизнь текущего месяца, 'Что дальше' - помесячная раскладка до конца
     прогноза, долги, проблемы, футер (нормы дня, бонус)."""
     gate = first_failed_gate(model, ctx["em_active"])
     max_prepay = max_prepay_possible(

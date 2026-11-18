@@ -1,8 +1,8 @@
 """Кредитный домен (Фаза Г): свежесть портфеля, true-up, очередь P1.
 
-Г.1: set_freshness — после DEBT-события портфель становится STALE (§8.1,
+Г.1: set_freshness - после DEBT-события портфель становится STALE (§8.1,
 R-CREDIT-01) без ручной правки MODEL (D-007). Чистые функции (D-010):
-на вход — данные, на выход — результат; ввода-вывода и диска нет,
+на вход - данные, на выход - результат; ввода-вывода и диска нет,
 тестируются напрямую (tests/test_debt.py).
 """
 
@@ -24,12 +24,12 @@ def _is_separator(cells):
 def set_freshness(lines, value):
     """Заменить (или добавить) параметр DebtFreshness в блоке ### 4.1 MODEL.
 
-    На вход — список строк исходника user_data.md; на выход — новый список
+    На вход - список строк исходника user_data.md; на выход - новый список
     строк (исходный не меняем, D-010). Параметр ищется только в ### 4.1:
     первая ячейка строки таблицы == 'DebtFreshness'; одноименное поле в
-    других подблоках (### 4.4 и т.п.) не трогаем. Строки нет — добавляем
+    других подблоках (### 4.4 и т.п.) не трогаем. Строки нет - добавляем
     в конец таблицы параметров (ручные правки запрещены, D-007). Подблока
-    нет — исходник возвращается без изменений: свежесть все равно станет
+    нет - исходник возвращается без изменений: свежесть все равно станет
     STALE дефолтом конвертера (D-037), прогноз не исказится.
     """
     target = None  # индекс строки с параметром
@@ -101,13 +101,13 @@ def roll_forward(
     draws="0.00",
     bank="0.00",
 ):
-    """§8.4.1 DebtRollForwardFunction: вход — строки, выход — результат.
+    """§8.4.1 DebtRollForwardFunction: вход - строки, выход - результат.
 
     basis говорит, прошлый снимок до или после последнего платежа:
-    AFTER_PAYMENT — платеж уже сидит в остатке, не трогаем;
-    BEFORE_PAYMENT — платежа еще не было, вычитаем его из ожидаемого.
+    AFTER_PAYMENT - платеж уже сидит в остатке, не трогаем;
+    BEFORE_PAYMENT - платежа еще не было, вычитаем его из ожидаемого.
     Без basis формулу применять запрещено спекой: expected=None,
-    freshness=NEEDS_INPUT — система честно просит данных, не угадывает.
+    freshness=NEEDS_INPUT - система честно просит данных, не угадывает.
     """
     prev = _money(previous)
     basis = (basis or "").strip().upper()
@@ -134,10 +134,10 @@ def roll_forward(
 def set_rollforward(lines, fields):
     """Записать поля снимка в ### 4.4 DebtRollForward (стиль set_freshness).
 
-    fields — словарь {имя поля: значение}. Существующие поля обновляются
+    fields - словарь {имя поля: значение}. Существующие поля обновляются
     на месте, отсутствующие добавляются в конец таблицы 4.4. Другие
     подблоки (4.1, 4.5) не трогаем. Чистая функция: входные строки
-    не меняем, на выходе — новый список (D-010).
+    не меняем, на выходе - новый список (D-010).
     """
     section_start = None  # индекс строки '### 4.4 ...'
     last_row = None  # последняя строка таблицы 4.4
@@ -191,8 +191,8 @@ JOURNAL_ID_PREFIX = "A-"  # идентификаторы операций в ж�
 def journal_entries(lines):
     """Переводчик строк журнала: (дата, тип, сумма) из каждой строки-факта.
 
-    Знает формат таблицы журнала в одном месте: дата — вторая колонка,
-    тип — четвертая, сумма — седьмая (модуль суммы; знак — свойство типа).
+    Знает формат таблицы журнала в одном месте: дата - вторая колонка,
+    тип - четвертая, сумма - седьмая (модуль суммы; знак - свойство типа).
     Шапку, разделители и мусор молча пропускает.
     """
     entries = []
@@ -215,8 +215,8 @@ def journal_entries(lines):
 def payments_in_window(entries, from_date, to_date):
     """Сумма кредитных платежей в окне: ПОСЛЕ from_date, ДО to_date включительно.
 
-    from_date — прошлый снимок (его платеж уже учтен в том остатке),
-    to_date — новый снимок. Несколько платежей в окне суммируются.
+    from_date - прошлый снимок (его платеж уже учтен в том остатке),
+    to_date - новый снимок. Несколько платежей в окне суммируются.
     """
     total = Decimal("0.00")
     count = 0
@@ -236,7 +236,7 @@ def payments_in_window(entries, from_date, to_date):
 def _set_field(lines, section, field, value):
     """Одно поручение Гекаты: в подблоке section переписать поле field.
 
-    Строка поля есть — обновить на месте; нет — добавить в конец таблицы
+    Строка поля есть - обновить на месте; нет - добавить в конец таблицы
     подблока. Шапки и разделители стражуются. Чистая функция.
     """
     section_start = None
@@ -284,7 +284,7 @@ def _set_field(lines, section, field, value):
 
 
 def apply_edits(lines, edits):
-    """Геката: список поручений (подблок, поле, значение) — один проход.
+    """Геката: список поручений (подблок, поле, значение) - один проход.
 
     Каждое поручение исполняет _set_field; итог возвращается как новый
     список строк, входные не трогаем.
@@ -296,7 +296,7 @@ def apply_edits(lines, edits):
 
 
 # Писарь слоя D переехал в confirm.py (17.11): там же живет сверка кассы.
-# Имя сохранено — старые вызовы (update.py, тесты) не меняем.
+# Имя сохранено - старые вызовы (update.py, тесты) не меняем.
 add_d_record = confirm.add_d_record
 
 
@@ -328,7 +328,7 @@ def active_credit_sum(lines):
     """Сумма остатков активных кредитов (Decimal, без округления).
 
     Служит двум целям: перекрестная сверка с банковским итогом
-    («сумма по кредитам = итогу банка?») и «прошлый остаток» для
+    ('сумма по кредитам = итогу банка?') и 'прошлый остаток' для
     следующего roll-forward. Закрытые (CLOSED) кредиты не учитываются.
     """
     total = Decimal("0.00")
@@ -340,7 +340,7 @@ def active_credit_sum(lines):
 
 def update_credit(lines, no, balance=None, next_payment_date=None):
     """Картотекарь CREDITS: переписать у кредита no остаток и/или дату
-    следующего платежа. None — не трогать. Номер не найден — вернуть
+    следующего платежа. None - не трогать. Номер не найден - вернуть
     исходник без изменений. Чистая функция: новый список строк.
     """
     for i, cells in _credit_rows(lines):
@@ -359,10 +359,10 @@ def update_credit(lines, no, balance=None, next_payment_date=None):
 
 def estimate_interest(lines, from_date, to_date):
     """Оценка процентов по ставкам CREDITS: сумма по активным кредитам
-    «остаток × ставка × дни ÷ 365» (простые проценты по дням окна).
+    'остаток × ставка × дни ÷ 365' (простые проценты по дням окна).
 
-    Подпись «оценка»: банк может считать иначе, но точности достаточно
-    для допуска roll-forward. Округления здесь нет — округление только
+    Подпись 'оценка': банк может считать иначе, но точности достаточно
+    для допуска roll-forward. Округления здесь нет - округление только
     на выводе. Закрытые кредиты не считаем.
     """
     days = (date.fromisoformat(to_date) - date.fromisoformat(from_date)).days
@@ -382,7 +382,7 @@ def next_monthly_date(day_str):
 
     Если в следующем месяце такого числа нет (31.01 → февраль),
     прижимаем к последнему дню месяца (28.02). Помощник для подсказки
-    «дата следующего платежа» в диалоге «обнови».
+    'дата следующего платежа' в диалоге 'обнови'.
     """
     d = date.fromisoformat(day_str)
     year, month = d.year, d.month + 1
@@ -395,7 +395,7 @@ def next_monthly_date(day_str):
 def get_param(lines, section, field):
     """Чтец MODEL: значение поля field в подблоке section (### 4.1, 4.4).
 
-    Поля или подблока нет — None: честное «не знаю», диалог решает,
+    Поля или подблока нет - None: честное 'не знаю', диалог решает,
     спрашивать у человека или нет. Шапки и разделители пропускает.
     """
     in_section = False
@@ -426,7 +426,7 @@ ActiveCredit = namedtuple(
 def active_credits(lines):
     """Список активных кредитов: (номер, остаток, дата платежа, комментарий).
 
-    Чем диалог «обнови» перебирает вопросы по кредитам. Закрытых не видит.
+    Чем диалог 'обнови' перебирает вопросы по кредитам. Закрытых не видит.
     """
     result = []
     for _, cells in _credit_rows(lines):
@@ -438,15 +438,15 @@ def active_credits(lines):
 
 AggregatePayment = namedtuple("AggregatePayment", ["date", "total"])
 
-# имя сводного плана «обнови» в календаре — одно на всю систему
+# имя сводного плана 'обнови' в календаре - одно на всю систему
 AGGREGATE_EVENT = "Кредиты"
 
 
 def aggregate_payment(lines):
     """Ближайший платеж портфеля (чистая функция): (дата, сумма).
 
-    Дата — минимум из дат следующего платежа активных кредитов; сумма —
-    агрегат ежемесячных платежей. Активных кредитов с датами нет —
+    Дата - минимум из дат следующего платежа активных кредитов; сумма -
+    агрегат ежемесячных платежей. Активных кредитов с датами нет -
     (None, 0.00): план не создается."""
     nearest = None
     total = Decimal("0.00")
@@ -463,7 +463,7 @@ def aggregate_payment(lines):
 
 
 def parse_rate(raw):
-    """Ставка из ячейки: «12%» → Decimal(12); пусто или мусор → None."""
+    """Ставка из ячейки: '12%' → Decimal(12); пусто или мусор → None."""
     try:
         return _money(raw.strip().rstrip("%"))
     except (InvalidOperation, AttributeError):
@@ -471,7 +471,7 @@ def parse_rate(raw):
 
 
 def parse_priority(no):
-    """Первая цифра имени — приоритет очереди. Цифры нет → None."""
+    """Первая цифра имени - приоритет очереди. Цифры нет → None."""
     digits = ""
     for ch in no.strip():
         if ch.isdigit():
@@ -482,7 +482,7 @@ def parse_priority(no):
 
 
 def _active_credit_cells(lines):
-    """Ячейки активных кредитов — общий фильтр функций очереди."""
+    """Ячейки активных кредитов - общий фильтр функций очереди."""
     return [
         cells
         for _, cells in _credit_rows(lines)
@@ -492,8 +492,8 @@ def _active_credit_cells(lines):
 
 def suggested_priority_order(lines):
     """Выгодный порядок погашения (чистая функция): ставка по убыванию,
-    при равных ставках — меньший остаток первым (раньше освобождается
-    платёж). Ставка неизвестна — в конец очереди. Возвращает список
+    при равных ставках - меньший остаток первым (раньше освобождается
+    платёж). Ставка неизвестна - в конец очереди. Возвращает список
     кортежей (имя, ставка, остаток) в новом порядке."""
     keyed = [
         (cells[0], parse_rate(cells[3]), _money(cells[1]))
@@ -504,7 +504,7 @@ def suggested_priority_order(lines):
 
 
 def current_priority_order(lines):
-    """Текущая очередь: пронумерованные по приоритету, без цифры —
+    """Текущая очередь: пронумерованные по приоритету, без цифры -
     как в файле, после всех пронумерованных."""
     rows = [
         (cells[0], parse_priority(cells[0])) for cells in _active_credit_cells(lines)
@@ -515,7 +515,7 @@ def current_priority_order(lines):
 
 
 def apply_priority_order(lines, ordered_names):
-    """Переписать No кредитов очередью: первому — приоритет 1 (писарь).
+    """Переписать No кредитов очередью: первому - приоритет 1 (писарь).
     Чистая функция: новый список строк, исходник не тронут (D-010)."""
     result = lines[:]
     positions = {cells[0]: i for i, cells in _credit_rows(lines)}
@@ -527,3 +527,65 @@ def apply_priority_order(lines, ordered_names):
         cells[0] = f"{n} приоритет в очереди на досрочное погашение"
         result[i] = "| " + " | ".join(cells) + " |"
     return result
+
+
+PAYOFF_SOURCE = "сверка с банком"
+
+
+def payoff_confirmations_edit(lines, snap):
+    """Переписать таблицу §4.5 подтверждениями per-loan payoff из сверки
+    (§8.3): по строке на активный кредит, остаток = подтверждённый payoff.
+    Чистая функция: новый список строк, исходник не тронут (D-010)."""
+    start = next(i for i, l in enumerate(lines) if l.startswith("### 4.5"))
+    stop = next(
+        (
+            i
+            for i in range(start + 1, len(lines))
+            if lines[i].startswith("## ") or lines[i].startswith("=== END")
+        ),
+        len(lines),
+    )
+    block = lines[start:stop]
+    result_block = []
+    table_rows = 0
+    for line in block:
+        result_block.append(line)
+        if line.startswith("|"):
+            table_rows += 1
+            if table_rows == 2:  # шапка + разделитель собраны
+                break
+    for cells in _active_credit_cells(lines):
+        result_block.append(
+            "| {name} | {balance} | {snap} | {snap} | {src} | CONFIRMED |".format(
+                name=cells[0], balance=cells[1], snap=snap, src=PAYOFF_SOURCE
+            )
+        )
+    result_block.append("")
+    return lines[:start] + result_block + lines[stop:]
+
+
+def apply_payoff(lines, amount):
+    """Водопад досрочки по очереди (чистая функция): сумма гасит кредиты
+    по порядку приоритета, переплата перетекает на следующий; кредит не
+    уходит в минус - остаток переплаты журнал фиксирует целиком, CREDITS
+    ждут сверки. Возвращает (новые строки, журнал списаний):
+    [(имя, списано, новый остаток), ...]."""
+    result = lines[:]
+    positions = {cells[0]: i for i, cells in _credit_rows(result)}
+    log = []
+    remaining = amount
+    for name in current_priority_order(lines):
+        if remaining <= 0:
+            break
+        i = positions.get(name)
+        if i is None:
+            continue
+        cells = confirm.fields(result[i])
+        balance = _money(cells[1])
+        paid = min(balance, remaining)
+        new_balance = balance - paid
+        cells[1] = str(new_balance.quantize(Decimal("0.01")))
+        result[i] = "| " + " | ".join(cells) + " |"
+        log.append((name, paid, new_balance))
+        remaining -= paid
+    return result, log

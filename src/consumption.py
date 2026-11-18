@@ -1,20 +1,20 @@
 """Нормативное потребление и живая потребность дня.
 
-§6.1.1 — маппинг категорий по алиасам;
-§6.4 / DD-01 — provisional-периоды не таят в официальном прогнозе;
-§10.4 — prepaid_drawdown (STOCK: amount/period_days, RARE: amount/period_months/days_in_month);
-§6.8 — дневные нормы (safe = base × (1 + buffer));
-§10.5 — living_need[c,t] = max(0, daily_norm_safe − prepaid_drawdown).
-Деньги — только Decimal, округление только на выводе (§6.9).
+§6.1.1 - маппинг категорий по алиасам;
+§6.4 / DD-01 - provisional-периоды не таят в официальном прогнозе;
+§10.4 - prepaid_drawdown (STOCK: amount/period_days, RARE: amount/period_months/days_in_month);
+§6.8 - дневные нормы (safe = base × (1 + buffer));
+§10.5 - living_need[c,t] = max(0, daily_norm_safe − prepaid_drawdown).
+Деньги - только Decimal, округление только на выводе (§6.9).
 """
 
 import calendar
 from datetime import date, timedelta
 from decimal import Decimal
 
-# Машинные имена компонентов — как в спеке (§10.5).
-# LABELS — часть контракта данных: EffCategory в JOURNAL хранится на русском,
-# поэтому эти четыре слова — не «текст интерфейса», а формат данных (как имена колонок CSV).
+# Машинные имена компонентов - как в спеке (§10.5).
+# LABELS - часть контракта данных: EffCategory в JOURNAL хранится на русском,
+# поэтому эти четыре слова - не 'текст интерфейса', а формат данных (как имена колонок CSV).
 COMPONENTS = ("COMP_FOOD", "COMP_HOUSEHOLD", "COMP_HEALTH", "COMP_CARE")
 LABELS = {
     "COMP_FOOD": "Еда",
@@ -79,7 +79,7 @@ def resolve_component(row, model):
 def reclass_overrides(journal_rows):
     """§9.7: {id исходной строки: EffCategory последнего RECLASS}.
 
-    RECLASS не трогает деньги — он переназначает категорию, которую модель
+    RECLASS не трогает деньги - он переназначает категорию, которую модель
     использует для L_fact. Порядок журнала = порядок внесения: на одну
     исходную строку побеждает последний RECLASS.
     """
@@ -95,7 +95,7 @@ def reclass_overrides(journal_rows):
 
 
 def apply_reclass(row, overrides):
-    """Строка с eff_category последнего RECLASS (§9.7) — для L_fact."""
+    """Строка с eff_category последнего RECLASS (§9.7) - для L_fact."""
     rid = (row.get("id") or "").strip()
     if rid in overrides:
         row = dict(row)
@@ -161,7 +161,7 @@ def active_prepaid(journal_rows, model, start_day, h_forecast):
         else:  # RARE: покрытие в целых месяцах (§6.3)
             if start_raw:  # формат YYYY-MM
                 sy, sm = (int(x) for x in start_raw.split("-"))
-            else:  # иначе — месяц даты покупки, целиком
+            else:  # иначе - месяц даты покупки, целиком
                 d0 = date.fromisoformat(date_raw)
                 sy, sm = d0.year, d0.month
             item = {
@@ -246,12 +246,12 @@ def remaining_norm(journal_rows, model, as_of):
     REG месяца + дневное таяние подтвержденных STOCK/RARE.
     Provisional, RARE-service и кэшбэк не участвуют (§6.4, DD-14).
 
-    Возвращает (consumed, remaining, total_remaining) — словари по компонентам.
+    Возвращает (consumed, remaining, total_remaining) - словари по компонентам.
     """
     month_start = as_of.replace(day=1)
     consumed = {c: Decimal("0") for c in COMPONENTS}
 
-    # REG — прямые траты месяца (категория — с учетом RECLASS, §9.7)
+    # REG - прямые траты месяца (категория - с учетом RECLASS, §9.7)
     overrides = reclass_overrides(journal_rows)
     for row in journal_rows:
         when = date.fromisoformat((row.get("date") or "").strip())

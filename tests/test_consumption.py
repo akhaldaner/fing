@@ -104,7 +104,7 @@ class ComponentIsolationTest(unittest.TestCase):
     def test_food_prepaid_does_not_cover_household(self):
         """Апрель (30 дней): норма еды 100 ₽/день, хозяйства 50 ₽/день.
         Едовый STOCK тает ровно на 100 ₽/день → потребность по еде 0,
-        по хозяйству — полная (50 ₽)."""
+        по хозяйству - полная (50 ₽)."""
         journal = [
             jrow(
                 "STOCK",
@@ -164,7 +164,7 @@ class StockCoverageTest(unittest.TestCase):
 
 
 class RareCoverageTest(unittest.TestCase):
-    """§17-60 и §17-66: RARE на 3 месяца — покрытие помесячно."""
+    """§17-60 и §17-66: RARE на 3 месяца - покрытие помесячно."""
 
     def setUp(self):
         """RARE 3000 ₽ на 3m, куплен 20.01.2027: покрытие январь–март."""
@@ -193,7 +193,7 @@ class RareCoverageTest(unittest.TestCase):
     def test_daily_rate_uses_actual_month_days(self):
         """§17-66: дневная ставка = 3000/3/число дней СВОЕГО месяца:
         январь 31 день, февраль 28, март 31. Смешивание '/31 на все'
-        дало бы в феврале ставку 1000/31 — сравнение точное, тест упал бы."""
+        дало бы в феврале ставку 1000/31 - сравнение точное, тест упал бы."""
         jan = consumption.prepaid_drawdown(self.items, date(2027, 1, 15))
         feb = consumption.prepaid_drawdown(self.items, date(2027, 2, 15))
         mar = consumption.prepaid_drawdown(self.items, date(2027, 3, 15))
@@ -205,8 +205,8 @@ class RareCoverageTest(unittest.TestCase):
         """Суммы таяния за месяцы сходятся к 1000 ₽ с точностью до копейки.
 
         Точное равенство недостижимо: Decimal считает с 28 значащими
-        цифрами, 1000/31 — бесконечная дробь, микроостаток накапливается
-        при суммировании. Это не ошибка ядра — округление только на
+        цифрами, 1000/31 - бесконечная дробь, микроостаток накапливается
+        при суммировании. Это не ошибка ядра - округление только на
         выводе (D-002), накопление остатков гасит допуск §10.7."""
         for month in (1, 2, 3):
             with self.subTest(month=month):
@@ -218,13 +218,13 @@ class RareCoverageTest(unittest.TestCase):
 
 
 class ReclassLFactTest(unittest.TestCase):
-    """§17-21: RECLASS по ID — банк не меняется, эффективная категория меняется."""
+    """§17-21: RECLASS по ID - банк не меняется, эффективная категория меняется."""
 
     AS_OF = date(2027, 1, 31)
 
     def test_reclass_moves_reg_to_new_component(self):
-        """REG 100 ₽ была «Едой»; RECLASS → «Хозяйство»: consumed по еде 0,
-        по хозяйству 100. Суммарно потребление 100 — RECLASS сам денег
+        """REG 100 ₽ была 'Едой'; RECLASS → 'Хозяйство': consumed по еде 0,
+        по хозяйству 100. Суммарно потребление 100 - RECLASS сам денег
         не добавляет (банк не меняется)."""
         journal = [
             dict(jrow("REG", "synfood", "Еда", "100.00", day="2027-01-10"), id="SYN-1"),
@@ -244,7 +244,7 @@ class ReclassLFactTest(unittest.TestCase):
         self.assertEqual(total, Decimal("100"))
 
     def test_last_reclass_wins(self):
-        """§9.7: два RECLASS на одну строку — действует последний
+        """§9.7: два RECLASS на одну строку - действует последний
         по порядку внесения в JOURNAL."""
         journal = [
             dict(jrow("REG", "synfood", "Еда", "100.00", day="2027-01-10"), id="SYN-1"),
@@ -266,7 +266,7 @@ class ReclassLFactTest(unittest.TestCase):
         self.assertEqual(consumed["COMP_HOUSEHOLD"], ZERO)
 
     def test_reclass_moves_prepaid_drawdown(self):
-        """RECLASS на STOCK: едовая закупка становится хозяйственной —
+        """RECLASS на STOCK: едовая закупка становится хозяйственной -
         таяние идет уже по новому компоненту (EffCategory для L_fact, §9.7)."""
         journal = [
             dict(

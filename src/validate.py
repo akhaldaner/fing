@@ -56,7 +56,7 @@ ALLOWED_DEBT_FRESHNESS = {
     "NOT_APPLICABLE",
 }
 
-PLACEHOLDER_VALUES = {"", "—", "–", "-", "None", "null", "n/a", "na"}
+PLACEHOLDER_VALUES = {"", "-", "–", "-", "None", "null", "n/a", "na"}
 
 JOURNAL_COLUMNS = [
     "id",
@@ -252,7 +252,7 @@ def validate_model(model: dict) -> None:
         if key not in model:
             error(f"MODEL: отсутствует ключ '{key}'")
 
-    # R-DEF-03: пустой data_as_of_date = авто-режим —
+    # R-DEF-03: пустой data_as_of_date = авто-режим -
     # дату среза выводит dates.data_as_of_date() из последнего баланса журнала
     data_as_of = parse_date(
         model.get("data_as_of_date"),
@@ -286,7 +286,7 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
     указывать на существующую строку журнала. RECLASS: Sign пустой,
     Amount = 0, Balance пустой (не меняет остаток), EffCategory обязателен.
     Любая корректировка по Ref не фиксирует Balance (пустой, D-021).
-    Возвращает список сообщений об ошибках — без печати и глобалок.
+    Возвращает список сообщений об ошибках - без печати и глобалок.
     """
     problems = []
 
@@ -307,24 +307,24 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
         if typ == "RECLASS":
             if sign:
                 problems.append(
-                    f"JOURNAL {rid}: RECLASS — Sign должен быть пустым (§9.7)"
+                    f"JOURNAL {rid}: RECLASS - Sign должен быть пустым (§9.7)"
                 )
             if amount is not None and amount != 0:
                 problems.append(
-                    f"JOURNAL {rid}: RECLASS — Amount должен быть 0.00 (§17-36)"
+                    f"JOURNAL {rid}: RECLASS - Amount должен быть 0.00 (§17-36)"
                 )
             if balance_raw:
                 problems.append(
-                    f"JOURNAL {rid}: RECLASS — Balance должен быть пустым "
+                    f"JOURNAL {rid}: RECLASS - Balance должен быть пустым "
                     f"(RECLASS не меняет остаток, §17-36)"
                 )
             if not eff:
                 problems.append(
-                    f"JOURNAL {rid}: RECLASS — обязателен EffCategory (§9.7)"
+                    f"JOURNAL {rid}: RECLASS - обязателен EffCategory (§9.7)"
                 )
             if not ref:
                 problems.append(
-                    f"JOURNAL {rid}: RECLASS — обязателен Ref на исходную "
+                    f"JOURNAL {rid}: RECLASS - обязателен Ref на исходную "
                     f"строку (R-JOURNAL-03)"
                 )
 
@@ -336,7 +336,7 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
             elif balance_raw:
                 problems.append(
                     f"JOURNAL {rid}: корректировка по Ref не должна "
-                    f"фиксировать Balance — пустой (§9.7, D-021)"
+                    f"фиксировать Balance - пустой (§9.7, D-021)"
                 )
 
     return problems
@@ -349,11 +349,11 @@ def calendar_fact_conflicts(
     calendar_rows: list[dict[str, str]], journal_rows: list[dict[str, str]]
 ) -> list[str]:
     """VAL-CAL-04 / INV-CAL-03: факт в JOURNAL исполнил событие, которое
-    в CALENDAR все еще PLANNED/CONFIRMED — конфликт (двойной учет, §9.4).
+    в CALENDAR все еще PLANNED/CONFIRMED - конфликт (двойной учет, §9.4).
 
-    Совпадение — по дате, типу и сумме (по модулю): план «10.01 оплатить
-    500 ONEOFF» исполнен фактом «10.01 −500 ONEOFF». Возвращает список
-    сообщений об ошибках — без печати и глобалок (D-010).
+    Совпадение - по дате, типу и сумме (по модулю): план '10.01 оплатить
+    500 ONEOFF' исполнен фактом '10.01 −500 ONEOFF'. Возвращает список
+    сообщений об ошибках - без печати и глобалок (D-010).
     """
     planned: dict[tuple[str, str], list[tuple[Decimal, str, dict]]] = {}
 
@@ -409,11 +409,11 @@ def calendar_fact_conflicts(
     calendar_rows: list[dict[str, str]], journal_rows: list[dict[str, str]]
 ) -> list[str]:
     """VAL-CAL-04 / INV-CAL-03: факт в JOURNAL исполнил событие, которое
-    в CALENDAR все еще PLANNED/CONFIRMED — конфликт (двойной учет, §9.4).
+    в CALENDAR все еще PLANNED/CONFIRMED - конфликт (двойной учет, §9.4).
 
-    Совпадение — по дате, типу и сумме (по модулю): план «10.01 оплатить
-    500 ONEOFF» исполнен фактом «10.01 −500 ONEOFF». Возвращает список
-    сообщений об ошибках — без печати и глобалок (D-010).
+    Совпадение - по дате, типу и сумме (по модулю): план '10.01 оплатить
+    500 ONEOFF' исполнен фактом '10.01 −500 ONEOFF'. Возвращает список
+    сообщений об ошибках - без печати и глобалок (D-010).
     """
     planned: dict[tuple[str, str], list[tuple[Decimal, str, dict]]] = {}
 
@@ -467,7 +467,7 @@ def overdue_calendar_warnings(
 ) -> list[str]:
     """D-022: PLANNED/CONFIRMED с датой ≤ DataAsOfDate в прогноз не попадают
     (R-DATE-01) и не имеют права молча исчезать: их обязаны закрыть
-    «исполнено» / «отмени» / явной правкой даты (молча не сдвигаем, VAL-CAL-07).
+    'исполнено' / 'отмени' / явной правкой даты (молча не сдвигаем, VAL-CAL-07).
     """
     problems = []
 
@@ -540,7 +540,7 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
             error(f"{context}: недопустимый type: {typ}")
 
         if sign not in {"+", "-"} and typ != "RECLASS":
-            error(f"{context}: sign должен быть '+' или '-' (у RECLASS — пустой)")
+            error(f"{context}: sign должен быть '+' или '-' (у RECLASS - пустой)")
 
         if amount is not None:
             if typ in {"INFO", "RECLASS"}:
@@ -605,8 +605,8 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
 
         if not started:
             if balance is not None:
-                # accept_history=true (policy.json): доверенная история — молча.
-                # При false — warning: граница доверия зафиксирована в policy,
+                # accept_history=true (policy.json): доверенная история - молча.
+                # При false - warning: граница доверия зафиксирована в policy,
                 # а не дублируется в каждом прогоне.
                 if pending != 0 and not accept_history:
                     warning(
@@ -678,7 +678,7 @@ def validate_calendar(
     if not rows:
         return
 
-    # VAL-CAL-04 / INV-CAL-03: факт исполнил живой план — двойной учет
+    # VAL-CAL-04 / INV-CAL-03: факт исполнил живой план - двойной учет
     for problem in calendar_fact_conflicts(rows, journal_rows):
         error(problem)
 
@@ -788,7 +788,13 @@ def validate_credits(rows: list[dict[str, str]], model: dict) -> None:
 
     tolerance = Decimal("0.01")
 
-    if abs(total_balance - expected_balance) > tolerance:
+    # сравнение с банковской суммой - только при FRESH: досрочка законно
+    # уводит балансы в расхождение до сверки (§8.1); ошибка здесь при STALE
+    # блокировала саму команду 'обнови' (трофей боя 18.11)
+    if (
+        str(model.get("debt_freshness") or "").upper() == "FRESH"
+        and abs(total_balance - expected_balance) > tolerance
+    ):
         error(
             f"CREDITS: сумма balance={total_balance}, "
             f"но MODEL.debt_bank_total_balance={expected_balance}"
@@ -843,8 +849,8 @@ def main() -> int:
     validate_credits(credits_rows, model)
 
     info(
-        f"Строк прочитано: журнал — {len(journal_rows)}, "
-        f"календарь — {len(calendar_rows)}, кредиты — {len(credits_rows)}."
+        f"Строк прочитано: журнал - {len(journal_rows)}, "
+        f"календарь - {len(calendar_rows)}, кредиты - {len(credits_rows)}."
     )
 
     print("Проверка данных")
@@ -855,7 +861,7 @@ def main() -> int:
 
     if ERRORS:
         print()
-        print("Итог: ошибки найдены — расчет остановлен.")
+        print("Итог: найдены ошибки - расчет остановлен.")
         print()
         print("Что не так:")
         for item in ERRORS:

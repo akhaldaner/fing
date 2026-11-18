@@ -1,10 +1,10 @@
-"""Команда «подтверди»: авто-CONF «операций не было» (Шаг 7).
+"""Команда 'подтверди': авто-CONF 'операций не было' (Шаг 7).
 
 1. Дописывает строку A-ГГГГММДД-CONF (balance_confirmation) в data/user_data.md.
 2. Вызывает convert_user.py, затем validate.py.
 
-Исходник — data/user_data.md (тот же путь читает convert_user.py).
-Формат строки — строго как у A-20261104-CONF в исходнике.
+Исходник - data/user_data.md (тот же путь читает convert_user.py).
+Формат строки - строго как у A-20261104-CONF в исходнике.
 """
 
 import re
@@ -21,8 +21,8 @@ SOURCE_NAME = "user_data.md"
 def journal_rows(lines):
     """Вернуть строки-записи таблицы JOURNAL из текста исходника.
 
-    Секция JOURNAL — от заголовка '## 1.' до '## 2.';
-    записи — строки, начинающиеся с '| A-' (пропускаем шапку и |---|).
+    Секция JOURNAL - от заголовка '## 1.' до '## 2.';
+    записи - строки, начинающиеся с '| A-' (пропускаем шапку и |---|).
     """
     in_journal = False
     rows = []
@@ -43,7 +43,7 @@ def fields(row_line):
 
 
 def _parse_money(raw):
-    """Деньги из свободного ввода: запятая и пробелы простим; None — мусор."""
+    """Деньги из свободного ввода: запятая и пробелы простим; None - мусор."""
     try:
         return Decimal(raw.replace(",", ".").replace(" ", ""))
     except InvalidOperation:
@@ -58,11 +58,11 @@ def _is_separator(cells):
 def add_d_record(lines, record):
     """Писарь слоя D (### 4.2): дописать запись, номер присвоить самой.
 
-    Переезд из debt.py (17.11): слой D теперь пишут двое — «обнови» и
+    Переезд из debt.py (17.11): слой D теперь пишут двое - 'обнови' и
     сверка кассы; писарь один и живет здесь. Столбцы берутся из шапки
-    таблицы — формат договор спеки, не выбираем. record — словарь
-    {имя столбца: значение}; «черный ящик» кладется целиком в одну
-    ячейку (через «; », без вертикальных черт).
+    таблицы - формат договор спеки, не выбираем. record - словарь
+    {имя столбца: значение}; 'черный ящик' кладется целиком в одну
+    ячейку (через '; ', без вертикальных черт).
     """
     header = None
     header_idx = None
@@ -113,9 +113,9 @@ def add_d_record(lines, record):
 
 
 def remove_today_conf(lines, journal, today):
-    """Убрать сегодняшний CONF («операций не было»): реальная операция дня
+    """Убрать сегодняшний CONF ('операций не было'): реальная операция дня
     его заменяет (Б.10). Возвращает (строки, conf-строка или None); входной
-    список не меняет — пересобирается копия (D-010)."""
+    список не меняет - пересобирается копия (D-010)."""
     conf_id = f"A-{today:%Y%m%d}-CONF"
     conf_row = next((r for r in journal if fields(r)[0] == conf_id), None)
     if conf_row is None:
@@ -144,7 +144,7 @@ def run(root):
     today = date.today()
 
     last = fields(rows[-1])
-    last_date = date.fromisoformat(last[1])  # колонка Date — вторая
+    last_date = date.fromisoformat(last[1])  # колонка Date - вторая
     if last_date >= today:
         print(messages.NOTHING_TO_CONFIRM)
         return 1
@@ -154,15 +154,15 @@ def run(root):
         print(messages.ALREADY_CONFIRMED.format(row_id=row_id))
         return 1
 
-    # последний непустой баланс — как dates.latest_balance_row (R-DEF-01/DD-04)
+    # последний непустой баланс - как dates.latest_balance_row (R-DEF-01/DD-04)
     balance = ""
     for r in rows:
-        b = fields(r)[9]  # колонка Balance — десятая
+        b = fields(r)[9]  # колонка Balance - десятая
         if b:
             balance = b
 
     # сверка кассы с банком (17.11): необязательный контроль арифметики
-    # журнала. Enter — пропуск; расхождение > 10 ₽ — находка в слое D.
+    # журнала. Enter - пропуск; расхождение > 10 ₽ - находка в слое D.
     d_record = None
     if balance:
         raw = input(messages.BANK_BALANCE_PROMPT).strip()
@@ -203,7 +203,7 @@ def run(root):
     from_day = (last_date + timedelta(days=1)).isoformat()
     today_s = today.isoformat()
     new_line = (
-        f"| {row_id} | {today_s} | + | INFO | balance_confirmation | — | 0.00 "
+        f"| {row_id} | {today_s} | + | INFO | balance_confirmation | - | 0.00 "
         f"| | | {balance} | | | "
         f"NO_TRANSACTIONS_FROM={from_day} TO={today_s}; BALANCE_UNCHANGED={today_s} |"
     )

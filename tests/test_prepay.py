@@ -1,4 +1,4 @@
-"""Г.2 «досрочка»: контроль безопасного максимума, строка DEBT-факта,
+"""Г.2 'досрочка': контроль безопасного максимума, строка DEBT-факта,
 писарь CONF-замены."""
 
 import io
@@ -13,8 +13,8 @@ import prepay
 
 
 class CheckPrepayTest(unittest.TestCase):
-    """§12.3: сумма в пределах максимума — без предупреждения;
-    превышение — предупреждение с переспросом (решение 17.11)."""
+    """§12.3: сумма в пределах максимума - без предупреждения;
+    превышение - предупреждение с переспросом (решение 17.11)."""
 
     def test_below_max_ok(self):
         self.assertTrue(prepay.check_prepay(Decimal("100"), Decimal("500")))
@@ -27,7 +27,7 @@ class CheckPrepayTest(unittest.TestCase):
 
 
 class BuildPrepayLineTest(unittest.TestCase):
-    """Строка досрочки — тот же формат §9.1, что у платежа через «исполнено»."""
+    """Строка досрочки - тот же формат §9.1, что у платежа через 'исполнено'."""
 
     def test_line_format(self):
         line = prepay.build_prepay_line(
@@ -56,7 +56,7 @@ class RemoveTodayConfTest(unittest.TestCase):
     def test_conf_removed(self):
         conf = (
             "| A-20261118-CONF | 2026-11-18 | + | INFO | balance_confirmation "
-            "| — | 0.00 | | | 100.00 | | | x |"
+            "| - | 0.00 | | | 100.00 | | | x |"
         )
         lines = ["## 1.", conf, "## 2."]
         journal = confirm.journal_rows(lines)
@@ -66,7 +66,7 @@ class RemoveTodayConfTest(unittest.TestCase):
 
     def test_no_conf_keeps_lines(self):
         row = (
-            "| A-20261118-01 | 2026-11-18 | - | REG | еда | — | 50.00 "
+            "| A-20261118-01 | 2026-11-18 | - | REG | еда | - | 50.00 "
             "| | | 50.00 | | | |"
         )
         lines = ["## 1.", row, "## 2."]
@@ -78,7 +78,7 @@ class RemoveTodayConfTest(unittest.TestCase):
 
 class AskOverMaxTest(unittest.TestCase):
     """Переспрос при превышении (D-040-поведение): [да] пишет, [нет] и
-    [выход] отменяют, мусор спрашивается снова — из команды не выбрасывает."""
+    [выход] отменяют, мусор спрашивается снова - из команды не выбрасывает."""
 
     def _ask(self, inputs):
         with mock.patch("builtins.input", side_effect=inputs), redirect_stdout(

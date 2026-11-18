@@ -1,8 +1,8 @@
 """Ежедневная таблица прогноза ликвидности по §10.3 спецификации FING_CORE.
 
-Шаг 3 — упрощенная модель: только события календаря
+Шаг 3 - упрощенная модель: только события календаря
 INCOME / ESSENT / DEBT / ONEOFF. living_need = 0 (подключим на шаге 4).
-Деньги — только Decimal (§6.9), округление — только на выводе.
+Деньги - только Decimal (§6.9), округление - только на выводе.
 """
 
 from datetime import date, timedelta
@@ -48,7 +48,7 @@ def is_deferred(row):
 def split_day(events):
     """Разложить события одного дня на 4 корзины по §10.3.
 
-    Расходы в календаре хранятся со знаком плюс — приводим к минусу,
+    Расходы в календаре хранятся со знаком плюс - приводим к минусу,
     доходы складываем как есть.
     Возвращает (early_income, scheduled, regular_income, deferred).
     """
@@ -77,8 +77,8 @@ def build_worksheet(
 ):
     """Построить daily worksheet: одна строка-словарь на каждый день (§10.3.1).
 
-    living_need_fn — функция day -> Decimal (живая потребность дня).
-    None — упрощенная модель без потребления (шаг 3).
+    living_need_fn - функция day -> Decimal (живая потребность дня).
+    None - упрощенная модель без потребления (шаг 3).
     """
     rows = []
     cash = Decimal(opening_balance)  # cash_open первого дня
@@ -91,7 +91,7 @@ def build_worksheet(
         else:
             living_need = living_need_fn(day)  # §10.5
 
-        # Intra-day порядок §10.3 — строго по шагам
+        # Intra-day порядок §10.3 - строго по шагам
         cash_open = cash
         cash_after_early_income = cash_open + early
         cash_after_scheduled = cash_after_early_income + scheduled
@@ -122,7 +122,7 @@ def build_worksheet(
 
 
 def worst_date(rows):
-    """WorstDate = argmin(day_min); при равенстве — самая ранняя дата."""
+    """WorstDate = argmin(day_min); при равенстве - самая ранняя дата."""
     best = None
     for row in rows:
         if best is None or row["day_min"] < best["day_min"]:

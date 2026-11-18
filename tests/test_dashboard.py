@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]  # корень проекта (папка fing)
 sys.path.insert(0, str(ROOT / "src"))  # чтобы видеть модули src/
 
-import dashboard  # noqa: E402  (импорт ниже sys.path — норма для тестов)
+import dashboard  # noqa: E402  (импорт ниже sys.path - норма для тестов)
 
 
 def jrow(day, cashback):
@@ -20,8 +20,8 @@ def jrow(day, cashback):
 class LatestCashbackTest(unittest.TestCase):
     """§17-30: Cashback = ACCOUNT_BALANCE_SNAPSHOT.
 
-    Пустая ячейка — «не зафиксировано», а не ноль: она не затирает
-    предыдущий снимок. Нуль — валидный снимок (банк честно показал 0).
+    Пустая ячейка - 'не зафиксировано', а не ноль: она не затирает
+    предыдущий снимок. Нуль - валидный снимок (банк честно показал 0).
     """
 
     def test_last_nonempty_snapshot_wins(self):
@@ -37,7 +37,7 @@ class LatestCashbackTest(unittest.TestCase):
         )
 
     def test_trailing_empty_keeps_previous(self):
-        """Пустой Cashback в конце не обнуляет справочный бонусный остаток —
+        """Пустой Cashback в конце не обнуляет справочный бонусный остаток -
         пустое ≠ ноль (§17-30: пустой не наследуется принудительно)."""
         journal = [jrow("2027-01-01", "100"), jrow("2027-01-02", "")]
         self.assertEqual(
@@ -46,7 +46,7 @@ class LatestCashbackTest(unittest.TestCase):
         )
 
     def test_zero_is_real_snapshot(self):
-        """«0» — честный снимок: банк показал пустой бонусный счет,
+        """'0' - честный снимок: банк показал пустой бонусный счет,
         и это зафиксировано."""
         journal = [jrow("2027-01-01", "100"), jrow("2027-01-02", "0")]
         self.assertEqual(
@@ -55,7 +55,7 @@ class LatestCashbackTest(unittest.TestCase):
         )
 
     def test_no_snapshots_at_all(self):
-        """Снимков нет — справочный остаток 0 без даты (дефолт функции)."""
+        """Снимков нет - справочный остаток 0 без даты (дефолт функции)."""
         self.assertEqual(
             dashboard.latest_cashback([jrow("2027-01-01", "")]),
             (Decimal("0"), ""),
@@ -68,7 +68,7 @@ def crow(day, event, amount, typ):
 
 
 class ReservedOutflowsTest(unittest.TestCase):
-    """Б.5 / R-DEF-08: «зарезервировано» = живые обязательства в окне прогноза."""
+    """Б.5 / R-DEF-08: 'зарезервировано' = живые обязательства в окне прогноза."""
 
     def test_sums_mandatory_types_only(self):
         """ESSENT + DEBT + ONEOFF суммируются; INCOME не резервирует."""
@@ -88,14 +88,14 @@ class ReservedOutflowsTest(unittest.TestCase):
         self.assertEqual(got, Decimal("0"))
 
     def test_expense_amounts_are_negative(self):
-        """Суммы расходов в календаре отрицательные — бронь берется по модулю."""
+        """Суммы расходов в календаре отрицательные - бронь берется по модулю."""
         events = [crow("2027-02-10", "Интернет", "-800", "ESSENT")]
         got = dashboard.reserved_outflows(events, date(2027, 2, 5), date(2027, 2, 20))
         self.assertEqual(got, Decimal("800"))
 
 
 class OverdueRisksTest(unittest.TestCase):
-    """Б.5: маркер риска просрочки — ESSENT/DEBT в день с day_min < 0."""
+    """Б.5: маркер риска просрочки - ESSENT/DEBT в день с day_min < 0."""
 
     def wrow(self, day, day_min):
         """Минимальная строка worksheet: только дата и day_min."""
@@ -112,7 +112,7 @@ class OverdueRisksTest(unittest.TestCase):
         self.assertEqual(dashboard.overdue_risks(events, worksheet), [])
 
     def test_income_and_oneoff_ignored(self):
-        """Маркер — только для обязательств; доход и разовая покупка не маркируются."""
+        """Маркер - только для обязательств; доход и разовая покупка не маркируются."""
         events = [
             crow("2027-02-10", "Зарплата", "90000", "INCOME"),
             crow("2027-02-10", "Покупка", "-5000", "ONEOFF"),
@@ -121,14 +121,14 @@ class OverdueRisksTest(unittest.TestCase):
         self.assertEqual(dashboard.overdue_risks(events, worksheet), [])
 
     def test_event_outside_worksheet_ignored(self):
-        """Событие вне окна (нет строки дня) — сверять не с чем, пропуск."""
+        """Событие вне окна (нет строки дня) - сверять не с чем, пропуск."""
         events = [crow("2027-01-01", "ЖКХ", "-3500", "ESSENT")]
         worksheet = [self.wrow("2027-02-10", "-100")]
         self.assertEqual(dashboard.overdue_risks(events, worksheet), [])
 
 
 class MoneyUntilIncomeTest(unittest.TestCase):
-    """Б.7: деньги до дохода — обязательства, жизнь, остаток."""
+    """Б.7: деньги до дохода - обязательства, жизнь, остаток."""
 
     def test_obligations_living_left(self):
         """Обязательства окна суммируются, жизнь = Σ living_need,
@@ -152,7 +152,7 @@ class MoneyUntilIncomeTest(unittest.TestCase):
         self.assertEqual(plan["left"], Decimal("4200"))  # 20000 − 15500 − 300
 
     def test_income_event_not_reserved(self):
-        """Доход внутри окна — не обязательство и в резерв не идет."""
+        """Доход внутри окна - не обязательство и в резерв не идет."""
         by_date = {"2027-02-10": [crow("2027-02-10", "Зарплата", "90000", "INCOME")]}
         plan = dashboard.money_until_income(
             Decimal("0"),
@@ -164,7 +164,7 @@ class MoneyUntilIncomeTest(unittest.TestCase):
         self.assertEqual(plan["obligations"], Decimal("0"))
 
     def test_shortage_is_negative(self):
-        """Денег меньше, чем нужно, — остаток отрицательный (не хватает).
+        """Денег меньше, чем нужно, - остаток отрицательный (не хватает).
         Окно 10–11.02 = 2 дня × 600 = 1200 жизни; 1000 − 1200 = −200."""
         plan = dashboard.money_until_income(
             Decimal("1000"),
@@ -177,7 +177,7 @@ class MoneyUntilIncomeTest(unittest.TestCase):
 
 
 class PillowStatusTest(unittest.TestCase):
-    """Б.7: статус подушки — не сформирована / сформирована / оптимальна."""
+    """Б.7: статус подушки - не сформирована / сформирована / оптимальна."""
 
     def test_not_formed(self):
         status, amount = dashboard.pillow_status(
@@ -211,10 +211,10 @@ class BlockerAdviceTest(unittest.TestCase):
 
 
 class EnvelopeSplitTest(unittest.TestCase):
-    """Б.8: конверты — водопад обязательства → жизнь → подушка → свободно."""
+    """Б.8: конверты - водопад обязательства → жизнь → подушка → свободно."""
 
     def test_shortage_no_pillow_no_free(self):
-        """Денег меньше нужного: остаток отрицательный —
+        """Денег меньше нужного: остаток отрицательный -
         подушке и свободным по нулю."""
         got = dashboard.envelope_split(
             Decimal("1000"),
@@ -230,7 +230,7 @@ class EnvelopeSplitTest(unittest.TestCase):
         self.assertEqual(got["status"], "none")
 
     def test_below_minimum_all_to_pillow(self):
-        """Остаток меньше минимума подушки — весь остаток идет в подушку,
+        """Остаток меньше минимума подушки - весь остаток идет в подушку,
         свободных нет."""
         got = dashboard.envelope_split(
             Decimal("11000"),
@@ -260,7 +260,7 @@ class EnvelopeSplitTest(unittest.TestCase):
         self.assertEqual(got["status"], "formed")
 
     def test_optimal_free_above_pillow(self):
-        """Оптимум достигнут: подушка = оптимум, все сверх — свободно."""
+        """Оптимум достигнут: подушка = оптимум, все сверх - свободно."""
         got = dashboard.envelope_split(
             Decimal("30000"),
             Decimal("800"),
@@ -274,7 +274,7 @@ class EnvelopeSplitTest(unittest.TestCase):
         self.assertEqual(got["status"], "optimal")
 
 
-# --- Б.9: «Что дальше» — помесячная раскладка ---
+# --- Б.9: 'Что дальше' - помесячная раскладка ---
 class MonthlyRolloutTest(unittest.TestCase):
     def _row(self, d, reg="0", sched="0", living="0", close="0"):
         return {

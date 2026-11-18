@@ -8,7 +8,7 @@ from datetime import date
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-import plan  # noqa: E402  (импорт ниже sys.path — норма для тестов)
+import plan  # noqa: E402  (импорт ниже sys.path - норма для тестов)
 
 
 def cells_of(line):
@@ -124,7 +124,7 @@ class BuildCalendarLineTest(unittest.TestCase):
 
 
 class IsDeletableTest(unittest.TestCase):
-    """D-022: CONSUMED — доказательство, удалить нельзя."""
+    """D-022: CONSUMED - доказательство, удалить нельзя."""
 
     def test_consumed_not_deletable(self):
         cells = [
@@ -206,7 +206,7 @@ class FindDuplicateTest(unittest.TestCase):
 
 
 class SetLifecycleTest(unittest.TestCase):
-    """Смена Lifecycle на месте: меняется только ячейка 5, остальное — как было."""
+    """Смена Lifecycle на месте: меняется только ячейка 5, остальное - как было."""
 
     ROW = "| 2027-01-15 | премия | 30000.00 | INCOME | PLANNED | | | ждем |"
 
@@ -223,7 +223,7 @@ class SetLifecycleTest(unittest.TestCase):
 
 
 class EligibleForConsumeTest(unittest.TestCase):
-    """Исполнению подлежат живые планы; CONSUMED/CANCELLED — нет."""
+    """Исполнению подлежат живые планы; CONSUMED/CANCELLED - нет."""
 
     def test_consumable_lifecycles(self):
         for lifecycle in ("PLANNED", "CONFIRMED", "TENTATIVE"):
@@ -245,7 +245,7 @@ class BuildFactLineTest(unittest.TestCase):
             cells, date(2027, 2, 1), "A-20270201-01", "10000.00"
         )
         got = cells_of(line)
-        self.assertEqual(got[1], "2027-02-01")  # дата факта — сегодня
+        self.assertEqual(got[1], "2027-02-01")  # дата факта - сегодня
         self.assertEqual(got[2], "-")  # расход
         self.assertEqual(got[3], "ESSENT")
         self.assertEqual(got[4], "ЖКХ")  # категория = Event
@@ -272,7 +272,7 @@ class BuildFactLineTest(unittest.TestCase):
         self.assertIn("месяц апрель", cells_of(line)[12])
 
     def test_expense_plan_negative_amount_normalized(self):
-        # Календарь хранит расход со знаком минус; журнал — сумма всегда
+        # Календарь хранит расход со знаком минус; журнал - сумма всегда
         # положительная + Sign (§9.1, D-002): иначе баланс РАСТЕТ на платеже.
         cells = ["2027-02-05", "интернет", "-975.00", "ESSENT", "CONFIRMED", "", "", ""]
         line = plan.build_fact_line(
@@ -324,7 +324,7 @@ class FindDuplicateCasefoldTest(unittest.TestCase):
 
 
 class FilterRowsTest(unittest.TestCase):
-    """Б.11: поисковая строка — чистая filter_rows (тип/дата/подстрока, «и»)."""
+    """Б.11: поисковая строка - чистая filter_rows (тип/дата/подстрока, 'и')."""
 
     def crow(self, dt, event, typ, comment=""):
         return plan.build_calendar_line(
@@ -377,7 +377,7 @@ class FilterRowsTest(unittest.TestCase):
 
 
 class ResolveFactAmountTest(unittest.TestCase):
-    """П-02/П-03: сумма факта в «исполнено» — только положительное число."""
+    """П-02/П-03: сумма факта в 'исполнено' - только положительное число."""
 
     def test_enter_takes_plan_amount(self):
         self.assertEqual(plan.resolve_fact_amount("", "779.73"), ("779.73", None))
@@ -470,7 +470,7 @@ class BuildFactLinePlanNoteTest(unittest.TestCase):
 
 
 class ResolveRowChoiceTest(unittest.TestCase):
-    """D-040: переспрос поведением — ядро выбора номера строки из списка."""
+    """D-040: переспрос поведением - ядро выбора номера строки из списка."""
 
     def test_valid_number_accepted(self):
         self.assertEqual(plan.resolve_row_choice("1", 3), 1)
@@ -489,7 +489,7 @@ class ResolveRowChoiceTest(unittest.TestCase):
         self.assertIsNone(plan.resolve_row_choice("4", 3))
 
     def test_minus_one_text_is_reask_not_exit(self):
-        # введенное «-1» — это не команда «выход», а промах: переспрос
+        # введенное '-1' - это не команда 'выход', а промах: переспрос
         self.assertIsNone(plan.resolve_row_choice("-1", 3))
 
 
@@ -582,8 +582,8 @@ class CalendarAmountTest(unittest.TestCase):
 
 
 class BuildPlanLineTest(unittest.TestCase):
-    """П-07: «запланируй» обязан хранить сумму со знаком (календарь —
-    со знаком; человек вводит абсолютную, знак — свойство типа)."""
+    """П-07: 'запланируй' обязан хранить сумму со знаком (календарь -
+    со знаком; человек вводит абсолютную, знак - свойство типа)."""
 
     def test_expense_negative(self):
         line = plan.build_plan_line(

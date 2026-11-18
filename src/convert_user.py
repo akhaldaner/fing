@@ -17,7 +17,7 @@ MODEL_OUT = DATA_DIR / "model.json"
 
 UNICODE_MINUS = "\u2212"
 
-PLACEHOLDER_VALUES = {"", "—", "–", "-", "None", "null", "n/a", "na"}
+PLACEHOLDER_VALUES = {"", "-", "–", "-", "None", "null", "n/a", "na"}
 
 JOURNAL_COLUMNS = [
     "id",
@@ -362,8 +362,8 @@ def main() -> None:
     )
 
     print(
-        f"Готово: журнал — {len(journal_rows)} строк, "
-        f"календарь — {len(calendar_rows)}, кредиты — {len(credits_rows)}."
+        f"Готово: журнал - {len(journal_rows)} строк, "
+        f"календарь - {len(calendar_rows)}, кредиты - {len(credits_rows)}."
     )
 
     if open_layer_d:

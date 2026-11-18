@@ -1,6 +1,6 @@
 """Г.1: свежесть портфеля после DEBT-события (§8.1, R-CREDIT-01).
 
-set_freshness меняет (или добавляет) DebtFreshness в MODEL — синтетика,
+set_freshness меняет (или добавляет) DebtFreshness в MODEL - синтетика,
 живые data/ не трогаем (D-015).
 """
 
@@ -11,9 +11,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from decimal import Decimal  # noqa: E402  (деньги в тестах — как в коде)
+from decimal import Decimal  # noqa: E402  (деньги в тестах - как в коде)
 
-import debt  # noqa: E402  (импорт ниже sys.path — норма для тестов)
+import debt  # noqa: E402  (импорт ниже sys.path - норма для тестов)
 
 
 class SetFreshnessTest(unittest.TestCase):
@@ -60,7 +60,7 @@ class SetFreshnessTest(unittest.TestCase):
         result = debt.set_freshness(lines, "STALE")
 
         self.assertIn("| DebtFreshness | STALE |", result)
-        # вставлено внутрь таблицы параметров — до следующего подблока
+        # вставлено внутрь таблицы параметров - до следующего подблока
         self.assertLess(
             result.index("| DebtFreshness | STALE |"),
             result.index("### 4.2 Открытый слой D"),
@@ -73,7 +73,7 @@ class SetFreshnessTest(unittest.TestCase):
         self.assertEqual(result, lines)
 
     def test_ignores_same_name_outside_params(self):
-        # похожее имя в другом подблоке — не трогаем
+        # похожее имя в другом подблоке - не трогаем
         lines = [
             "### 4.4 DebtRollForward",
             "| Field | Value |",
@@ -86,12 +86,12 @@ class SetFreshnessTest(unittest.TestCase):
 
 
 class RollForwardTest(unittest.TestCase):
-    """§8.4.1: DebtRollForwardFunction — ожидаемый остаток, допуск,
-    FRESH/STALE. Все суммы на входе — строки (деньги из строк, D-спека)."""
+    """§8.4.1: DebtRollForwardFunction - ожидаемый остаток, допуск,
+    FRESH/STALE. Все суммы на входе - строки (деньги из строк, D-спека)."""
 
     def test_after_payment_basis(self):
         # снимок ПОСЛЕ последнего платежа: платеж в нем уже сидит,
-        # вычитать нельзя — Expected = previous + проценты/комиссии/дraws
+        # вычитать нельзя - Expected = previous + проценты/комиссии/дraws
         result = debt.roll_forward(
             previous="100000.00",
             basis="AFTER_PAYMENT",
@@ -107,7 +107,7 @@ class RollForwardTest(unittest.TestCase):
         self.assertEqual(result.freshness, "FRESH")
 
     def test_before_payment_basis_subtracts(self):
-        # снимок ДО последнего платежа: платеж еще не в остатке — вычитаем
+        # снимок ДО последнего платежа: платеж еще не в остатке - вычитаем
         result = debt.roll_forward(
             previous="100000.00",
             basis="BEFORE_PAYMENT",
@@ -171,7 +171,7 @@ class RollForwardTest(unittest.TestCase):
         self.assertEqual(over.freshness, "STALE")
 
     def test_missing_basis_no_formula(self):
-        # §8.4.1: basis не задан — roll-forward не выполняется, NEEDS_INPUT
+        # §8.4.1: basis не задан - roll-forward не выполняется, NEEDS_INPUT
         result = debt.roll_forward(
             previous="100000.00",
             basis="",
@@ -230,7 +230,7 @@ class SetRollForwardTest(unittest.TestCase):
             self._lines(), {"DebtEstimatedInterest": "7800.00"}
         )
         self.assertIn("| DebtEstimatedInterest | 7800.00 |", result)
-        # вставлено внутрь 4.4 — до следующего подблока
+        # вставлено внутрь 4.4 - до следующего подблока
         self.assertLess(
             result.index("| DebtEstimatedInterest | 7800.00 |"),
             result.index("### 4.5 PayoffConfirmations"),
@@ -253,8 +253,8 @@ class JournalEntriesTest(unittest.TestCase):
 
     def test_parses_realistic_rows(self):
         lines = [
-            "| A-20261113-01 | 2026-11-13 | + | INCOME | Зарплата | — | 31320.00 |  |  | 56844.50 |  |  |  |",
-            "| A-20261116-01 | 2026-11-16 | - | DEBT | Кредиты | — | 25073.27 |  |  | 23262.37 |  |  |  |",
+            "| A-20261113-01 | 2026-11-13 | + | INCOME | Зарплата | - | 31320.00 |  |  | 56844.50 |  |  |  |",
+            "| A-20261116-01 | 2026-11-16 | - | DEBT | Кредиты | - | 25073.27 |  |  | 23262.37 |  |  |  |",
         ]
         entries = debt.journal_entries(lines)
 
@@ -278,10 +278,10 @@ class PaymentsInWindowTest(unittest.TestCase):
 
     def _entries(self):
         lines = [
-            "| A-20261113-01 | 2026-11-13 | + | INCOME | Зарплата | — | 31320.00 |  |  |  |  |  |  |",
-            "| A-20261114-01 | 2026-11-14 | - | ESSENT | ЖКХ | — | 9049.33 |  |  |  |  |  |  |",
-            "| A-20261116-01 | 2026-11-16 | - | DEBT | Кредиты | — | 25073.27 |  |  |  |  |  |  |",
-            "| A-20261116-02 | 2026-11-16 | - | DEBT | Досрочка | — | 5000.00 |  |  |  |  |  |  |",
+            "| A-20261113-01 | 2026-11-13 | + | INCOME | Зарплата | - | 31320.00 |  |  |  |  |  |  |",
+            "| A-20261114-01 | 2026-11-14 | - | ESSENT | ЖКХ | - | 9049.33 |  |  |  |  |  |  |",
+            "| A-20261116-01 | 2026-11-16 | - | DEBT | Кредиты | - | 25073.27 |  |  |  |  |  |  |",
+            "| A-20261116-02 | 2026-11-16 | - | DEBT | Досрочка | - | 5000.00 |  |  |  |  |  |  |",
         ]
         return debt.journal_entries(lines)
 
@@ -300,7 +300,7 @@ class PaymentsInWindowTest(unittest.TestCase):
 
 
 class ApplyEditsTest(unittest.TestCase):
-    """Г.1.7: «Геката» — один писарь параметров по списку поручений."""
+    """Г.1.7: 'Геката' - один писарь параметров по списку поручений."""
 
     def _lines(self):
         return [
@@ -333,7 +333,7 @@ class ApplyEditsTest(unittest.TestCase):
         self.assertIn("| DebtAsOfDate | 2026-11-17 |", result)
         self.assertIn("| DebtBankTotalBalance | 523069.46 |", result)
         self.assertIn("| DebtEstimatedInterest | 0.00 |", result)
-        # новое поле 4.4 встало внутри 4.4 — до 4.5
+        # новое поле 4.4 встало внутри 4.4 - до 4.5
         self.assertLess(
             result.index("| DebtEstimatedInterest | 0.00 |"),
             result.index("### 4.5 PayoffConfirmations"),
@@ -346,12 +346,12 @@ class ApplyEditsTest(unittest.TestCase):
 
 
 class AddDRecordTest(unittest.TestCase):
-    """Г.1.7: писарь слоя D — строка по спеке, номер сам, аудит в ячейке."""
+    """Г.1.7: писарь слоя D - строка по спеке, номер сам, аудит в ячейке."""
 
     def _lines(self):
         return [
             "## 4. MODEL",
-            "### 4.2 Слой D — открытые проблемы",
+            "### 4.2 Слой D - открытые проблемы",
             "| ID|Opened|Event|Class|Severity|Status|Action|Due|Resolution|",
             "| ---|---|---|---|---|---|---|---|---|",
         ]
@@ -402,8 +402,8 @@ class AddDRecordTest(unittest.TestCase):
 
 
 class ActiveCreditSumTest(unittest.TestCase):
-    """Г.1.7: сумма остатков активных кредитов — для cross-check и
-    как «прошлый остаток» следующего roll-forward."""
+    """Г.1.7: сумма остатков активных кредитов - для cross-check и
+    как 'прошлый остаток' следующего roll-forward."""
 
     def _lines(self):
         return [
@@ -426,7 +426,7 @@ class ActiveCreditSumTest(unittest.TestCase):
 
 
 class UpdateCreditTest(unittest.TestCase):
-    """Г.1.7: картотекарь CREDITS — переписать остаток/дату по номеру кредита."""
+    """Г.1.7: картотекарь CREDITS - переписать остаток/дату по номеру кредита."""
 
     def _lines(self):
         return [
@@ -469,8 +469,8 @@ class UpdateCreditTest(unittest.TestCase):
 
 
 class EstimateInterestTest(unittest.TestCase):
-    """Г.1.7: оценка процентов по ставкам CREDITS — простые проценты
-    по дням между снимками; Enter-дефолт в диалоге «обнови»."""
+    """Г.1.7: оценка процентов по ставкам CREDITS - простые проценты
+    по дням между снимками; Enter-дефолт в диалоге 'обнови'."""
 
     def _lines(self):
         return [
@@ -485,7 +485,7 @@ class EstimateInterestTest(unittest.TestCase):
     def test_simple_interest_25_days(self):
         # 22.10 → 16.11 = 25 дней; закрытый №3 не считается
         result = debt.estimate_interest(self._lines(), "2026-10-22", "2026-11-16")
-        # на выводе округляем (деньги — только на выводе)
+        # на выводе округляем (деньги - только на выводе)
         self.assertEqual(str(result.quantize(Decimal("0.01"))), "1992.75")
 
     def test_zero_days_no_interest(self):
@@ -508,7 +508,7 @@ class NextMonthlyDateTest(unittest.TestCase):
 
 
 class GetParamTest(unittest.TestCase):
-    """Г.1.7: чтец MODEL — прочитать поле из подблока; нет — None."""
+    """Г.1.7: чтец MODEL - прочитать поле из подблока; нет - None."""
 
     def _lines(self):
         return [
@@ -540,7 +540,7 @@ class GetParamTest(unittest.TestCase):
 
 
 class ActiveCreditsTest(unittest.TestCase):
-    """Г.1.7: список активных кредитов — чем диалог перебирает вопросы."""
+    """Г.1.7: список активных кредитов - чем диалог перебирает вопросы."""
 
     def _lines(self):
         return [

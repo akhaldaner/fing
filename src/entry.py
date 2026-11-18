@@ -1,15 +1,15 @@
-"""Команда «запись»: интерактивное добавление операции (Шаги 8.1–8.3, Фаза А.1).
+"""Команда 'запись': интерактивное добавление операции (Шаги 8.1–8.3, Фаза А.1).
 
 Типы: расход REG, доход INCOME, закупка впрок STOCK/RARE,
 обязательное ESSENT, разовая ONEOFF, снимок бонусов INFO (А.2–А.3).
 Расход и закупка: категория опознается по алиасам MODEL (consumption);
 для закупки дополнительно спрашиваются период (21d/12m) и дата начала.
-ESSENT/ONEOFF — свободный текст; INFO: Amount=0, баланс не меняется,
-новое значение бонусного счета — в колонку Cashback (§9.2).
+ESSENT/ONEOFF - свободный текст; INFO: Amount=0, баланс не меняется,
+новое значение бонусного счета - в колонку Cashback (§9.2).
 Строка дописывается в data/user_data.md, затем convert -> validate.
 
 Фаза А.1: сборка строки вынесена в чистые функции build_line / next_balance /
-parse_econ_date — их покрывают тесты tests/test_entry.py. Поведение CLI
+parse_econ_date - их покрывают тесты tests/test_entry.py. Поведение CLI
 не изменилось (D-010: ввод-вывод только на краях).
 """
 
@@ -42,7 +42,7 @@ def build_line(
 ):
     """Собрать строку JOURNAL в каноническом формате §9.1 (чистая функция).
 
-    Вход — значения колонок, выход — готовая строка таблицы.
+    Вход - значения колонок, выход - готовая строка таблицы.
     Без ввода-вывода и обращений к диску: тестируется напрямую.
     """
     return (
@@ -58,7 +58,7 @@ def next_balance(last_balance, sign, amount):
 
 
 def parse_econ_date(raw, today):
-    """Экономическая дата операции из строки; None — невалидна или в будущем.
+    """Экономическая дата операции из строки; None - невалидна или в будущем.
 
     Формат ISO YYYY-MM-DD. Будущие даты отклоняются: операция не может
     случиться позже дня внесения. Пока не подключена к диалогу (Фаза А.2).
@@ -89,7 +89,7 @@ def last_balance(rows):
     """Эффективный остаток журнала (строка).
 
     Не просто последний непустой Balance: корректировки §9.7 (reverse+new)
-    идут с пустым балансом (D-021), но меняют траекторию — их суммы
+    идут с пустым балансом (D-021), но меняют траекторию - их суммы
     доначисляются к последнему якорю. Пустая строка = якоря не было.
     """
     balance = None
@@ -122,7 +122,7 @@ TYPE_ALIASES = {
 
 
 def resolve_type(raw):
-    """Алиас -> канонический тип ('кэшбэк' -> 'INFO'); None — не опознан."""
+    """Алиас -> канонический тип ('кэшбэк' -> 'INFO'); None - не опознан."""
     return TYPE_ALIASES.get(raw.strip().lower())
 
 
@@ -137,14 +137,14 @@ TYPE_MENU = [
 
 
 def ask_type():
-    """Тип операции: цифра из меню или слово; None — пустой ввод (отмена)."""
+    """Тип операции: цифра из меню или слово; None - пустой ввод (отмена)."""
     return cli.choose(TYPE_MENU)
 
 
 def ask_category(model):
     """Категория расхода/закупки по алиасам MODEL; переспрос в цикле
     (D-040): неопознанная категория не выбрасывает из команды в меню,
-    а спрашивает снова. None — отмена: [выход] или 0."""
+    а спрашивает снова. None - отмена: [выход] или 0."""
     while True:
         raw = input(messages.CATEGORY_PROMPT).strip()
         if raw.lower() in ("выход", "0"):
@@ -156,7 +156,7 @@ def ask_category(model):
 
 
 def ask_amount(prompt):
-    """Спросить сумму по подсказке prompt; None — ввод невалиден."""
+    """Спросить сумму по подсказке prompt; None - ввод невалиден."""
     raw = input(prompt).strip().replace(",", ".")
     try:
         amount = Decimal(raw)
@@ -170,9 +170,9 @@ def ask_amount(prompt):
 
 
 def ask_cashback():
-    """Снимок бонусного счета (§9.2); None — ввод невалиден.
+    """Снимок бонусного счета (§9.2); None - ввод невалиден.
 
-    Нуль допустим: банк вправе показать пустой бонусный счет —
+    Нуль допустим: банк вправе показать пустой бонусный счет -
     это валидный снимок. Отрицательное отвергаем.
     """
     raw = input(messages.CASHBACK_PROMPT).strip().replace(",", ".")
@@ -188,10 +188,10 @@ def ask_cashback():
 
 
 def ask_period():
-    """Спросить период потребления; None — формат неверен.
+    """Спросить период потребления; None - формат неверен.
 
     Возвращает (текст, единица, число): ('21d', 'd', 21).
-    Единица 'd' — STOCK (покрытие в днях), 'm' — RARE (в месяцах).
+    Единица 'd' - STOCK (покрытие в днях), 'm' - RARE (в месяцах).
     """
     raw = input(messages.PERIOD_PROMPT).strip().lower()
     parsed = consumption.parse_period(raw)
@@ -203,7 +203,7 @@ def ask_period():
 
 
 def ask_start(unit, today):
-    """Дата начала покрытия; Enter — умолчание (сегодня / текущий месяц)."""
+    """Дата начала покрытия; Enter - умолчание (сегодня / текущий месяц)."""
     prompt = messages.STOCK_START_PROMPT if unit == "d" else messages.RARE_START_PROMPT
     raw = input(prompt).strip()
     if not raw:
@@ -222,7 +222,7 @@ def ask_start(unit, today):
 
 
 def ask_comment():
-    """Комментарий; None — содержит запрещенный символ |."""
+    """Комментарий; None - содержит запрещенный символ |."""
     comment = input(messages.COMMENT_PROMPT).strip()
     if "|" in comment:
         print(messages.BAD_COMMENT)
@@ -233,7 +233,7 @@ def ask_comment():
 def append_and_publish(root, src, lines, rows, new_line):
     """Дописать строку в исходник и прогнать цепочку convert -> validate.
 
-    Сегодняшний CONF («операций не было») реальная запись заменяет (Б.10):
+    Сегодняшний CONF ('операций не было') реальная запись заменяет (Б.10):
     новая операция опровергает подтверждение их отсутствия. Цепочка балансов
     не страдает: у CONF баланс тот же, что у предыдущей записи.
     """
@@ -273,18 +273,18 @@ def run(root):
     period, start, cashback = "", "", ""
     if op_type == "INCOME":
         category = input(messages.INCOME_CATEGORY_PROMPT).strip()
-        eff_category = "—"
+        eff_category = "-"
         amount = ask_amount(messages.AMOUNT_INCOME_PROMPT)
     elif op_type in ("ESSENT", "ONEOFF"):
-        # §9: категория — свободный текст, по алиасам MODEL не опознается
+        # §9: категория - свободный текст, по алиасам MODEL не опознается
         category = input(messages.CATEGORY_PROMPT).strip()
-        eff_category = "—"
+        eff_category = "-"
         sign = "-"
         amount = ask_amount(messages.AMOUNT_PROMPT)
     elif op_type == "INFO":
         # §9.2: Amount = 0, Balance не меняется, Cashback = новый снимок
         category = "кэшбэк"
-        eff_category = "—"
+        eff_category = "-"
         cashback = ask_cashback()
         if cashback is None:
             return 1
@@ -313,7 +313,7 @@ def run(root):
     if comment is None:
         return 1
 
-    # сервисные RARE не создают prepaid (DD-14) — предупреждение выводится,
+    # сервисные RARE не создают prepaid (DD-14) - предупреждение выводится,
     # запись все равно пишется
     if op_type == "RARE" and consumption.is_rare_service(
         {"type": "RARE", "category": category, "comment": comment}, model

@@ -61,7 +61,7 @@ class BuildLineTest(unittest.TestCase):
         )
 
     def test_row_splits_into_13_cells(self):
-        """Собранная строка режется на 13 ячеек — формат совместим с парсером."""
+        """Собранная строка режется на 13 ячеек - формат совместим с парсером."""
         line = entry.build_line(
             "A-20270110-01",
             "2027-01-10",
@@ -76,7 +76,7 @@ class BuildLineTest(unittest.TestCase):
         cells = confirm.fields(line)
         self.assertEqual(len(cells), 13)
         self.assertEqual(cells[0], "A-20270110-01")
-        self.assertEqual(cells[9], "98500.00")  # Balance — десятая колонка
+        self.assertEqual(cells[9], "98500.00")  # Balance - десятая колонка
 
 
 class NextBalanceTest(unittest.TestCase):
@@ -95,7 +95,7 @@ class NextBalanceTest(unittest.TestCase):
         )
 
     def test_accepts_string_balance(self):
-        """last_balance() возвращает строку из файла — функция переваривает."""
+        """last_balance() возвращает строку из файла - функция переваривает."""
         self.assertEqual(
             entry.next_balance("100.50", "-", Decimal("0.50")),
             Decimal("100.00"),
@@ -140,7 +140,7 @@ class ResolveTypeTest(unittest.TestCase):
 
 
 class InfoEntryTest(unittest.TestCase):
-    """А.3, §17-16: INFO-кэшбэк — рублевый остаток не меняется,
+    """А.3, §17-16: INFO-кэшбэк - рублевый остаток не меняется,
     снимок бонусов живет в своей колонке (§9.2)."""
 
     def test_info_aliases(self):
@@ -150,14 +150,14 @@ class InfoEntryTest(unittest.TestCase):
 
     def test_info_line_layout(self):
         """INFO-строка: Amount = 0.00, баланс прежний, Cashback = снимок,
-        13 колонок — формат совместим с парсером (§9.1)."""
+        13 колонок - формат совместим с парсером (§9.1)."""
         line = entry.build_line(
             "SYN-INFO-01",
             "2027-01-02",
             "+",
             "INFO",
             "кэшбэк",
-            "—",
+            "-",
             Decimal("0.00"),
             balance="5000.00",
             cashback="1234.56",
@@ -183,15 +183,15 @@ class LastBalanceEffectiveTest(unittest.TestCase):
 
     def test_corrections_shift_balance(self):
         rows = [
-            "| A-1 | 2026-11-13 | + | INCOME | Зарплата | — | 34800.00 |  |  | 34800.55 |  |  | факт |",
-            "| A-2 | 2026-11-13 | - | INCOME | Зарплата | — | 34800.00 |  |  |  |  | A-1 | отмена |",
-            "| A-3 | 2026-11-13 | + | INCOME | Зарплата | — | 31320.00 |  |  |  |  | A-1 | корректная |",
+            "| A-1 | 2026-11-13 | + | INCOME | Зарплата | - | 34800.00 |  |  | 34800.55 |  |  | факт |",
+            "| A-2 | 2026-11-13 | - | INCOME | Зарплата | - | 34800.00 |  |  |  |  | A-1 | отмена |",
+            "| A-3 | 2026-11-13 | + | INCOME | Зарплата | - | 31320.00 |  |  |  |  | A-1 | корректная |",
         ]
         self.assertEqual(entry.last_balance(rows), "31320.55")
 
     def test_plain_last_balance_unchanged(self):
         rows = [
-            "| A-1 | 2026-11-13 | + | INCOME | Зарплата | — | 100.00 |  |  | 100.50 |  |  | факт |",
+            "| A-1 | 2026-11-13 | + | INCOME | Зарплата | - | 100.00 |  |  | 100.50 |  |  | факт |",
         ]
         self.assertEqual(entry.last_balance(rows), "100.50")
 
@@ -200,13 +200,13 @@ class LastBalanceEffectiveTest(unittest.TestCase):
 
 
 class AskCategoryTest(unittest.TestCase):
-    """17.11: переспрос категории (D-040) — мимо алиаса не выбрасывает
-    из команды; [выход]/0 отменяют. Сосед (resolve_component) подменен —
+    """17.11: переспрос категории (D-040) - мимо алиаса не выбрасывает
+    из команды; [выход]/0 отменяют. Сосед (resolve_component) подменен -
     проверяем сам цикл диалога."""
 
     def _ask(self, inputs):
         def fake_resolve(row, _model):
-            # имитация алиасов: «мусор» не опознается, остальное — «food»
+            # имитация алиасов: 'мусор' не опознается, остальное - 'food'
             return None if row["category"] == "мусор" else "food"
 
         with mock.patch("builtins.input", side_effect=inputs), mock.patch(

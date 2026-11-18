@@ -81,7 +81,7 @@ class EmergencyActiveTest(unittest.TestCase):
 
 
 class SegmentsTest(unittest.TestCase):
-    """§11.2 и §17-75: событийные дни — однодневные сегменты, склейка запрещена."""
+    """§11.2 и §17-75: событийные дни - однодневные сегменты, склейка запрещена."""
 
     def test_adjacent_event_days_not_glued(self):
         """События в D2 и D3 (соседние дни!) → два отдельных сегмента
@@ -95,7 +95,7 @@ class SegmentsTest(unittest.TestCase):
         self.assertEqual(segments[2], (D3, D3))
 
     def test_quiet_gap_becomes_own_segment(self):
-        """Одно событие в D3: тихие дни до и после — свои сегменты."""
+        """Одно событие в D3: тихие дни до и после - свои сегменты."""
         by_date = forecast.group_by_date([ev(D3, "ESSENT", "-100")])
         segments = emergency.emergency_segments(by_date, D1, D5)
         self.assertEqual(segments, [(D1, D2), (D3, D3), (D4, D5)])

@@ -1,15 +1,15 @@
-"""Команды исправлений §9.7: «исправь» (reverse+new) и «перекласс» (RECLASS).
+"""Команды исправлений §9.7: 'исправь' (reverse+new) и 'перекласс' (RECLASS).
 
-Фаза А.4.3. Исходная строка не трогается — в конец журнала дописываются:
-- исправь: пара reverse («отмена ошибочной записи») + new («корректная
-  запись»), обе со ссылкой Ref на ID исходной, с экономической датой
+Фаза А.4.3. Исходная строка не трогается - в конец журнала дописываются:
+- исправь: пара reverse ('отмена ошибочной записи') + new ('корректная
+  запись'), обе со ссылкой Ref на ID исходной, с экономической датой
   исходной и пустым Balance (D-021). Нетто-эффект = корректная запись;
-- перекласс: RECLASS — Sign пустой, Amount 0.00, новый EffCategory,
+- перекласс: RECLASS - Sign пустой, Amount 0.00, новый EffCategory,
   пустой Balance; последний RECLASS на строку побеждает (§9.7).
 
-Исправлять можно только исходные операции (Ref пуст). Публикация — та же
-цепочка convert -> validate, что у «записи». Сборка строк — чистые
-функции (reverse_line/corrected_line/reclass_line), диалог — на краях.
+Исправлять можно только исходные операции (Ref пуст). Публикация - та же
+цепочка convert -> validate, что у 'записи'. Сборка строк - чистые
+функции (reverse_line/corrected_line/reclass_line), диалог - на краях.
 """
 
 import re
@@ -27,7 +27,7 @@ TWOPLACES = Decimal("0.01")
 
 
 def find_row(rows, rid):
-    """Ячейки строки с ID rid; None — не найдена (ищем исходную, §9.7)."""
+    """Ячейки строки с ID rid; None - не найдена (ищем исходную, §9.7)."""
     for line in rows:
         cells = confirm.fields(line)
         if cells[0] == rid:
@@ -36,8 +36,8 @@ def find_row(rows, rid):
 
 
 def is_correction(cells):
-    """Строка — сама корректировка (Ref непуст): исправлять ее нельзя.
-    «-» — пустой заполнитель, не ссылка."""
+    """Строка - сама корректировка (Ref непуст): исправлять ее нельзя.
+    '-' - пустой заполнитель, не ссылка."""
     ref = cells[11].strip()
     return bool(ref) and ref != "-"
 
@@ -83,7 +83,7 @@ def corrected_line(orig, row_id, amount):
 def reclass_line(orig, row_id, new_eff):
     """Строка RECLASS (§9.7, §17-36): Sign пустой, Amount 0.00, дата
     исходной, EffCategory = новый компонент, Balance пустой,
-    Category «было→стало», Ref на исходную."""
+    Category 'было→стало', Ref на исходную."""
     return entry.build_line(
         row_id=row_id,
         day=orig[1],
@@ -101,11 +101,11 @@ def stock_period_fix_pair(orig, rev_id, new_id, new_total_days):
     """Пара reverse+new для правки периода STOCK (D-023, §9.7).
 
     Честный пересчет всей позиции: reverse полностью гасит исходный
-    график (прошлое и будущее), new вводит его заново — полная сумма,
+    график (прошлое и будущее), new вводит его заново - полная сумма,
     исходный Start, новая общая длительность. Нетто-эффект: таяние
-    amount/new_total в день на всем окне — как если бы запись изначально
+    amount/new_total в день на всем окне - как если бы запись изначально
     была с таким периодом; пересчет факта месяца (L_fact) не стирает
-    прошлое потребление. None — новый период совпадает со старым.
+    прошлое потребление. None - новый период совпадает со старым.
     """
     old_period = int(orig[7].strip().rstrip("d"))
     if new_total_days == old_period:
@@ -127,7 +127,7 @@ def stock_period_fix_pair(orig, rev_id, new_id, new_total_days):
 
 
 def has_correction(rows, rid):
-    """На строку rid уже ссылается корректировка (Ref == rid, §9.7) —
+    """На строку rid уже ссылается корректировка (Ref == rid, §9.7) -
     повторная правка запрещена: исправляем только исходные операции."""
     for line in rows:
         cells = confirm.fields(line)
@@ -148,7 +148,7 @@ def _publish(root, src, lines, rows, new_lines):
 
 
 def _load(root):
-    """Исходник и строки журнала; (None, None) — исходник не найден."""
+    """Исходник и строки журнала; (None, None) - исходник не найден."""
     src = root / "data" / SOURCE_NAME
     if not src.exists():
         print(messages.SOURCE_NOT_FOUND)
@@ -158,7 +158,7 @@ def _load(root):
 
 
 def run_fix(root):
-    """«исправь»: reverse+new для ошибки суммы (§9.7, §17-20)."""
+    """'исправь': reverse+new для ошибки суммы (§9.7, §17-20)."""
     src, data = _load(root)
     if src is None:
         return 1
@@ -240,7 +240,7 @@ def _fix_period(root, src, lines, rows, orig, today):
 
 
 def run_reclass(root):
-    """«перекласс»: RECLASS для ошибки категории (§9.7, §17-21/36)."""
+    """'перекласс': RECLASS для ошибки категории (§9.7, §17-21/36)."""
     src, data = _load(root)
     if src is None:
         return 1

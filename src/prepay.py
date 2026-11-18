@@ -1,11 +1,11 @@
-"""Команда «досрочка» (Г.2): досрочное погашение кредитов.
+"""Команда 'досрочка' (Г.2): досрочное погашение кредитов.
 
-Точка входа — подменю домена «Кредиты» (решение 17.11): человек гасит
-кредит, а не «делает запись». Путь записи общий — строку собирает тот же
-писарь (entry.build_line), что и в «записи» и «исполнено».
-Безопасный максимум — §12.3, теми же функциями, что считает дашборд;
-превышение — предупреждение с переспросом, запись возможна (решение
-17.11). Переплата сверх остатка портфеля — записывается как есть.
+Точка входа - подменю домена 'Кредиты' (решение 17.11): человек гасит
+кредит, а не 'делает запись'. Путь записи общий - строку собирает тот же
+писарь (entry.build_line), что и в 'записи' и 'исполнено'.
+Безопасный максимум - §12.3, теми же функциями, что считает дашборд;
+превышение - предупреждение с переспросом, запись возможна (решение
+17.11). Переплата сверх остатка портфеля - записывается как есть.
 Факт платежа по кредиту устаряет портфель (§8.1): MODEL в STALE.
 """
 
@@ -29,7 +29,7 @@ def load_tables(root):
     """model.json и три CSV-таблицы из data/.
 
     Дублирует fing.load_data: prepay не может импортировать fing (тот
-    сам импортирует prepay — замкнутый круг). Автоподготовка (Г.1.9)
+    сам импортирует prepay - замкнутый круг). Автоподготовка (Г.1.9)
     гарантирует: к моменту вызова файлы свежие.
     """
     data = root / "data"
@@ -42,16 +42,16 @@ def load_tables(root):
 
 
 def check_prepay(amount, safe_max):
-    """Контроль §12.3 (чистая функция): True — сумма в пределах
-    безопасного максимума; False — превышение, нужно предупреждение."""
+    """Контроль §12.3 (чистая функция): True - сумма в пределах
+    безопасного максимума; False - превышение, нужно предупреждение."""
     return amount <= safe_max
 
 
-def build_prepay_line(row_id, day, amount, last_balance):
+def build_prepay_line(row_id, day, amount, last_balance, comment=COMMENT):
     """Строка DEBT-факта досрочки в JOURNAL (чистая функция).
 
-    Формат тот же, что у платежа через «исполнено» (§9.1): сумма
-    положительная, знак — свойство типа, EffCategory «—» (кредитные
+    Формат тот же, что у платежа через 'исполнено' (§9.1): сумма
+    положительная, знак - свойство типа, EffCategory '-' (кредитные
     платежи в нормы жизни не входят)."""
     balance = entry.next_balance(last_balance, "-", amount)
     return entry.build_line(
@@ -60,17 +60,17 @@ def build_prepay_line(row_id, day, amount, last_balance):
         sign="-",
         op_type="DEBT",
         category=CATEGORY,
-        eff_category="—",
+        eff_category="-",
         amount=amount,
         balance=balance,
-        comment=COMMENT,
+        comment=comment,
     )
 
 
 def ask_over_max(amount, safe_max):
     """Переспрос при превышении безопасного максимума (D-040-поведение:
     неопознанный ответ не выбрасывает из команды, а спрашивается снова).
-    True — записать, False — отмена ([нет] или [выход])."""
+    True - записать, False - отмена ([нет] или [выход])."""
     print(
         messages.PREPAY_TOO_MUCH.format(
             max=dashboard.fmt(dashboard.money(safe_max)),
@@ -87,7 +87,7 @@ def ask_over_max(amount, safe_max):
 
 
 def run(root):
-    """Диалог «досрочка»: заморозка → максимум → сумма → контроль → запись."""
+    """Диалог 'досрочка': заморозка → максимум → сумма → контроль → запись."""
     src = root / "data" / SOURCE_NAME
     if not src.exists():
         print(messages.SOURCE_NOT_FOUND)
@@ -114,8 +114,13 @@ def run(root):
         )
     )
     # единое представление для экрана и сравнения: введённое показанное
-    # число не должно говорить «больше» (трофей репетиции 18.11)
+    # число не должно говорить 'больше' (трофей репетиции 18.11)
     print(f"{messages.PREPAY_SAFE_MAX}: {dashboard.fmt(safe_max)} ₽")
+
+    lines = src.read_text(encoding="utf-8").splitlines()
+    queue = debt.current_priority_order(lines)
+    if queue:
+        print(f"{messages.PREPAY_FIRST_LOAN} {queue[0]}")
 
     amount = entry.ask_amount(messages.PREPAY_AMOUNT_PROMPT)
     if amount is None:
@@ -126,11 +131,23 @@ def run(root):
             print(messages.PREPAY_CANCELLED)
             return 1
 
-    lines = src.read_text(encoding="utf-8").splitlines()
     journal = confirm.journal_rows(lines)
     today = date.today()
 
-    # сегодняшний CONF («операций не было») реальная досрочка заменяет
+    # Г.5б: водопад по очереди - журнал сверху, балансы кредитов сразу
+    lines, payoff_log = debt.apply_payoff(lines, amount)
+    if payoff_log:
+        print(messages.PREPAY_PAYOFF_HEADER)
+        for name, paid, new_balance in payoff_log:
+            print(
+                messages.PREPAY_LOAN_PAID.format(
+                    name=name,
+                    paid=dashboard.fmt(dashboard.money(paid)),
+                    balance=dashboard.fmt(dashboard.money(new_balance)),
+                )
+            )
+
+    # сегодняшний CONF ('операций не было') реальная досрочка заменяет
     lines, conf_row = confirm.remove_today_conf(lines, journal, today)
     if conf_row is not None:
         journal.remove(conf_row)
@@ -139,7 +156,14 @@ def run(root):
 
     row_id = entry.next_id(journal, today)
     last_balance = entry.last_balance(journal)
-    fact = build_prepay_line(row_id, today.isoformat(), amount, last_balance)
+    if payoff_log:
+        names = " → ".join(name for name, _, _ in payoff_log)
+        payoff_comment = f"{COMMENT}: {names}"
+    else:
+        payoff_comment = COMMENT
+    fact = build_prepay_line(
+        row_id, today.isoformat(), amount, last_balance, comment=payoff_comment
+    )
 
     lines[:] = debt.set_freshness(lines, "STALE")
     last_row = confirm.journal_rows(lines)[-1]

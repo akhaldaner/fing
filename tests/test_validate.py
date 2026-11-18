@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]  # корень проекта (папка fing)
 sys.path.insert(0, str(ROOT / "src"))  # чтобы видеть модули src/
 
-import validate  # noqa: E402  (импорт ниже sys.path — норма для тестов)
+import validate  # noqa: E402  (импорт ниже sys.path - норма для тестов)
 
 
 def jrow(
@@ -36,12 +36,12 @@ def jrow(
 
 
 class ReclassRulesTest(unittest.TestCase):
-    """§17-36: RECLASS CAT_A→CAT_B — EffCategory = COMP_B, Amount = 0,
+    """§17-36: RECLASS CAT_A→CAT_B - EffCategory = COMP_B, Amount = 0,
     Balance не меняется. Формат строки по §9.7."""
 
     def test_valid_reclass_passes(self):
         """Канонический RECLASS (пример §9.7): пустой Sign, Amount 0.00,
-        пустой Balance, EffCategory и Ref на месте — без ошибок."""
+        пустой Balance, EffCategory и Ref на месте - без ошибок."""
         rows = [
             jrow("SYN-001"),
             jrow(
@@ -57,7 +57,7 @@ class ReclassRulesTest(unittest.TestCase):
         self.assertEqual(validate.correction_errors(rows, ids), [])
 
     def test_reclass_sign_must_be_empty(self):
-        """Sign у RECLASS заполнен — ошибка (пример §9.7: пустой)."""
+        """Sign у RECLASS заполнен - ошибка (пример §9.7: пустой)."""
         rows = [
             jrow("SYN-001"),
             jrow(
@@ -100,7 +100,7 @@ class ReclassRulesTest(unittest.TestCase):
         self.assertTrue(any("EffCategory" in p for p in problems))
 
     def test_reclass_requires_ref(self):
-        """R-JOURNAL-03: RECLASS без Ref — ошибка."""
+        """R-JOURNAL-03: RECLASS без Ref - ошибка."""
         rows = [
             jrow("SYN-001"),
             jrow("SYN-R1", type_="RECLASS", sign="", amount="0.00", eff="Хозяйство"),
@@ -110,10 +110,10 @@ class ReclassRulesTest(unittest.TestCase):
 
 
 class CorrectionRefTest(unittest.TestCase):
-    """§17-20 и R-JOURNAL-03: корректировка по ID — Ref указан и существует."""
+    """§17-20 и R-JOURNAL-03: корректировка по ID - Ref указан и существует."""
 
     def test_reverse_new_pair_passes(self):
-        """§17-20: reverse+new со ссылками на исходную — без ошибок."""
+        """§17-20: reverse+new со ссылками на исходную - без ошибок."""
         rows = [
             jrow("SYN-001"),
             jrow("SYN-C1", sign="+", amount="100.00", ref="SYN-001"),
@@ -123,13 +123,13 @@ class CorrectionRefTest(unittest.TestCase):
         self.assertEqual(validate.correction_errors(rows, ids), [])
 
     def test_dangling_ref_fails(self):
-        """R-JOURNAL-03: Ref на несуществующую строку — ошибка."""
+        """R-JOURNAL-03: Ref на несуществующую строку - ошибка."""
         rows = [jrow("SYN-C1", sign="+", amount="100.00", ref="SYN-GHOST")]
         problems = validate.correction_errors(rows, {"SYN-C1"})
         self.assertTrue(any("не найден" in p for p in problems))
 
     def test_correction_must_not_fix_balance(self):
-        """Корректировка с непустым Balance — ошибка: исправления не
+        """Корректировка с непустым Balance - ошибка: исправления не
         фиксируют остаток, цепочка закрывается CONF (§9.7, D-021)."""
         rows = [
             jrow("SYN-001"),
@@ -171,7 +171,7 @@ class CalendarFactConflictsTest(unittest.TestCase):
         self.assertIn("деньги учлись бы дважды", problems[0])
 
     def test_consumed_calendar_is_clean(self):
-        """CONSUMED с journal_ref — проверке VAL-CAL-04 не подлежит."""
+        """CONSUMED с journal_ref - проверке VAL-CAL-04 не подлежит."""
         calendar = [crow(lifecycle="CONSUMED", journal_ref="SYN-F1")]
         journal = [jrow("SYN-F1", type_="ONEOFF", amount="500.00")]
         self.assertEqual(validate.calendar_fact_conflicts(calendar, journal), [])
@@ -213,7 +213,7 @@ class OverdueCalendarTest(unittest.TestCase):
         self.assertIn("уже должен был случиться", problems[0])
 
     def test_date_equal_data_as_of_warns(self):
-        """Граница входит: дата = DataAsOfDate — уже вне прогноза (≤)."""
+        """Граница входит: дата = DataAsOfDate - уже вне прогноза (≤)."""
         problems = validate.overdue_calendar_warnings(
             [crow(dt="2027-01-05")], self.as_of
         )
@@ -226,7 +226,7 @@ class OverdueCalendarTest(unittest.TestCase):
         self.assertEqual(problems, [])
 
     def test_overdue_mandatory_marked(self):
-        """ESSENT/DEBT — явная пометка «обязательный платеж»."""
+        """ESSENT/DEBT - явная пометка 'обязательный платеж'."""
         problems = validate.overdue_calendar_warnings(
             [crow(dt="2027-01-03", typ="ESSENT")], self.as_of
         )
@@ -241,7 +241,7 @@ class OverdueCalendarTest(unittest.TestCase):
 
 
 class LifecycleAllowedTest(unittest.TestCase):
-    """§17-40: Lifecycle=UNKNOWN — валидация календаря падает (VAL-CAL-01)."""
+    """§17-40: Lifecycle=UNKNOWN - валидация календаря падает (VAL-CAL-01)."""
 
     def test_unknown_lifecycle_is_error(self):
         validate.ERRORS.clear()
@@ -256,7 +256,7 @@ class LifecycleAllowedTest(unittest.TestCase):
 
 
 class CalendarDuplicateTest(unittest.TestCase):
-    """Дубль PLANNED/CONFIRMED-события (включая INCOME) — ошибка валидации."""
+    """Дубль PLANNED/CONFIRMED-события (включая INCOME) - ошибка валидации."""
 
     def test_income_duplicate_is_error(self):
         validate.ERRORS.clear()

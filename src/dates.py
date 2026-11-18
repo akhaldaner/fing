@@ -6,14 +6,14 @@ from datetime import date, timedelta
 def latest_balance_row(journal_rows):
     """R-DEF-01: последняя строка JOURNAL с непустым балансом.
 
-    journal_rows — список словарей (строки journal.csv).
+    journal_rows - список словарей (строки journal.csv).
     Возвращает словарь {'id', 'date', 'balance'} или None.
     """
     last = None
     for row in journal_rows:
         balance = (row.get("balance") or "").strip()
         if not balance:
-            continue  # пустой баланс — пропускаем строку
+            continue  # пустой баланс - пропускаем строку
         row_date = (row.get("date") or "").strip()
         if last is None or row_date >= last["date"]:
             last = {"id": row["id"], "date": row_date, "balance": balance}
@@ -35,8 +35,8 @@ def forecast_start_day(data_as_of):
 
 
 def snapshot_staleness(data_as_of, today):
-    """Устаревание среза в днях: 0 и меньше — свежий (срез вчерашний или
-    сегодняшний, прогноз стартует корректно); N > 0 — столько дней между
+    """Устаревание среза в днях: 0 и меньше - свежий (срез вчерашний или
+    сегодняшний, прогноз стартует корректно); N > 0 - столько дней между
     срезом и сегодня не подтверждено (§5.5: live-прогноз без подтверждения
-    промежуточных дней запрещен — прогноз/доклад обязаны напомнить)."""
+    промежуточных дней запрещен - прогноз/доклад обязаны напомнить)."""
     return (today - data_as_of).days - 1

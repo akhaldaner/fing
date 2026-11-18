@@ -1,7 +1,7 @@
 """Дымовой тест Фазы А0: парсер читает tests/fixtures/user_data.md.
 
 Важно: вызываем только чистые функции parse_user_data() и build_model_json()
-из src/convert_user.py. Функция main() парсера НЕ вызывается — она писала бы
+из src/convert_user.py. Функция main() парсера НЕ вызывается - она писала бы
 CSV в data/. Тесты никогда не трогают data/ (D-003, D-015).
 """
 
@@ -14,7 +14,7 @@ sys.path.insert(
     0, str(ROOT / "src")
 )  # чтобы видеть модули src/ как import convert_user
 
-import convert_user  # noqa: E402  (импорт ниже sys.path — это норма для тестов)
+import convert_user  # noqa: E402  (импорт ниже sys.path - это норма для тестов)
 
 
 class ParseSyntheticFixtureTest(unittest.TestCase):
@@ -58,7 +58,7 @@ class ParseSyntheticFixtureTest(unittest.TestCase):
             self.assertEqual(row["journal_ref"], "")
 
     def test_last_balance_row(self):
-        """Последняя строка с балансом — SYN-006 от 2027-01-25 (§17-1)."""
+        """Последняя строка с балансом - SYN-006 от 2027-01-25 (§17-1)."""
         last = self.journal[-1]
         self.assertEqual(last["id"], "SYN-006")
         self.assertEqual(last["date"], "2027-01-25")
@@ -72,13 +72,13 @@ class ParseSyntheticFixtureTest(unittest.TestCase):
 
     def test_model_defaults_and_auto_date(self):
         """Значения по умолчанию и авто-режим даты среза (R-DEF-03):
-        DataAsOfDate пустой — дата возьмется из журнала."""
+        DataAsOfDate пустой - дата возьмется из журнала."""
         self.assertEqual(self.model["currency"], "RUB")
         self.assertEqual(self.model["pil_safe"], "15000")
         self.assertEqual(self.model["data_as_of_date"], "")
 
     def test_synthetic_guard(self):
-        """Страж синтетики: все ID журнала начинаются с 'SYN-' —
+        """Страж синтетики: все ID журнала начинаются с 'SYN-' -
         в фикстуру случайно не попали реальные данные."""
         for row in self.journal:
             self.assertTrue(row["id"].startswith("SYN-"))

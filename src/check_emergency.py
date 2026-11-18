@@ -34,7 +34,7 @@ events = forecast.active_events(calendar_rows)
 by_date = forecast.group_by_date(events)
 h_forecast = max(date.fromisoformat(row["date"].strip()) for row in events)
 
-# living_need — как в check_forecast.py
+# living_need - как в check_forecast.py
 l_norm = consumption.l_norm_from_model(model)
 buffer = consumption.confidence_buffer(consumption.full_months_count(model))
 prepaid_items = consumption.active_prepaid(journal, model, start, h_forecast)

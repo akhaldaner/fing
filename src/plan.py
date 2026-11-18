@@ -1,14 +1,14 @@
-"""Команды календаря: «запланируй» и «удали» (Фаза Б.3).
+"""Команды календаря: 'запланируй' и 'удали' (Фаза Б.3).
 
-Календарь — планы, а не факты: будущий ONEOFF/ESSENT/DEBT/INCOME до
+Календарь - планы, а не факты: будущий ONEOFF/ESSENT/DEBT/INCOME до
 фактического списания живет только здесь (§9.4); факт потом закрывает план
-через «исполнено» (Б.4). Строка дописывается в блок ## 3. файла
+через 'исполнено' (Б.4). Строка дописывается в блок ## 3. файла
 data/user_data.md; удаление допустимо только пока событие не исполнено
-(CONSUMED — доказательство с JournalRef, страж). Публикация — цепочка
+(CONSUMED - доказательство с JournalRef, страж). Публикация - цепочка
 convert -> validate (confirm); руками файл не правим (D-007).
 
 Чистые функции (D-010): resolve_calendar_type, resolve_lifecycle,
-resolve_flag, build_calendar_line, is_deletable, calendar_rows —
+resolve_flag, build_calendar_line, is_deletable, calendar_rows -
 покрыты тестами tests/test_plan.py.
 """
 
@@ -34,7 +34,7 @@ CALENDAR_TYPE_ALIASES = {
     "зарплата": "INCOME",
     "премия": "INCOME",
     "поступление": "INCOME",
-    # ESSENT — обязательные платежи по видам услуг (алиас на каждый вид)
+    # ESSENT - обязательные платежи по видам услуг (алиас на каждый вид)
     "обязательство": "ESSENT",
     "обязательный": "ESSENT",
     "жкх": "ESSENT",
@@ -72,22 +72,22 @@ CALENDAR_LIFECYCLE_ALIASES = {
 
 
 def resolve_calendar_type(raw):
-    """Алиас -> канонический тип календаря; None — не опознан."""
+    """Алиас -> канонический тип календаря; None - не опознан."""
     return CALENDAR_TYPE_ALIASES.get(raw.strip().lower())
 
 
 def resolve_lifecycle(raw):
-    """Степень уверенности -> Lifecycle; None — не опознана."""
+    """Степень уверенности -> Lifecycle; None - не опознана."""
     return CALENDAR_LIFECYCLE_ALIASES.get(raw.strip().lower())
 
 
 def resolve_flag(raw):
-    """Внутридневной порядок -> колонка Flag; None — ввод невалиден.
+    """Внутридневной порядок -> колонка Flag; None - ввод невалиден.
 
-    Пусто — порядок по умолчанию (§10.3). «после дохода» — после доходов
-    того же дня. «до обязательных» — доход раньше обязательств дня
+    Пусто - порядок по умолчанию (§10.3). 'после дохода' - после доходов
+    того же дня. 'до обязательных' - доход раньше обязательств дня
     (income_timing=EARLY_CONFIRMED; нужен Lifecycle=CONFIRMED).
-    Ветка «не раньше даты» удалена: флаг никем не читался (Б.10).
+    Ветка 'не раньше даты' удалена: флаг никем не читался (Б.10).
     """
     text = raw.strip().lower()
     if not text:
@@ -103,7 +103,7 @@ def build_calendar_line(
     dt, event, amount, typ, lifecycle, flag="", journal_ref="", comment=""
 ):
     """Собрать строку CALENDAR (чистая функция): 8 ячеек по колонкам
-    конвертера — Date | Event | Amount | Type | Lifecycle | Flag |
+    конвертера - Date | Event | Amount | Type | Lifecycle | Flag |
     JournalRef | Comment."""
     return (
         f"| {dt} | {event} | {amount} | {typ} | {lifecycle} "
@@ -112,20 +112,20 @@ def build_calendar_line(
 
 
 def is_open(cells):
-    """Строка живая (не CONSUMED): исполненное — доказательство с
+    """Строка живая (не CONSUMED): исполненное - доказательство с
     JournalRef, его не меняем и не удаляем (D-022)."""
     lifecycle = cells[4].strip().upper() if len(cells) > 4 else ""
     return lifecycle != "CONSUMED"
 
 
 def is_deletable(cells):
-    """Удалять можно неисполненное; CONSUMED — доказательство, страж."""
+    """Удалять можно неисполненное; CONSUMED - доказательство, страж."""
     return is_open(cells)
 
 
 def set_lifecycle(line, lifecycle):
     """Сменить Lifecycle (ячейка 5) строки CALENDAR на месте; остальные
-    ячейки — без изменений (правка, а не удаление/новая строка)."""
+    ячейки - без изменений (правка, а не удаление/новая строка)."""
     cells = confirm.fields(line)
     cells[4] = lifecycle
     return build_calendar_line(*cells)
@@ -134,9 +134,9 @@ def set_lifecycle(line, lifecycle):
 def apply_edit(cells, field, value):
     """Правка одного поля строки CALENDAR (чистое ядро, Г.1.6б).
 
-    cells — список из 8 ячеек; field — date/event/amount/lifecycle/flag/
-    comment (Type и JournalRef не правим: перекласс — отдельная команда).
-    Возвращает НОВЫЙ список, входной не меняет. Неизвестное поле — ValueError."""
+    cells - список из 8 ячеек; field - date/event/amount/lifecycle/flag/
+    comment (Type и JournalRef не правим: перекласс - отдельная команда).
+    Возвращает НОВЫЙ список, входной не меняет. Неизвестное поле - ValueError."""
     index = {
         "date": 0,
         "event": 1,
@@ -154,9 +154,9 @@ def apply_edit(cells, field, value):
 
 def flag_value(typ, yes):
     """Да/нет -> колонка Flag (чистое ядро, Г.1.6б). Зависит от типа:
-    доход «до обязательных» — income_timing=EARLY_CONFIRMED (нужен
-    Lifecycle=CONFIRMED, §10.3); расход «после дохода» —
-    pay_after_income=true. «Нет» — пустой флаг (порядок по умолчанию)."""
+    доход 'до обязательных' - income_timing=EARLY_CONFIRMED (нужен
+    Lifecycle=CONFIRMED, §10.3); расход 'после дохода' -
+    pay_after_income=true. 'Нет' - пустой флаг (порядок по умолчанию)."""
     if not yes:
         return ""
     if typ == "INCOME":
@@ -166,8 +166,8 @@ def flag_value(typ, yes):
 
 def calendar_amount(typ, value):
     """Сумма из диалога -> хранимый формат календаря (чистое ядро, Г.1.6б).
-    Ввод всегда положительный (язык журнала); знак — свойство типа:
-    доход положительный, расход отрицательный (как «исполнено», D-021)."""
+    Ввод всегда положительный (язык журнала); знак - свойство типа:
+    доход положительный, расход отрицательный (как 'исполнено', D-021)."""
     amount = Decimal(value)
     if typ == "INCOME":
         return str(amount)
@@ -178,15 +178,15 @@ CONSUMABLE_LIFECYCLES = {"PLANNED", "CONFIRMED", "TENTATIVE"}
 
 
 def eligible_for_consume(cells):
-    """Исполнить можно живой план (PLANNED/CONFIRMED/TENTATIVE); CONSUMED —
-    доказательство, CANCELLED — отменен, исполнению не подлежит."""
+    """Исполнить можно живой план (PLANNED/CONFIRMED/TENTATIVE); CONSUMED -
+    доказательство, CANCELLED - отменен, исполнению не подлежит."""
     lifecycle = cells[4].strip().upper() if len(cells) > 4 else ""
     return lifecycle in CONSUMABLE_LIFECYCLES
 
 
 def build_plan_line(dt, event, amount, typ, lifecycle, flag="", comment=""):
-    """строка calendar из диалога «запланируй»: человек вводит абсолютную
-    сумму, знак — свойство типа (п-07, ядро calendar_amount)."""
+    """строка calendar из диалога 'запланируй': человек вводит абсолютную
+    сумму, знак - свойство типа (п-07, ядро calendar_amount)."""
     return build_calendar_line(
         dt,
         event,
@@ -200,16 +200,16 @@ def build_plan_line(dt, event, amount, typ, lifecycle, flag="", comment=""):
 
 def build_fact_line(cells, today, row_id, last_balance, plan_amount=""):
     """Факт в JOURNAL из строки CALENDAR (чистая функция, §9.4 + D-021):
-    дата — сегодня (машины времени нет, даже для просроченного плана),
-    категория — Event плана, EffCategory «—» (свободный текст)."""
+    дата - сегодня (машины времени нет, даже для просроченного плана),
+    категория - Event плана, EffCategory '-' (свободный текст)."""
     dt, event, amount_raw, typ = cells[0], cells[1], cells[2], cells[3].upper()
     sign = "+" if typ == "INCOME" else "-"
-    # Журнал хранит сумму всегда положительной (§9.1); календарь — со
+    # Журнал хранит сумму всегда положительной (§9.1); календарь - со
     # знаком: берется модуль, иначе баланс растет на платеже расхода.
     amount = abs(Decimal(amount_raw))
     balance = entry.next_balance(last_balance, sign, amount)
     comment = f"план {dt} '{event}'"
-    # Г.1.5: расхождение факта с планом — читатель журнала видит его сразу.
+    # Г.1.5: расхождение факта с планом - читатель журнала видит его сразу.
     if plan_amount and amount != abs(Decimal(plan_amount)):
         comment = f"{comment}; планировалось {plan_amount}"
     if len(cells) > 7 and cells[7]:
@@ -220,7 +220,7 @@ def build_fact_line(cells, today, row_id, last_balance, plan_amount=""):
         sign=sign,
         op_type=typ,
         category=event,
-        eff_category="—",
+        eff_category="-",
         amount=amount,
         balance=balance,
         comment=comment,
@@ -229,14 +229,14 @@ def build_fact_line(cells, today, row_id, last_balance, plan_amount=""):
 
 def consume_calendar_line(line, journal_ref, fact_amount=""):
     """Строка CALENDAR как исполненная: Lifecycle=CONSUMED + JournalRef (§9.4).
-    Дата события не сдвигается (VAL-CAL-07) — меняются только ячейки.
+    Дата события не сдвигается (VAL-CAL-07) - меняются только ячейки.
     Г.1.5: при расхождении факта с планом в комментарий дописывается пометка
-    «фактическая сумма: N» (для человека; после CONSUMED прогноз считается
+    'фактическая сумма: N' (для человека; после CONSUMED прогноз считается
     из журнала)."""
     cells = confirm.fields(line)
     cells[4] = "CONSUMED"
     cells[6] = journal_ref
-    # сравнение по модулю: календарь хранит знак, диалог — абсолютную сумму
+    # сравнение по модулю: календарь хранит знак, диалог - абсолютную сумму
     if fact_amount and abs(Decimal(fact_amount)) != abs(Decimal(cells[2])):
         cells[7] = mark_fact_amount(cells[7], fact_amount)
     return build_calendar_line(*cells)
@@ -267,7 +267,7 @@ def calendar_rows(lines):
 
 
 def has_live_plan(lines, dt, event):
-    """Живой план (PLANNED/CONFIRMED) на дату dt с событием event —
+    """Живой план (PLANNED/CONFIRMED) на дату dt с событием event -
     защита от дублей (Г.3): план в календаре один, не плодим."""
     for row in calendar_rows(lines):
         cells = confirm.fields(row)
@@ -284,7 +284,7 @@ def has_live_plan(lines, dt, event):
 
 def add_plan_line(lines, new_line):
     """Дописать строку плана в календарь: после последней строки блока
-    ## 3; пустой блок — перед заголовком ## 4. Чистая функция (D-010)."""
+    ## 3; пустой блок - перед заголовком ## 4. Чистая функция (D-010)."""
     rows = calendar_rows(lines)
     result = lines[:]
     if rows:
@@ -298,10 +298,10 @@ def add_plan_line(lines, new_line):
 
 
 def _date_term(term):
-    """Слово запроса — префикс даты? Вернуть предикат для ячейки Date.
+    """Слово запроса - префикс даты? Вернуть предикат для ячейки Date.
 
-    '15.12.2026'/'2026-12-15' — точный день; '15.12' — любой год (ДД.ММ);
-    '2026-12'/'2026' — календарный префикс. None — слово не дата."""
+    '15.12.2026'/'2026-12-15' - точный день; '15.12' - любой год (ДД.ММ);
+    '2026-12'/'2026' - календарный префикс. None - слово не дата."""
     m = re.fullmatch(r"(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?", term)
     if m:
         day, month, year = m.groups()
@@ -316,9 +316,9 @@ def _date_term(term):
 
 
 def _search_term(term):
-    """Слово запроса — предикат «строка подходит» (Б.11).
+    """Слово запроса - предикат 'строка подходит' (Б.11).
 
-    Приоритет: алиас типа («кредит») → дата («15.12», «2026-12») → подстрока
+    Приоритет: алиас типа ('кредит') → дата ('15.12', '2026-12') → подстрока
     названия/комментария без учета регистра."""
     t = term.strip().casefold()
     if not t:
@@ -345,9 +345,9 @@ def _search_term(term):
 def filter_rows(rows, query):
     """Отобрать строки CALENDAR поисковым запросом (чистая, Б.11).
 
-    Слова через пробел — каждое сужает выборку (логика «и»): тип по алиасу,
+    Слова через пробел - каждое сужает выборку (логика 'и'): тип по алиасу,
     префикс даты, подстрока названия/комментария (без учета регистра).
-    Пустой запрос — все строки. Результат отсортирован по дате."""
+    Пустой запрос - все строки. Результат отсортирован по дате."""
     preds = [_search_term(t) for t in query.split()]
     matched = [r for r in rows if all(p(confirm.fields(r)) for p in preds)]
     return sorted(matched, key=lambda r: confirm.fields(r)[0])
@@ -356,8 +356,8 @@ def filter_rows(rows, query):
 def resolve_row_choice(raw, count):
     """Чистое ядро (D-010): номер строки из списка count штук.
 
-    Возвращает номер (1..count); None — не распознано, переспрос;
-    -1 — «выход», команда отменяется без изменений (D-040)."""
+    Возвращает номер (1..count); None - не распознано, переспрос;
+    -1 - 'выход', команда отменяется без изменений (D-040)."""
     if raw.strip().casefold() == "выход":
         return -1
     try:
@@ -372,7 +372,7 @@ def resolve_row_choice(raw, count):
 def choose_calendar_row(base_rows, prompt, cancelled):
     """Грязный помощник (D-010): поиск → список → выбор номера строки.
 
-    Возвращает выбранную строку; None — отмена («выход»), отмена уже
+    Возвращает выбранную строку; None - отмена ('выход'), отмена уже
     озвучена сообщением cancelled. Одинаков для всех команд календаря."""
     while True:
         query = input(messages.SEARCH_PROMPT).strip()
@@ -407,9 +407,9 @@ def find_duplicate(rows, dt, event, typ):
     """Точный дубль плана: та же дата, название и тип, живой lifecycle
     (PLANNED/CONFIRMED). Возвращает найденную строку или None.
 
-    Защита от задвоения дохода: дубль INCOME опаснее дубля расхода —
+    Защита от задвоения дохода: дубль INCOME опаснее дубля расхода -
     задвоенный расход завышает резерв (консерватизм), а задвоенный доход
-    завышает прогноз (оптимизм) — WorstDate выглядит ровнее реальности.
+    завышает прогноз (оптимизм) - WorstDate выглядит ровнее реальности.
     """
     for row in rows:
         cells = confirm.fields(row)
@@ -426,7 +426,7 @@ def find_duplicate(rows, dt, event, typ):
 def data_as_of(root):
     """DataAsOfDate: явная из model.json, иначе авто из journal.csv (R-DEF-03).
 
-    None — вычислить не удалось; страж даты тогда пропускается (валидатор
+    None - вычислить не удалось; страж даты тогда пропускается (валидатор
     все равно отметит просроченный план предупреждением).
     """
     model = json.loads((root / "data" / "model.json").read_text(encoding="utf-8"))
@@ -447,7 +447,7 @@ def data_as_of(root):
 
 
 def ask_event():
-    """Название события (в Event — дословно); None — пустое или есть '|'."""
+    """Название события (в Event - дословно); None - пустое или есть '|'."""
     event = input(messages.CALENDAR_EVENT_PROMPT).strip()
     if not event:
         print(messages.CALENDAR_EVENT_EMPTY)
@@ -513,12 +513,12 @@ EDIT_FIELD_MENU = [
 
 
 def ask_type():
-    """Тип события: цифра из меню или слово; None — пустой ввод (отмена)."""
+    """Тип события: цифра из меню или слово; None - пустой ввод (отмена)."""
     return cli.choose(PLAN_TYPE_MENU)
 
 
 def ask_date(as_of):
-    """Дата события; None — невалидна или ≤ DataAsOfDate (D-022)."""
+    """Дата события; None - невалидна или ≤ DataAsOfDate (D-022)."""
     raw = input(messages.CALENDAR_DATE_PROMPT).strip()
     try:
         day = date.fromisoformat(raw)
@@ -532,15 +532,15 @@ def ask_date(as_of):
 
 
 def ask_lifecycle():
-    """Уверенность: цифра из меню или слово; Enter — «планируется»."""
+    """Уверенность: цифра из меню или слово; Enter - 'планируется'."""
     return cli.choose(LIFECYCLE_MENU, default=0)
 
 
 def ask_flag(typ, lifecycle):
-    """Порядок внутри дня — свои варианты для дохода и для расхода (Б.10).
+    """Порядок внутри дня - свои варианты для дохода и для расхода (Б.10).
 
-    Вариант дохода «до обязательных» ставит income_timing=EARLY_CONFIRMED,
-    а валидатор требует для него Lifecycle=CONFIRMED (§10.3) — при другом
+    Вариант дохода 'до обязательных' ставит income_timing=EARLY_CONFIRMED,
+    а валидатор требует для него Lifecycle=CONFIRMED (§10.3) - при другом
     статусе вопрос не задается, остается порядок по умолчанию.
     """
     if typ == "INCOME":
@@ -587,7 +587,7 @@ def run_plan(root):
     if comment is None:
         return 1
 
-    # страж задвоения дохода: найден дубль — уточняем, другой это доход
+    # страж задвоения дохода: найден дубль - уточняем, другой это доход
     # или ошибочный дубль; дубль не создаем (D-022)
     if typ == "INCOME":
         twin = find_duplicate(rows, dt, event, typ)
@@ -635,8 +635,8 @@ PLAN_DELETE_CONFIRM_MENU = [
 
 def run_delete(root):
     """Удалить неисполненное событие календаря (CONSUMED не предлагаются).
-    Только после явного подтверждения с показом строки; Enter = «Нет» —
-    шаг назад к выбору строки; «выход» — отмена команды (D-041)."""
+    Только после явного подтверждения с показом строки; Enter = 'Нет' -
+    шаг назад к выбору строки; 'выход' - отмена команды (D-041)."""
     src = root / "data" / SOURCE_NAME
     if not src.exists():
         print(messages.SOURCE_NOT_FOUND)
@@ -664,7 +664,7 @@ def run_delete(root):
             return 1
         if answer == "yes":
             break
-        # «Нет» — шаг назад: выбор строки заново через того же помощника —
+        # 'Нет' - шаг назад: выбор строки заново через того же помощника -
         # список на экране и индексы совпадают по построению
 
     lines.remove(victim)
@@ -676,8 +676,8 @@ def run_delete(root):
 
 def ask_edit_date():
     """Новая дата при правке: проверяется только формат; прошедшие даты
-    разрешены — перенос просроченного плана легален (правка, не создание).
-    Пустой ввод — None: поле не меняем."""
+    разрешены - перенос просроченного плана легален (правка, не создание).
+    Пустой ввод - None: поле не меняем."""
     while True:
         raw = input(messages.EDIT_DATE_PROMPT).strip()
         if not raw:
@@ -691,7 +691,7 @@ def ask_edit_date():
 
 
 def ask_edit_event():
-    """Новое название; пустой ввод — None (не меняем)."""
+    """Новое название; пустой ввод - None (не меняем)."""
     raw = input(messages.EDIT_EVENT_PROMPT).strip()
     if not raw:
         return None
@@ -700,8 +700,8 @@ def ask_edit_event():
 
 def ask_edit_amount(current):
     """Новая сумма при правке: положительное число, язык журнала; пустой
-    ввод — None (не меняем). Переспрос не-числа и неположительного (П-02).
-    Возвращает хранимый формат (знак — свойство типа, calendar_amount)."""
+    ввод - None (не меняем). Переспрос не-числа и неположительного (П-02).
+    Возвращает хранимый формат (знак - свойство типа, calendar_amount)."""
     typ = current[3].upper()
     base = current[2] if typ == "INCOME" else str(-Decimal(current[2]))
     while True:
@@ -718,7 +718,7 @@ def ask_edit_amount(current):
 
 
 def ask_edit_lifecycle(current):
-    """Новый статус из меню (как «смени статус»); None — назад без правки
+    """Новый статус из меню (как 'смени статус'); None - назад без правки
     (отмена меню или статус совпал с текущим)."""
     chosen = cli.choose(STATUS_LIFECYCLE_MENU)
     if chosen is None:
@@ -734,9 +734,9 @@ def ask_edit_lifecycle(current):
 
 
 def ask_edit_flag(current):
-    """Порядок внутри дня при правке: меню как в «запланируй»; доходу
-    вариант «до обязательных» только со статусом «Подтверждаю» (§10.3) —
-    иначе поле не меняем (None). Пустой ввод — None."""
+    """Порядок внутри дня при правке: меню как в 'запланируй'; доходу
+    вариант 'до обязательных' только со статусом 'Подтверждаю' (§10.3) -
+    иначе поле не меняем (None). Пустой ввод - None."""
     typ = current[3].upper()
     if typ == "INCOME" and current[4].upper() != "CONFIRMED":
         return None
@@ -747,10 +747,10 @@ def ask_edit_flag(current):
 def run_edit(root):
     """Редактировать запись календаря (Г.1.6б): сессия правок одной строки.
 
-    Выбор строки — общий помощник (только живые: CONSUMED — доказательство,
+    Выбор строки - общий помощник (только живые: CONSUMED - доказательство,
     D-022). Поля правятся по одному, строка печатается после каждой правки.
-    Файл трогаем один раз — на «Готово», валидатор тоже один (строгость §9.7
-    вокруг ядра, не внутри диалога). Enter в меню полей = «Готово»."""
+    Файл трогаем один раз - на 'Готово', валидатор тоже один (строгость §9.7
+    вокруг ядра, не внутри диалога). Enter в меню полей = 'Готово'."""
     src = root / "data" / SOURCE_NAME
     if not src.exists():
         print(messages.SOURCE_NOT_FOUND)
@@ -815,10 +815,10 @@ def run_edit(root):
 
 
 def resolve_fact_amount(raw, plan_amount):
-    """Сумма факта для «исполнено» (чистая функция, тесты — test_plan.py).
+    """Сумма факта для 'исполнено' (чистая функция, тесты - test_plan.py).
 
-    Пустой ввод — сумма из плана. Запятая-разделитель приводится к точке.
-    Не-число — ("", "bad"); ноль или минус — ("", "nonpositive"): неположительный
+    Пустой ввод - сумма из плана. Запятая-разделитель приводится к точке.
+    Не-число - ("", "bad"); ноль или минус - ("", "nonpositive"): неположительный
     факт в журнал попасть не должен (П-02). Принятая сумма квантуется до копеек
     ROUND_HALF_UP (Г.1.5).
     """
@@ -832,16 +832,16 @@ def resolve_fact_amount(raw, plan_amount):
     if amount <= 0:
         return "", "nonpositive"
     # Г.1.5: ниже копейки сумме в журнале жить негде; ROUND_HALF_UP совпадает
-    # с правилом округления на выводе — расхождений между записью и показом нет.
+    # с правилом округления на выводе - расхождений между записью и показом нет.
     return str(amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)), None
 
 
 def mark_fact_amount(comment, amount):
     """Пометка о фактической сумме в комментарий календарной строки (Г.1.5).
 
-    Чистая функция. Пустой комментарий — просто пометка; непустой —
-    «старый текст; фактическая сумма: N». Плановая сумма в строке не трогается:
-    после CONSUMED прогноз считается из журнала, пометка — для человека.
+    Чистая функция. Пустой комментарий - просто пометка; непустой -
+    'старый текст; фактическая сумма: N'. Плановая сумма в строке не трогается:
+    после CONSUMED прогноз считается из журнала, пометка - для человека.
     """
     mark = messages.FACT_IN_CALENDAR.format(amount=amount)
     return f"{comment}; {mark}" if comment.strip() else mark
@@ -850,8 +850,8 @@ def mark_fact_amount(comment, amount):
 def resolve_fact_menu(raw):
     """Развилка источника суммы факта (Г.1.5, чистая функция).
 
-    «1»/«да» — как в плане, «2»/«нет» — ввести вручную, «0»/«выход» — отмена.
-    Слова в любом регистре — единый язык развилок CLI. Неизвестно — None.
+    '1'/'да' - как в плане, '2'/'нет' - ввести вручную, '0'/'выход' - отмена.
+    Слова в любом регистре - единый язык развилок CLI. Неизвестно - None.
     """
     raw = raw.strip().casefold()
     if raw in {"1", "да"}:
@@ -866,8 +866,8 @@ def resolve_fact_menu(raw):
 def ask_fact_amount(plan_amount):
     """Ручной ввод фактической суммы (Г.1.5): цикл с переспросом.
 
-    «назад» — вернуться в развилку «как в плане?» (сигнал "__back__";
-    None означает отмену команды). Пустой ввод не принимается — «как в плане»
+    'назад' - вернуться в развилку 'как в плане?' (сигнал "__back__";
+    None означает отмену команды). Пустой ввод не принимается - 'как в плане'
     выбирается явно в развилке, тайных умолчаний в этом диалоге нет.
     Сумму проверяет чистая resolve_fact_amount.
     """
@@ -914,7 +914,7 @@ def run_consume(root):
         return 1
 
     today = date.today()
-    # сегодняшний CONF («операций не было») реальное исполнение заменяет (Б.10)
+    # сегодняшний CONF ('операций не было') реальное исполнение заменяет (Б.10)
     lines, conf_row = confirm.remove_today_conf(lines, journal, today)
     if conf_row is not None:
         journal.remove(conf_row)
@@ -925,11 +925,11 @@ def run_consume(root):
     row_id = entry.next_id(journal, today)
     last_balance = entry.last_balance(journal)
 
-    # Г.1.5: любое «исполнено» спрашивает фактическую сумму: развилка
-    # «как в плане?», при «нет» — ввод с переспросом и путями «назад»/«выход».
-    # §8.1: факт платежа по кредиту устаряет весь портфель — MODEL в STALE.
+    # Г.1.5: любое 'исполнено' спрашивает фактическую сумму: развилка
+    # 'как в плане?', при 'нет' - ввод с переспросом и путями 'назад'/'выход'.
+    # §8.1: факт платежа по кредиту устаряет весь портфель - MODEL в STALE.
     is_debt = cells[3].upper() == "DEBT"
-    # Диалог говорит на языке модуля (как журнал); знак — свойство типа:
+    # Диалог говорит на языке модуля (как журнал); знак - свойство типа:
     # для расхода факт возвращается в календарь отрицательным (его формат).
     is_income = cells[3].upper() == "INCOME"
     plan_amount = cells[2]
