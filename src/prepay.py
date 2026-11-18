@@ -104,16 +104,18 @@ def run(root):
         print(blocker)
         return 1
 
-    safe_max = dashboard.max_prepay_possible(
-        ctx["current_floor"],
-        ctx["next_regular"],
-        ctx["pillow_worst"],
-        Decimal(model["pil_safe"]),
-        None,
+    safe_max = dashboard.money(
+        dashboard.max_prepay_possible(
+            ctx["current_floor"],
+            ctx["next_regular"],
+            ctx["pillow_worst"],
+            Decimal(model["pil_safe"]),
+            None,
+        )
     )
-    print(
-        f"{messages.PREPAY_SAFE_MAX}: " f"{dashboard.fmt(dashboard.money(safe_max))} ₽"
-    )
+    # единое представление для экрана и сравнения: введённое показанное
+    # число не должно говорить «больше» (трофей репетиции 18.11)
+    print(f"{messages.PREPAY_SAFE_MAX}: {dashboard.fmt(safe_max)} ₽")
 
     amount = entry.ask_amount(messages.PREPAY_AMOUNT_PROMPT)
     if amount is None:

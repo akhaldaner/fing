@@ -1,9 +1,12 @@
 """Г.2 «досрочка»: контроль безопасного максимума, строка DEBT-факта,
 писарь CONF-замены."""
 
+import io
 import unittest
 from datetime import date
 from decimal import Decimal
+from unittest import mock
+from contextlib import redirect_stdout
 
 import confirm
 import prepay
@@ -71,3 +74,26 @@ class RemoveTodayConfTest(unittest.TestCase):
         result, removed = confirm.remove_today_conf(lines, journal, date(2026, 11, 18))
         self.assertIsNone(removed)
         self.assertEqual(result, lines)
+
+
+class AskOverMaxTest(unittest.TestCase):
+    """Переспрос при превышении (D-040-поведение): [да] пишет, [нет] и
+    [выход] отменяют, мусор спрашивается снова — из команды не выбрасывает."""
+
+    def _ask(self, inputs):
+        with mock.patch("builtins.input", side_effect=inputs), redirect_stdout(
+            io.StringIO()
+        ):
+            return prepay.ask_over_max(Decimal("1000"), Decimal("500"))
+
+    def test_yes(self):
+        self.assertTrue(self._ask(["да"]))
+
+    def test_no_cancels(self):
+        self.assertFalse(self._ask(["нет"]))
+
+    def test_exit_cancels(self):
+        self.assertFalse(self._ask(["выход"]))
+
+    def test_garbage_asks_again(self):
+        self.assertTrue(self._ask(["мусор", "да"]))
