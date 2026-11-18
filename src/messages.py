@@ -597,19 +597,25 @@ UPDATE_FIRST_SNAPSHOT = (
     "Первый снимок долгов: сверять пока не с чем. Перепишу остатки "
     "по банку и запомню дату — сверка заработает со следующего раза."
 )
-UPDATE_DATE_PROMPT = "Дата снимка (Enter — сегодня, {today}): "
-UPDATE_DATE_BAD = "Дата не понята. Формат ГГГГ-ММ-ДД, позже {as_of}."
-UPDATE_BALANCE_PROMPT = "№{no}, введите остаток по банку, ₽: "
-UPDATE_BALANCE_BAD = "Сумма не понята. Введите число, например 23000.00."
-UPDATE_NEXT_DATE_PROMPT = "№{no}, дата следующего платежа (Enter — {proposal}): "
-UPDATE_NEXT_DATE_BAD = "Дата не понята. Формат ГГГГ-ММ-ДД."
+UPDATE_DATE_PROMPT = "Дата сверки остатка по банку [Enter — сегодня, {today}]: "
+UPDATE_DATE_BAD = "Введите дату сверки, позже {as_of}."
+UPDATE_BALANCE_PROMPT = (
+    "№{no} (остаток по данным журнала — {balance} ₽). Введите остаток по банку, ₽: "
+)
+UPDATE_BALANCE_BAD = "Введите сумму остатка по банку."
+UPDATE_NEXT_DATE_PROMPT = "№{no}, дата следующего платежа [Enter — {proposal}]: "
+UPDATE_NEXT_DATE_BAD = "Введите дату следующего платежа."
 UPDATE_ACCEPTED = "Принято: {value}."
 UPDATE_INTEREST_PROMPT = (
-    "Проценты с {as_of} по {new}, ₽ (окно между снимками, не месяц; "
-    "Enter — оценка ~{estimate}): "
+    "Проценты, начисленные банком в диапазоне {as_of} — {new} "
+    "(проценты только за время между сверками, не за месяц).\n"
+    "Сумма из приложения банка, ₽ [Enter — оценка {estimate}]: "
 )
-UPDATE_INTEREST_BAD = "Сумма не понята. Введите число или нажмите Enter для оценки."
-UPDATE_PAYMENTS_FOUND = "Сверяю: с {prev} по {new} в журнале платежей на {amount} ₽."
+UPDATE_INTEREST_BAD = "Введите сумму процентов или нажмите Enter для оценки."
+UPDATE_PAYMENTS_FOUND = "Платежи по кредитам в журнале {span}: {amount} ₽."
+UPDATE_PAYMENTS_NONE = (
+    "Платежей по кредитам в журнале {span} нет: остаток платежами не менялся."
+)
 UPDATE_FRESH = (
     "Сошлось: расхождение {diff} ₽ в пределах допуска {tolerance} ₽.\n"
     "Данные о долгах свежие."

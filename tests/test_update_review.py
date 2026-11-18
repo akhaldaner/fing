@@ -15,7 +15,9 @@ import update
 
 
 def _credit(no, next_date="2026-12-16"):
-    return SimpleNamespace(no=no, next_payment_date=next_date)
+    return SimpleNamespace(
+        no=no, balance="100.00", next_payment_date=next_date, comment=""
+    )
 
 
 def _run(updates, inputs):
@@ -51,7 +53,7 @@ class ReviewUpdatesTest(unittest.TestCase):
         updates = [(_credit("1"), Decimal("100.00"), "2026-12-16")]
         (result, total), out = _run(updates, ["2", "1", "1000,00", "", "1"])
         self.assertEqual(result[0][1], Decimal("1000.00"))
-        self.assertEqual(result[0][2], "2027-01-16")  # месяц вперед
+        self.assertEqual(result[0][2], "2026-12-16")  # дата из файла ещё впереди
         self.assertEqual(total, Decimal("1000.00"))
 
     def test_edit_unknown_number_reports_and_continues(self):

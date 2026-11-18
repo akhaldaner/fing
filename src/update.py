@@ -27,6 +27,15 @@ def _d(iso_date):
     return date.fromisoformat(iso_date).strftime("%d.%m.%Y")
 
 
+def _parse_date(raw):
+    """Дата из ввода: ГГГГ-ММ-ДД или дд.мм.гггг → ISO внутреннего формата.
+    Не дата — ValueError, звонит тот, кто спрашивал."""
+    try:
+        return date.fromisoformat(raw).isoformat()
+    except ValueError:
+        return datetime.strptime(raw, "%d.%m.%Y").date().isoformat()
+
+
 def _ask_money(prompt, bad_message, allow_empty=False, empty_value=None):
     """Спросить сумму, пока не введут число. Пустой Enter — только если
     разрешен (тогда вернется empty_value). Запятая и пробелы — простим."""
@@ -41,14 +50,14 @@ def _ask_money(prompt, bad_message, allow_empty=False, empty_value=None):
 
 
 def _ask_date(prompt, bad_message, default=None, must_be_after=None):
-    """Спросить дату ГГГГ-ММ-ДД, пока не введут; пустой Enter — default."""
+    """Спросить дату (дд.мм.гггг или ГГГГ-ММ-ДД), пока не введут; пустой Enter — default."""
     while True:
         raw = input(prompt).strip()
         if not raw and default is not None:
             value = default
             break
         try:
-            value = date.fromisoformat(raw).isoformat()
+            value = _parse_date(raw)
         except ValueError:
             print(bad_message)
             continue
@@ -61,17 +70,28 @@ def _ask_date(prompt, bad_message, default=None, must_be_after=None):
 
 
 def _ask_next_payment_date(credit):
-    """Дата следующего платежа: Enter — прошлая дата, сдвинутая на месяц."""
-    proposal = debt.next_monthly_date(credit.next_payment_date)
+    """Дата следующего платежа: Enter — дата из файла, если она ещё впереди;
+    прошедшая — сдвинутая на месяц вперёд, до ближайшей будущей (репетиция
+    Г.3: предложение не должно скачить через ближайший месяц)."""
+    stored = credit.next_payment_date
+    today = date.today().isoformat()
+    if stored and stored >= today:
+        proposal = stored
+    elif stored:
+        proposal = debt.next_monthly_date(stored)
+        while proposal < today:
+            proposal = debt.next_monthly_date(proposal)
+    else:
+        proposal = today
     while True:
         raw = input(
-            messages.UPDATE_NEXT_DATE_PROMPT.format(no=credit.no, proposal=proposal)
+            messages.UPDATE_NEXT_DATE_PROMPT.format(no=credit.no, proposal=_d(proposal))
         ).strip()
         if not raw:
             value = proposal
             break
         try:
-            value = date.fromisoformat(raw).isoformat()
+            value = _parse_date(raw)
         except ValueError:
             print(messages.UPDATE_NEXT_DATE_BAD)
             continue
@@ -119,7 +139,10 @@ def _review_updates(updates):
             for i, (credit, _, _) in enumerate(updates):
                 if credit.no == no:
                     balance = _ask_money(
-                        messages.UPDATE_BALANCE_PROMPT.format(no=credit.no),
+                        messages.UPDATE_BALANCE_PROMPT.format(
+                            no=credit.no,
+                            balance=fmt(money(Decimal(credit.balance))),
+                        ),
                         messages.UPDATE_BALANCE_BAD,
                     )
                     updates[i] = (credit, balance, _ask_next_payment_date(credit))
@@ -165,7 +188,10 @@ def _run_update(root):
     updates = []
     for credit in debt.active_credits(lines):
         balance = _ask_money(
-            messages.UPDATE_BALANCE_PROMPT.format(no=credit.no),
+            messages.UPDATE_BALANCE_PROMPT.format(
+                no=credit.no,
+                balance=fmt(money(Decimal(credit.balance))),
+            ),
             messages.UPDATE_BALANCE_BAD,
         )
         updates.append((credit, balance, _ask_next_payment_date(credit)))
@@ -197,15 +223,23 @@ def _run_update(root):
         allow_empty=True,
         empty_value=estimate,
     )
+    print(messages.UPDATE_ACCEPTED.format(value=fmt(money(interest))))
 
     entries = debt.journal_entries(lines)
     window = debt.payments_in_window(entries, prev_as_of, snap)
     prev_total = debt.active_credit_sum(lines)
-    print(
-        messages.UPDATE_PAYMENTS_FOUND.format(
-            prev=_d(prev_as_of), new=_d(snap), amount=fmt(money(window.total))
+    if prev_as_of == snap:
+        span = f"за {_d(snap)}"
+    else:
+        span = f"в диапазоне {_d(prev_as_of)} — {_d(snap)}"
+    if window.count > 0:
+        print(
+            messages.UPDATE_PAYMENTS_FOUND.format(
+                span=span, amount=fmt(money(window.total))
+            )
         )
-    )
+    else:
+        print(messages.UPDATE_PAYMENTS_NONE.format(span=span))
 
     # Базис выводим из окна, не из архива: платеж окна моложе прежнего
     # снимка → его нет в остатке → вычитаем (BEFORE_PAYMENT). Хранимое
@@ -245,13 +279,15 @@ def _run_update(root):
         agg = debt.aggregate_payment(lines2)
         if agg.date is not None:
             if not plan.has_live_plan(lines2, agg.date, debt.AGGREGATE_EVENT):
+                flag = plan.ask_flag("DEBT", "PLANNED")  # порядок внутри дня
                 new_line = plan.build_plan_line(
                     agg.date,
                     debt.AGGREGATE_EVENT,
                     agg.total,
                     "DEBT",
                     "PLANNED",
-                    comment="создан «обнови»",
+                    flag=flag,
+                    comment=f"создано автоматически после обновления данных от {_d(snap)}",
                 )
                 lines2 = plan.add_plan_line(lines2, new_line)
                 print(messages.UPDATE_PLAN_ADDED)
