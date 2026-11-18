@@ -266,6 +266,37 @@ def calendar_rows(lines):
     return rows
 
 
+def has_live_plan(lines, dt, event):
+    """Живой план (PLANNED/CONFIRMED) на дату dt с событием event —
+    защита от дублей (Г.3): план в календаре один, не плодим."""
+    for row in calendar_rows(lines):
+        cells = confirm.fields(row)
+        if (
+            len(cells) > 4
+            and cells[0] == dt
+            and cells[1] == event
+            and cells[3].upper() == "DEBT"
+            and cells[4].upper() in ("PLANNED", "CONFIRMED")
+        ):
+            return True
+    return False
+
+
+def add_plan_line(lines, new_line):
+    """Дописать строку плана в календарь: после последней строки блока
+    ## 3; пустой блок — перед заголовком ## 4. Чистая функция (D-010)."""
+    rows = calendar_rows(lines)
+    result = lines[:]
+    if rows:
+        result.insert(result.index(rows[-1]) + 1, new_line)
+    else:
+        marker = next((i for i, l in enumerate(result) if l.startswith("## 4.")), None)
+        if marker is None:
+            return result
+        result.insert(marker, new_line)
+    return result
+
+
 def _date_term(term):
     """Слово запроса — префикс даты? Вернуть предикат для ячейки Date.
 
@@ -584,14 +615,10 @@ def run_plan(root):
         dt, event, amount, typ, lifecycle, flag=flag, comment=comment
     )
 
-    if rows:
-        lines.insert(lines.index(rows[-1]) + 1, new_line)
-    else:
-        marker = next((i for i, l in enumerate(lines) if l.startswith("## 4.")), None)
-        if marker is None:
-            print(messages.CALENDAR_BLOCK_NOT_FOUND)
-            return 1
-        lines.insert(marker, new_line)
+    if not rows and not any(l.startswith("## 4.") for l in lines):
+        print(messages.CALENDAR_BLOCK_NOT_FOUND)
+        return 1
+    lines = add_plan_line(lines, new_line)
 
     src.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(messages.PLAN_ADDED)

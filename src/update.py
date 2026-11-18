@@ -16,6 +16,7 @@ from pathlib import Path
 import confirm
 import debt
 import messages
+import plan
 from dashboard import fmt, money
 
 
@@ -240,6 +241,29 @@ def _run_update(root):
                 ("### 4.4", "DebtRollForwardResult", "FRESH"),
             ],
         )
+        # Г.3: следующий платеж — в календарь (только при FRESH, без дублей)
+        agg = debt.aggregate_payment(lines2)
+        if agg.date is not None:
+            if not plan.has_live_plan(lines2, agg.date, debt.AGGREGATE_EVENT):
+                new_line = plan.build_plan_line(
+                    agg.date,
+                    debt.AGGREGATE_EVENT,
+                    agg.total,
+                    "DEBT",
+                    "PLANNED",
+                    comment="создан «обнови»",
+                )
+                lines2 = plan.add_plan_line(lines2, new_line)
+                print(messages.UPDATE_PLAN_ADDED)
+                print(f"  {new_line.strip()}")
+            # агрегат MODEL = подтвержденные банком числа (чинит дрейф даты)
+            lines2 = debt.apply_edits(
+                lines2,
+                [
+                    ("### 4.3", "DebtAggregateNextPaymentDate", agg.date),
+                    ("### 4.3", "DebtAggregateMonthlyPayment", str(money(agg.total))),
+                ],
+            )
         print(
             messages.UPDATE_FRESH.format(
                 diff=fmt(money(result.difference)),

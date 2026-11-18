@@ -434,3 +434,29 @@ def active_credits(lines):
             comment = cells[8] if len(cells) > 8 else ""
             result.append(ActiveCredit(cells[0], cells[1], cells[4], comment))
     return result
+
+
+AggregatePayment = namedtuple("AggregatePayment", ["date", "total"])
+
+# имя сводного плана «обнови» в календаре — одно на всю систему
+AGGREGATE_EVENT = "Кредиты"
+
+
+def aggregate_payment(lines):
+    """Ближайший платеж портфеля (чистая функция): (дата, сумма).
+
+    Дата — минимум из дат следующего платежа активных кредитов; сумма —
+    агрегат ежемесячных платежей. Активных кредитов с датами нет —
+    (None, 0.00): план не создается."""
+    nearest = None
+    total = Decimal("0.00")
+    for _, cells in _credit_rows(lines):
+        if len(cells) <= 7 or cells[7].strip().upper() != "ACTIVE":
+            continue
+        when = cells[4].strip()
+        if not when:
+            continue
+        if nearest is None or when < nearest:
+            nearest = when
+        total += _money(cells[2])
+    return AggregatePayment(nearest, total)
