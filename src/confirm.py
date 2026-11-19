@@ -132,6 +132,70 @@ def convert_and_validate(root):
     return 0
 
 
+def open_d_records(lines):
+    """Читатель слоя D (### 4.2): открытые записи по шапке таблицы.
+    Возвращает список словарей {столбец: значение} для Status == OPEN.
+    Зеркало add_d_record: тот же подблок, те же столбцы по договору."""
+    header = None
+    records = []
+    in_section = False
+    for line in lines:
+        if line.startswith("### "):
+            in_section = line.startswith("### 4.2")
+            continue
+        if line.startswith("## "):
+            in_section = False
+            continue
+        if not in_section or not line.lstrip().startswith("|"):
+            continue
+        cells = fields(line)
+        if not cells or _is_separator(cells):
+            continue
+        if header is None:
+            header = cells
+            continue
+        record = dict(zip(header, cells))
+        if record.get("Status", "").strip().upper() == "OPEN":
+            records.append(record)
+    return records
+
+
+def ask_cash_check(balance):
+    """Сверка кассы с банком (17.11, общий контроль 19.11): спросить
+    остаток по банку и сравнить с вычисленным. Enter - пропуск;
+    расхождение больше 10 ₽ - вернуть находку слоя D, иначе None.
+    Печатает результат; не пишет файл - писарь у вызывающей команды."""
+    raw = input(messages.BANK_BALANCE_PROMPT).strip()
+    if not raw:
+        return None
+    bank = _parse_money(raw)
+    if bank is None:
+        print(messages.NOT_A_NUMBER.format(raw=raw))
+        return None
+    calc = Decimal(balance)
+    diff = bank - calc
+    if abs(diff) <= Decimal("10.00"):
+        print(messages.BANK_MATCH)
+        return None
+    shown = diff.copy_abs().quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    print(messages.BANK_MISMATCH.format(calc=balance, bank=bank, diff=shown))
+    return {
+        "Opened": date.today().isoformat(),
+        "Event": (
+            f"cash-check; computed={balance}; bank={bank}; " f"difference={shown}"
+        ),
+        "Class": "CASH",
+        "Severity": "MEDIUM",
+        "Status": "OPEN",
+        "Action": (
+            "проверить последние записи: [исправь] при опечатке, "
+            "[запись] при забытом расходе"
+        ),
+        "Due": "",
+        "Resolution": "",
+    }
+
+
 def run(root):
     """Дописать CONF-строку за сегодня, затем конвертировать и проверить."""
     src = root / "data" / SOURCE_NAME
@@ -163,43 +227,10 @@ def run(root):
 
     # сверка кассы с банком (17.11): необязательный контроль арифметики
     # журнала. Enter - пропуск; расхождение > 10 ₽ - находка в слое D.
+    # Общая функция: тот же контроль после «записи» (19.11).
     d_record = None
     if balance:
-        raw = input(messages.BANK_BALANCE_PROMPT).strip()
-        if raw:
-            bank = _parse_money(raw)
-            if bank is None:
-                print(messages.NOT_A_NUMBER.format(raw=raw))
-            else:
-                calc = Decimal(balance)
-                diff = bank - calc
-                if abs(diff) <= Decimal("10.00"):
-                    print(messages.BANK_MATCH)
-                else:
-                    shown = diff.copy_abs().quantize(
-                        Decimal("0.01"), rounding=ROUND_HALF_UP
-                    )
-                    print(
-                        messages.BANK_MISMATCH.format(
-                            calc=balance, bank=bank, diff=shown
-                        )
-                    )
-                    d_record = {
-                        "Opened": today.isoformat(),
-                        "Event": (
-                            f"cash-check; computed={balance}; bank={bank}; "
-                            f"difference={shown}"
-                        ),
-                        "Class": "CASH",
-                        "Severity": "MEDIUM",
-                        "Status": "OPEN",
-                        "Action": (
-                            "проверить последние записи: [исправь] при опечатке, "
-                            "[запись] при забытом расходе"
-                        ),
-                        "Due": "",
-                        "Resolution": "",
-                    }
+        d_record = ask_cash_check(balance)
     from_day = (last_date + timedelta(days=1)).isoformat()
     today_s = today.isoformat()
     new_line = (

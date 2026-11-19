@@ -503,20 +503,23 @@ def print_emergency_instructions(ctx):
     конца режима (сегменты §11.2 - машинные, решение 17.11). Лимиты не
     публикуем, если solvency-проверка не сошлась (D-014)."""
     d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
-    print(
-        messages.EMERGENCY_INSTRUCTION_TITLE.format(
-            date=f"{ctx['h_emergency']:%d.%m.%Y}"
-        )
-    )
     if not ctx["sim"]["passed"]:
         # лимиты построены, но траектория все равно в минус -
-        # причина структурная (обязательства vs доход), не в данных
+        # причина структурная (обязательства vs доход), не в данных.
+        # Даты конца режима нет: ближайший доход его не лечит -
+        # заголовок без даты, объяснение - в теле (трофей 19.11).
+        print(messages.EMERGENCY_TITLE_OPEN)
         print(
             messages.EMERGENCY_STRUCTURAL_FAIL.format(
                 date=f"{ctx['income_date']:%d.%m.%Y}"
             )
         )
         return
+    print(
+        messages.EMERGENCY_INSTRUCTION_TITLE.format(
+            date=f"{ctx['income_date']:%d.%m.%Y}"
+        )
+    )
     daily = even_daily_cap(ctx["caps"], ctx["start"], ctx["income_date"])
     if daily > 0:
         print(
@@ -643,7 +646,7 @@ def _first_payment_dates(by_date, start_day):
     return mandatory, debt
 
 
-def full_report(ctx, model):
+def full_report(ctx, model, problems=None):
     """Полный дашборд §14.2 - доклад (Б.9).
 
     Структура: конверты и предупреждения (тот же слой, что в прогнозе),
@@ -715,8 +718,31 @@ def full_report(ctx, model):
         print(f"  {messages.PREPAY_BLOCKER}: {advice}")
 
     print(f"\n=== {messages.SECTION_PROBLEMS} ===")
-    print(f"  {messages.HIGH_PROBLEMS}: {messages.NO_PROBLEMS}")
-    print(f"  {messages.MEDIUM_PROBLEMS}: {messages.NO_PROBLEMS}")
+    # наполнение из слоя D (### 4.2): открытые записи по срочности;
+    # структурный дефицит - первой строкой срочных (трофей 19.11)
+    high = [
+        p for p in problems or [] if p.get("Severity", "").strip().upper() == "HIGH"
+    ]
+    medium = [
+        p for p in problems or [] if p.get("Severity", "").strip().upper() != "HIGH"
+    ]
+    if not ctx["sim"]["passed"]:
+        high.append({"ID": "", "Event": messages.PROBLEM_STRUCTURAL, "Action": ""})
+
+    def show_problems(label, items):
+        if not items:
+            print(f"  {label}: {messages.NO_PROBLEMS}")
+            return
+        print(f"  {label}:")
+        for p in items:
+            pid = p.get("ID", "").strip()
+            head = f"{pid}: " if pid else ""
+            action = p.get("Action", "").strip()
+            tail = f" - {action}" if action else ""
+            print(f"    {head}{p.get('Event', '').strip()}{tail}")
+
+    show_problems(messages.HIGH_PROBLEMS, high)
+    show_problems(messages.MEDIUM_PROBLEMS, medium)
 
     # Футер: норма дня по месяцам горизонта, бонусный счет
     norms = "; ".join(

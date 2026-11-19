@@ -336,4 +336,16 @@ def run(root):
         cashback=cashback,
         comment=comment,
     )
-    return append_and_publish(root, src, lines, rows, new_line)
+    code = append_and_publish(root, src, lines, rows, new_line)
+    if code == 0:
+        # сверка кассы с банком после записи (19.11): общий контроль из
+        # confirm.ask_cash_check; Enter - пропуск, находка - в слой D.
+        # Валидация находки - автоподготовкой следующей команды (Г.1.9).
+        cells = confirm.fields(new_line)
+        if len(cells) > 9 and cells[9]:
+            d_record = confirm.ask_cash_check(cells[9])
+            if d_record is not None:
+                lines2 = src.read_text(encoding="utf-8").splitlines()
+                lines2 = confirm.add_d_record(lines2, d_record)
+                src.write_text("\n".join(lines2) + "\n", encoding="utf-8")
+    return code

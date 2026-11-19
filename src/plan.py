@@ -274,7 +274,7 @@ def has_live_plan(lines, dt, event):
         if (
             len(cells) > 4
             and cells[0] == dt
-            and cells[1] == event
+            and cells[1].strip().casefold() == event.strip().casefold()
             and cells[3].upper() == "DEBT"
             and cells[4].upper() in ("PLANNED", "CONFIRMED")
         ):

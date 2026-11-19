@@ -175,7 +175,10 @@ def run_dashboard(command):
     if command == "прогноз":
         dashboard.quick_dashboard(ctx, model)
     else:
-        dashboard.full_report(ctx, model)
+        problems = confirm.open_d_records(
+            (DATA / "user_data.md").read_text(encoding="utf-8").splitlines()
+        )
+        dashboard.full_report(ctx, model, problems)
     return 0
 
 
@@ -204,8 +207,6 @@ def run_command(command):
         return run_calendar_menu()
     if command in ("журнал", "правка"):
         return run_journal_menu()
-    if command == "дашборд":
-        return run_dashboard_menu()
     if command == "кредиты":
         return run_credits_menu()
     if command not in (
@@ -223,12 +224,15 @@ def run_command(command):
         "правь",
         "обнови",
         "досрочка",
+        "дашборд",
     ):
         print(messages.USAGE)
         print(messages.UNKNOWN_COMMAND.format(cmd=command))
         return 2
     if not prepare_data():
         return 1
+    if command == "дашборд":
+        return run_dashboard_menu()
     if command == "подтверди":
         return confirm.run(ROOT)
     if command == "исполнено":

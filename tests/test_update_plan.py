@@ -46,6 +46,11 @@ class HasLivePlanTest(unittest.TestCase):
     def test_live_plan_found(self):
         self.assertTrue(plan.has_live_plan(CAL, "2026-12-01", debt.AGGREGATE_EVENT))
 
+    def test_case_insensitive_event(self):
+        # живой план со строчной буквы - тоже дубль (трофей 19.11)
+        lower = [l.replace("Кредиты", "кредиты") for l in CAL]
+        self.assertTrue(plan.has_live_plan(lower, "2026-12-01", debt.AGGREGATE_EVENT))
+
     def test_other_date_not_found(self):
         self.assertFalse(plan.has_live_plan(CAL, "2026-12-05", debt.AGGREGATE_EVENT))
 
