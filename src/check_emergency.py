@@ -108,7 +108,9 @@ for rec in caps:
     )
 print()
 
-sim = emergency.solvency_simulation(by_date, start, h_emergency, caps, need_fn)
+sim = emergency.solvency_simulation(
+    by_date, start, h_emergency, caps, need_fn, tolerance
+)
 print(f"{messages.SIM_TITLE}:")
 print(
     f"  {messages.SIM_MIN_SCHED}: {money(sim['min_cash_after_scheduled_under_caps'])} ₽"

@@ -36,9 +36,15 @@ def ev(day, type_, amount, flag=""):
     }
 
 
-def make_records(available="100", min_cash_required="0",
-                 survival_floor=ZERO, need=Decimal("50"),
-                 start=D1, end=D3, events=None):
+def make_records(
+    available="100",
+    min_cash_required="0",
+    survival_floor=ZERO,
+    need=Decimal("50"),
+    start=D1,
+    end=D3,
+    events=None,
+):
     """Один вызов emergency_caps на 3-дневном окне без событий:
     бюджет 100 ₽, потребность 50 ₽/день."""
     by_date = forecast.group_by_date(events or [])
@@ -47,8 +53,14 @@ def make_records(available="100", min_cash_required="0",
         return need
 
     return emergency.emergency_caps(
-        by_date, start, end, available, need_fn,
-        min_cash_required, survival_floor, TOLERANCE,
+        by_date,
+        start,
+        end,
+        available,
+        need_fn,
+        min_cash_required,
+        survival_floor,
+        TOLERANCE,
     )
 
 
@@ -143,11 +155,36 @@ class SolvencyTest(unittest.TestCase):
         def need_fn(day):
             return Decimal("50")
 
-        result = emergency.solvency_simulation(by_date, D1, D3, records, need_fn)
+        result = emergency.solvency_simulation(
+            by_date, D1, D3, records, need_fn, Decimal("0.01")
+        )
         self.assertTrue(result["passed"])
         self.assertGreaterEqual(result["min_cash_after_scheduled_under_caps"], ZERO)
         self.assertGreaterEqual(result["min_day_min_under_caps"], ZERO)
         self.assertEqual(result["binding_timing_segments"], [])
+
+    def test_solvency_fails_on_real_minus(self):
+        """Cap 100/день, потребность 1000/день из 100 ₽: day_min уходит
+        ниже -tolerance → passed=False (реальный минус, не остаток)."""
+        records = [
+            {
+                "segment_id": 1,
+                "start": D1,
+                "end": D3,
+                "daily_cap_exact": Decimal("100"),
+                "cash_before_segment": Decimal("100"),
+                "reserve_basis": "NET",
+            }
+        ]
+        by_date = forecast.group_by_date([])
+
+        def need_fn(day):
+            return Decimal("1000")
+
+        result = emergency.solvency_simulation(
+            by_date, D1, D3, records, need_fn, Decimal("0.01")
+        )
+        self.assertFalse(result["passed"])
 
 
 if __name__ == "__main__":

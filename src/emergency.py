@@ -195,10 +195,12 @@ def emergency_caps(
     return records
 
 
-def solvency_simulation(by_date, start_day, h_emergency, records, need_fn):
+def solvency_simulation(by_date, start_day, h_emergency, records, need_fn, tolerance):
     """§11.3.1: внутренняя проверка - траты min(living_need, cap) не уводят в минус.
 
-    Публикуем caps нельзя, если min_cash_after_scheduled или min_day_min < 0.
+    Публикуем caps нельзя, если min_cash_after_scheduled или min_day_min
+    ниже -tolerance: остаток Decimal от деления (до 10^-25) - не деньги,
+    допустимая погрешность - arithmetic_residual_tolerance из model.json.
     """
     cash = records[0]["cash_before_segment"]  # AvailableCash
     min_after_scheduled = None
@@ -227,5 +229,5 @@ def solvency_simulation(by_date, start_day, h_emergency, records, need_fn):
         "binding_timing_segments": [
             r["segment_id"] for r in records if r["reserve_basis"] == "TIMING"
         ],
-        "passed": min_after_scheduled >= 0 and min_day_min >= 0,
+        "passed": min_after_scheduled >= -tolerance and min_day_min >= -tolerance,
     }

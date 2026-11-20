@@ -83,5 +83,44 @@ class RunMenuTest(unittest.TestCase):
         self.assertIn("Заголовок", stream.getvalue())
 
 
+class ChooseTest(unittest.TestCase):
+    """Развилка choose (листья диалога): выбор и отмена; мусор - переспрос."""
+
+    OPTS = [
+        (("альфа",), "Первый", "a"),
+        (("бета",), "Второй", "b"),
+    ]
+
+    def _run(self, inputs, extra_exit=("назад", "выход"), exit_label=None):
+        stream = io.StringIO()
+        with mock.patch("builtins.input", side_effect=inputs):
+            with redirect_stdout(stream):
+                return cli.choose(
+                    self.OPTS, extra_exit=extra_exit, exit_label=exit_label
+                )
+
+    def test_digit_choice(self):
+        self.assertEqual(self._run(["2"]), "b")
+
+    def test_exit_word_cancels(self):
+        self.assertIsNone(self._run(["назад"]))
+
+    def test_empty_cancels(self):
+        self.assertIsNone(self._run([""]))
+
+    def test_garbage_asks_again(self):
+        self.assertEqual(self._run(["хрень", "1"]), "a")
+
+    def test_exit_item_printed_and_cancels(self):
+        stream = io.StringIO()
+        with mock.patch("builtins.input", side_effect=["3"]):
+            with redirect_stdout(stream):
+                result = cli.choose(
+                    self.OPTS, extra_exit=("назад",), exit_label="Назад"
+                )
+        self.assertIsNone(result)
+        self.assertIn("3. Назад", stream.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

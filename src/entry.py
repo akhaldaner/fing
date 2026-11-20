@@ -137,8 +137,13 @@ TYPE_MENU = [
 
 
 def ask_type():
-    """Тип операции: цифра из меню или слово; None - пустой ввод (отмена)."""
-    return cli.choose(TYPE_MENU)
+    """Тип операции: цифра из меню или слово; None - отмена
+    (пустой Enter, 'назад'/'выход')."""
+    return cli.choose(
+        TYPE_MENU,
+        extra_exit=("назад", "выход", "q", "exit"),
+        exit_label=messages.MENU_BACK,
+    )
 
 
 def ask_category(model):

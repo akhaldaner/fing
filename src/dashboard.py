@@ -219,7 +219,9 @@ def gather(model, journal, calendar_rows, credits_rows):
         Decimal(model["survival_floor"]),
         tolerance,
     )
-    sim = emergency.solvency_simulation(by_date, start, h_emergency, caps, need_fn)
+    sim = emergency.solvency_simulation(
+        by_date, start, h_emergency, caps, need_fn, tolerance
+    )
 
     consumed, remaining, total_left = consumption.remaining_norm(journal, model, as_of)
     spent_mtd = sum(consumed.values(), Decimal("0"))
@@ -527,6 +529,12 @@ def print_emergency_instructions(ctx):
                 n=daily, date=f"{ctx['income_date']:%d.%m.%Y}"
             )
         )
+        # сумма лимитов дней (идея 17.11): "N в день" человеку тяжело
+        # умножать самому - перемножает система (тот же счёт дней,
+        # что в even_daily_cap)
+        days = (ctx["income_date"] - ctx["start"]).days + 1
+        total = daily * days
+        print(messages.EMERGENCY_TOTAL.format(total=fmt(money(total)), days=days))
     early, scheduled, regular, deferred = forecast.split_day(
         ctx["by_date"].get(ctx["income_date"].isoformat(), [])
     )

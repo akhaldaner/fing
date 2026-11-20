@@ -34,17 +34,26 @@ def resolve_choice(raw, options, default=0):
     return None
 
 
-def choose(options, default=None):
+def choose(options, default=None, extra_exit=(), exit_label=None):
     """Развилка с повтором вопроса: печатает варианты и спрашивает, пока
     выбор не будет из списка. Мусор - вопрос задается снова, без ругани.
 
     Возвращает значение варианта (3-й элемент кортежа) либо его индекс
     (короткие меню без значений). default - ответ на пустой ввод; None -
-    пустой ввод означает отмену."""
+    отмена: пустой ввод, пункт exit_label или слово из extra_exit.
+    exit_label - подпись последнего пункта (номер = len(options) + 1);
+    None - пункт выхода не печатается."""
     while True:
         print_options(options)
+        if exit_label:
+            print(f"  {len(options) + 1}. {exit_label}")
         raw = input(messages.COMMAND_PROMPT)
-        if not raw.strip() and default is None:
+        word = raw.strip().lower()
+        if word in extra_exit:
+            return None
+        if not word and default is None:
+            return None
+        if exit_label and word == str(len(options) + 1):
             return None
         idx = resolve_choice(raw, options, default=default)
         if idx is not None:
