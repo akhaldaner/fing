@@ -103,6 +103,25 @@ def apply_reclass(row, overrides):
     return row
 
 
+def unresolved_rows(journal_rows, model):
+    """§6.1.1: ID строк REG/STOCK/RARE, чей компонент не определен.
+
+    Молча распределять запрещено: неопознанное возвращается списком,
+    вызывающий слой обязан показать его пользователю. RECLASS учитывается
+    (§9.7): EffCategory последнего RECLASS спасает строку.
+    """
+    overrides = reclass_overrides(journal_rows)
+    found = []
+    for row in journal_rows:
+        if (row.get("type") or "").strip().upper() not in ("REG", "STOCK", "RARE"):
+            continue
+        if resolve_component(apply_reclass(row, overrides), model) is None:
+            rid = (row.get("id") or "").strip()
+            if rid:
+                found.append(rid)
+    return found
+
+
 def is_provisional(row):
     return PROVISIONAL_TAG in (row.get("comment") or "").lower()
 
@@ -118,15 +137,47 @@ def is_rare_service(row, model):
     return "service" in (row.get("comment") or "").lower()
 
 
+def correction_excluded_ids(journal_rows):
+    """ID, выведенные из расчета цепочками корректировок (D-023).
+
+    Отмена - строка со знаком "+": она исключается сама и выводит
+    своего адресата (Ref), если он существует. Эффективная запись -
+    последняя в цепочке; новая запись живет своим ID без Ref.
+    RECLASS знака не меняет - он переназначает категорию (§9.7).
+    """
+    ids = set()
+    for row in journal_rows:
+        rid = (row.get("id") or "").strip()
+        if rid:
+            ids.add(rid)
+    excluded = set()
+    for row in journal_rows:
+        if (row.get("type") or "").strip().upper() == "RECLASS":
+            continue
+        if (row.get("sign") or "").strip() != "+":
+            continue
+        rid = (row.get("id") or "").strip()
+        if rid:
+            excluded.add(rid)
+        ref = (row.get("ref") or "").strip()
+        if ref in ids:
+            excluded.add(ref)
+    return excluded
+
+
 def active_prepaid(journal_rows, model, start_day, h_forecast):
     """Собрать prepaid-позиции, чье покрытие задевает окно прогноза.
 
-    Фильтры: период задан, не provisional (§6.4), не RARE-service (DD-14),
+    Фильтры: период задан, не отменено цепочкой (D-023),
+    не provisional (§6.4), не RARE-service (DD-14),
     категория опознана (§6.1.1), покрытие пересекается с окном прогноза.
     """
     items = []
     overrides = reclass_overrides(journal_rows)  # §9.7: последний RECLASS
+    excluded = correction_excluded_ids(journal_rows)  # D-023
     for row in journal_rows:
+        if (row.get("id") or "").strip() in excluded:
+            continue  # отменено цепочкой корректировок
         if (row.get("type") or "").strip().upper() not in ("STOCK", "RARE"):
             continue
         parsed = parse_period(row.get("period", ""))
@@ -251,7 +302,9 @@ def remaining_norm(journal_rows, model, as_of):
     month_start = as_of.replace(day=1)
     consumed = {c: Decimal("0") for c in COMPONENTS}
 
-    # REG - прямые траты месяца (категория - с учетом RECLASS, §9.7)
+    # REG - прямые траты месяца (категория - с учетом RECLASS, §9.7).
+    # Нетто по знаку (образец - entry.next_balance): "+" вычитает
+    # из потребления, остальное прибавляет; §9.7 "Нетто-эффект: -Y".
     overrides = reclass_overrides(journal_rows)
     for row in journal_rows:
         when = date.fromisoformat((row.get("date") or "").strip())
@@ -261,7 +314,11 @@ def remaining_norm(journal_rows, model, as_of):
             continue
         component = resolve_component(apply_reclass(row, overrides), model)
         if component is not None:
-            consumed[component] += Decimal((row.get("amount") or "0").strip())
+            amount = Decimal((row.get("amount") or "0").strip())
+            if (row.get("sign") or "").strip() == "+":
+                consumed[component] -= amount
+            else:
+                consumed[component] += amount
 
     # Амортизация prepaid: те же позиции и то же таяние, что в прогнозе
     items = active_prepaid(journal_rows, model, month_start, as_of)
