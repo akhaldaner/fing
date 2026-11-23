@@ -130,7 +130,7 @@ class CorrectionRefTest(unittest.TestCase):
 
     def test_correction_must_not_fix_balance(self):
         """Корректировка с непустым Balance - ошибка: исправления не
-        фиксируют остаток, цепочка закрывается CONF (§9.7, D-021 (цепочка корректировок))."""
+        фиксируют остаток, цепочка закрывается CONF (§9.7, D-021 (цепочке корректировок))."""
         rows = [
             jrow("SYN-001"),
             jrow("SYN-C1", sign="+", amount="100.00", ref="SYN-001", balance="9900.00"),

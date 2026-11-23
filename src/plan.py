@@ -5,7 +5,7 @@
 через 'исполнено' (Б.4). Строка дописывается в блок ## 3. файла
 data/user_data.md; удаление допустимо только пока событие не исполнено
 (CONSUMED - доказательство с JournalRef, страж). Публикация - цепочка
-convert -> validate (confirm); руками файл не правим (D-005 (user_data.md правит только CLI)).
+convert -> validate (confirm); руками файл не правим (D-005 (user_data.md правит CLI)).
 
 Чистые функции (D-008 (чистые функции)): resolve_calendar_type, resolve_lifecycle,
 resolve_flag, build_calendar_line, is_deletable, calendar_rows -

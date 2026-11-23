@@ -696,7 +696,7 @@ DIAG_BAD_PERIOD_LINE = "  ID {id}: Period='{period}'"
 DIAG_BLOCK_UNIT_MISMATCH = "3. Единица периода не соответствует типу (§6.2)"
 DIAG_UNIT_MISMATCH_LINE = "  ID {id}: {type} с Period='{period}'"
 DIAG_BLOCK_SERVICE_COMMENT = "4. RARE-service только по слову в комментарии (§10.4.1)"
-# D-021 (цепочка корректировок)
+# D-021 (цепочке корректировок)
 DIAG_BLOCK_CHAINS = "5. Цепочки корректировок"
 DIAG_CHAIN_LINE = "  {ref}: отмена [{cancel}], новая [{new}]"
 DIAG_CHAIN_MISMATCH = "    {id}: расхождение - {kinds}"

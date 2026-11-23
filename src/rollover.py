@@ -129,13 +129,13 @@ def month_fact(journal_rows, model, year, month):
     """Факт месяца (year, month) -> (facts, marks).
 
     facts: {компонент: Decimal}; marks: компоненты с provisional-вкладом
-    (§6.4, low-confidence). Цепочки корректировок учтены (§9.7, D-021 (цепочка корректировок)):
+    (§6.4, low-confidence). Цепочки корректировок учтены (§9.7, D-021 (цепочке корректировок)):
     отмененные и отменяющие строки не участвуют.
     """
     facts = {c: Decimal("0") for c in COMPONENTS}
     marked = set()
 
-    excluded = correction_excluded_ids(journal_rows)  # §9.7, D-021 (цепочка корректировок)
+    excluded = correction_excluded_ids(journal_rows)  # §9.7, D-021 (цепочке корректировок)
     overrides = reclass_overrides(journal_rows)
 
     # 1. REG месяца: нетто по знаку, RECLASS (§9.7)
