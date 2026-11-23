@@ -7,9 +7,11 @@ REG нетто по знаку (§9.7), prepaid помесячно, provisional 
 страж обязан проверить consumption.unresolved_rows (§6.1.1, §6.6).
 """
 
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 
+import messages
 from consumption import (
     COMPONENTS,
     active_prepaid,
@@ -22,6 +24,7 @@ from consumption import (
     parse_period,
     reclass_overrides,
     resolve_component,
+    unresolved_rows,
 )
 
 # Дефолтные периоды provisional без периода (§6.4, D-065): Еда - 21 день,
@@ -181,3 +184,82 @@ def month_fact(journal_rows, model, year, month):
         facts[component] += Decimal((row.get("amount") or "0").strip())
 
     return facts, [c for c in COMPONENTS if c in marked]
+
+
+def last_day_confirmed(journal_rows, year, month):
+    """D-063: последний день месяца подтвержден - иначе месяц не
+    закрывается. Две дороги: запись с непустым остатком ровно на
+    последний день, или CONF, чей диапазон NO_TRANSACTIONS_FROM=..
+    TO=.. накрывает его (писарь строки - confirm.py)."""
+    last = date(year, month, days_in_month(date(year, month, 1)))
+    for row in journal_rows:
+        when = date.fromisoformat((row.get("date") or "").strip())
+        if when == last and (row.get("balance") or "").strip():
+            return True
+    for row in journal_rows:
+        if (row.get("type") or "").strip().upper() != "INFO":
+            continue
+        if (row.get("category") or "").strip() != "balance_confirmation":
+            continue
+        found = re.search(
+            r"NO_TRANSACTIONS_FROM=(\d{4}-\d{2}-\d{2}) TO=(\d{4}-\d{2}-\d{2})",
+            row.get("comment") or "",
+        )
+        if not found:
+            continue
+        start = date.fromisoformat(found.group(1))
+        end = date.fromisoformat(found.group(2))
+        if start <= last <= end:
+            return True
+    return False
+
+
+def month_close_guard(journal_rows, open_layer_d, model, year, month, data_as_of):
+    """Страж полноты месяца (§6.6, D-063, D-068) -> (ok, reasons).
+
+    reasons - готовые строки отказа; пусто, когда ok. Ничего не читает
+    с диска: журнал и открытые проблемы приходят из одного разбора
+    файла, который делает вызывающая команда. Отказ до любой записи.
+    """
+    ym = f"{year:04d}-{month:02d}"
+    reasons = []
+
+    month_end = date(year, month, days_in_month(date(year, month, 1)))
+    if month_end >= data_as_of:
+        reasons.append(messages.GUARD_MONTH_NOT_ENDED.format(ym=ym, as_of=data_as_of))
+
+    if not last_day_confirmed(journal_rows, year, month):
+        reasons.append(
+            messages.GUARD_LAST_DAY_UNCONFIRMED.format(ym=ym, last_day=month_end)
+        )
+
+    rows_by_id = {}
+    for row in journal_rows:
+        rows_by_id[(row.get("id") or "").strip()] = row
+    unresolved = []
+    for rid in unresolved_rows(journal_rows, model):
+        row = rows_by_id.get(rid)
+        if row is None:
+            continue
+        when = date.fromisoformat((row.get("date") or "").strip())
+        if (when.year, when.month) == (year, month):
+            unresolved.append(f"{rid} ({when.isoformat()})")
+    if unresolved:
+        reasons.append(
+            messages.GUARD_UNRESOLVED_CATEGORIES.format(
+                ym=ym, rows="; ".join(unresolved)
+            )
+        )
+
+    for item in open_layer_d:
+        if (item.get("severity") or "").strip().upper() != "HIGH":
+            continue
+        reasons.append(
+            messages.GUARD_OPEN_HIGH.format(
+                ym=ym,
+                rid=item.get("id") or "?",
+                event=item.get("event") or "",
+            )
+        )
+
+    return (not reasons), reasons

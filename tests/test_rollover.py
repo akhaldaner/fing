@@ -3,6 +3,7 @@
 
 import sys
 import unittest
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -494,6 +495,167 @@ class ProvisionalRareWithPeriodTest(unittest.TestCase):
         self.assertEqual(marks_jan, ["COMP_CARE"])
         self.assertEqual(marks_feb, ["COMP_CARE"])
         self.assertEqual(marks_mar, ["COMP_CARE"])
+
+
+class MonthCloseGuardTest(unittest.TestCase):
+    """В.1.2.4: страж полноты месяца (§6.6, D-063, D-068).
+
+    Страж получает журнал и открытые проблемы аргументами - один
+    разбор файла на оба вызова (договор команды закрытия)."""
+
+    def test_complete_month_passes(self):
+        journal = parse_journal(
+            [
+                jline(id_="SYN-1", day="2027-01-10", amount="100.00"),
+                jline(id_="SYN-2", day="2027-01-31", amount="50.00", balance="950.00"),
+            ]
+        )
+        ok, reasons = rollover.month_close_guard(
+            journal, [], MODEL, 2027, 1, date(2027, 2, 2)
+        )
+        self.assertTrue(ok)
+        self.assertEqual(reasons, [])
+
+    def test_month_not_ended_refuses(self):
+        journal = parse_journal([jline(id_="SYN-1", day="2027-01-10")])
+        ok, reasons = rollover.month_close_guard(
+            journal, [], MODEL, 2027, 1, date(2027, 1, 20)
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("срез" in r for r in reasons), reasons)
+
+    def test_unconfirmed_last_day_refuses(self):
+        journal = parse_journal(
+            [jline(id_="SYN-1", day="2027-01-29", balance="900.00")]
+        )
+        ok, reasons = rollover.month_close_guard(
+            journal, [], MODEL, 2027, 1, date(2027, 2, 2)
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("2027-01-31" in r for r in reasons), reasons)
+
+    def test_conf_range_covers_last_day(self):
+        """CONF декабря накрывает хвост ноября (D-063)."""
+        journal = parse_journal(
+            [
+                jline(id_="SYN-1", day="2026-11-28", balance="900.00"),
+                jline(
+                    id_="SYN-CONF",
+                    day="2026-12-02",
+                    type_="INFO",
+                    category="balance_confirmation",
+                    eff="-",
+                    amount="0.00",
+                    balance="",
+                    comment=(
+                        "NO_TRANSACTIONS_FROM=2026-11-29 TO=2026-12-02; "
+                        "BALANCE_UNCHANGED=2026-12-02"
+                    ),
+                ),
+            ]
+        )
+        ok, reasons = rollover.month_close_guard(
+            journal, [], MODEL, 2026, 11, date(2026, 12, 3)
+        )
+        self.assertTrue(ok)
+        self.assertEqual(reasons, [])
+
+    def test_conf_range_not_covering_last_day_refuses(self):
+        journal = parse_journal(
+            [
+                jline(id_="SYN-1", day="2026-11-28", balance="900.00"),
+                jline(
+                    id_="SYN-CONF",
+                    day="2026-12-02",
+                    type_="INFO",
+                    category="balance_confirmation",
+                    eff="-",
+                    amount="0.00",
+                    balance="",
+                    comment=(
+                        "NO_TRANSACTIONS_FROM=2026-12-01 TO=2026-12-02; "
+                        "BALANCE_UNCHANGED=2026-12-02"
+                    ),
+                ),
+            ]
+        )
+        ok, _ = rollover.month_close_guard(
+            journal, [], MODEL, 2026, 11, date(2026, 12, 3)
+        )
+        self.assertFalse(ok)
+
+    def test_unresolved_refuses_with_address(self):
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-1",
+                    day="2027-01-10",
+                    category="неизвестно",
+                    eff="неизвестно",
+                ),
+                jline(id_="SYN-2", day="2027-01-31", balance="900.00"),
+            ]
+        )
+        ok, reasons = rollover.month_close_guard(
+            journal, [], MODEL, 2027, 1, date(2027, 2, 2)
+        )
+        self.assertFalse(ok)
+        joined = " ".join(reasons)
+        self.assertIn("SYN-1", joined)
+        self.assertIn("2027-01-10", joined)
+
+    def test_open_high_refuses_with_id(self):
+        journal = parse_journal(
+            [jline(id_="SYN-1", day="2027-01-31", balance="900.00")]
+        )
+        open_d = [
+            {
+                "id": "D-001",
+                "status": "OPEN",
+                "severity": "HIGH",
+                "event": "расхождение кассы",
+            }
+        ]
+        ok, reasons = rollover.month_close_guard(
+            journal, open_d, MODEL, 2027, 1, date(2027, 2, 2)
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("D-001" in r for r in reasons), reasons)
+
+    def test_medium_open_does_not_block(self):
+        journal = parse_journal(
+            [jline(id_="SYN-1", day="2027-01-31", balance="900.00")]
+        )
+        open_d = [
+            {
+                "id": "D-002",
+                "status": "OPEN",
+                "severity": "MEDIUM",
+                "event": "мелочь",
+            }
+        ]
+        ok, _ = rollover.month_close_guard(
+            journal, open_d, MODEL, 2027, 1, date(2027, 2, 2)
+        )
+        self.assertTrue(ok)
+
+    def test_in_progress_high_also_refuses(self):
+        journal = parse_journal(
+            [jline(id_="SYN-1", day="2027-01-31", balance="900.00")]
+        )
+        open_d = [
+            {
+                "id": "D-003",
+                "status": "IN_PROGRESS",
+                "severity": "HIGH",
+                "event": "в работе",
+            }
+        ]
+        ok, reasons = rollover.month_close_guard(
+            journal, open_d, MODEL, 2027, 1, date(2027, 2, 2)
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("D-003" in r for r in reasons), reasons)
 
 
 if __name__ == "__main__":
