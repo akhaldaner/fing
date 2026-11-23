@@ -326,5 +326,14 @@ class MoneyContractTest(unittest.TestCase):
         )
 
 
+class DeadCodeGuardTest(unittest.TestCase):
+    """Мертвый код с неограниченным циклом не возвращается (история 24.11.2026)."""
+
+    def test_first_payment_dates_removed(self):
+        src = Path(__file__).resolve().parent.parent / "src" / "dashboard.py"
+        text = src.read_text(encoding="utf-8")
+        self.assertNotIn("_first_payment_dates", text)
+
+
 if __name__ == "__main__":
     unittest.main()

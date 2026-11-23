@@ -5,7 +5,7 @@ quick_dashboard() - быстрый дашборд §14.1, выводится п�
 Все строки - из messages.py; деньги - Decimal, округление только на выводе.
 """
 
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
 import consumption
 import dates
@@ -643,26 +643,6 @@ def prepaid_inventory_now(prepaid_items, start_day):
             months_left = (ey - y) * 12 + (em - m) + 1
             total += it["amount"] / it["period_months"] * months_left
     return total
-
-
-def _first_payment_dates(by_date, start_day):
-    """Первые даты: ближайший обязательный платеж и ближайший кредитный.
-    Неиспользуемая: ни одного вызова нет, при пустом by_date - цикл без
-    выхода. Известный мертвый код, адрес зачистки: Фаза Д."""
-    mandatory = debt = None
-    day = start_day
-    while mandatory is None or debt is None:
-        events = by_date.get(day.isoformat(), [])
-        if events:
-            early, scheduled, regular, deferred = forecast.split_day(events)
-            if mandatory is None and scheduled + deferred < 0:
-                mandatory = day
-            if debt is None and any(
-                (r.get("type") or "").strip().upper() == "DEBT" for r in events
-            ):
-                debt = day
-        day += timedelta(days=1)
-    return mandatory, debt
 
 
 def full_report(ctx, model, problems=None):
