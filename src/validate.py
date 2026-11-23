@@ -10,6 +10,7 @@ from pathlib import Path
 from dates import data_as_of_date as dates_data_as_of
 
 import messages
+import schema
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
@@ -56,46 +57,13 @@ ALLOWED_DEBT_FRESHNESS = {
     "NOT_APPLICABLE",
 }
 
-PLACEHOLDER_VALUES = {"", "-", "–", "-", "None", "null", "n/a", "na"}
+PLACEHOLDER_VALUES = schema.PLACEHOLDER_VALUES
 
-JOURNAL_COLUMNS = [
-    "id",
-    "date",
-    "sign",
-    "type",
-    "category",
-    "eff_category",
-    "amount",
-    "period",
-    "start",
-    "balance",
-    "cashback",
-    "ref",
-    "comment",
-]
+JOURNAL_COLUMNS = schema.JOURNAL_COLUMNS
 
-CALENDAR_COLUMNS = [
-    "date",
-    "event",
-    "amount",
-    "type",
-    "lifecycle",
-    "flag",
-    "journal_ref",
-    "comment",
-]
+CALENDAR_COLUMNS = schema.CALENDAR_COLUMNS
 
-CREDITS_COLUMNS = [
-    "no",
-    "balance",
-    "payment",
-    "rate",
-    "next_payment_date",
-    "end_date",
-    "prepay_effect",
-    "status",
-    "comment",
-]
+CREDITS_COLUMNS = schema.CREDITS_COLUMNS
 
 MODEL_REQUIRED_KEYS = [
     "currency",
@@ -147,7 +115,7 @@ def check_unicode_minus(path: Path, name: str) -> None:
         return
 
     text = path.read_text(encoding="utf-8")
-    if "\u2212" in text:
+    if schema.UNICODE_MINUS in text:
         error(f"{name}: найден юникод-минус U+2212. Замени его на обычный дефис '-'")
 
 
@@ -349,6 +317,7 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
                 )
 
     return problems
+
 
 CALENDAR_FACT_TYPES = {"INCOME", "ESSENT", "DEBT", "ONEOFF"}
 

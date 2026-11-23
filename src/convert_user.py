@@ -4,59 +4,27 @@ import csv
 import json
 import re
 from pathlib import Path
+import schema
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 
 INPUT_FILE = DATA_DIR / "user_data.md"
 
-JOURNAL_OUT = DATA_DIR / "journal.csv"
-CALENDAR_OUT = DATA_DIR / "calendar.csv"
-CREDITS_OUT = DATA_DIR / "credits.csv"
-MODEL_OUT = DATA_DIR / "model.json"
+JOURNAL_OUT = DATA_DIR / schema.JOURNAL_FILE_NAME
+CALENDAR_OUT = DATA_DIR / schema.CALENDAR_FILE_NAME
+CREDITS_OUT = DATA_DIR / schema.CREDITS_FILE_NAME
+MODEL_OUT = DATA_DIR / schema.MODEL_FILE_NAME
 
-UNICODE_MINUS = "\u2212"
+UNICODE_MINUS = schema.UNICODE_MINUS
 
-PLACEHOLDER_VALUES = {"", "-", "–", "-", "None", "null", "n/a", "na"}
+PLACEHOLDER_VALUES = schema.PLACEHOLDER_VALUES
 
-JOURNAL_COLUMNS = [
-    "id",
-    "date",
-    "sign",
-    "type",
-    "category",
-    "eff_category",
-    "amount",
-    "period",
-    "start",
-    "balance",
-    "cashback",
-    "ref",
-    "comment",
-]
+JOURNAL_COLUMNS = schema.JOURNAL_COLUMNS
 
-CALENDAR_COLUMNS = [
-    "date",
-    "event",
-    "amount",
-    "type",
-    "lifecycle",
-    "flag",
-    "journal_ref",
-    "comment",
-]
+CALENDAR_COLUMNS = schema.CALENDAR_COLUMNS
 
-CREDITS_COLUMNS = [
-    "no",
-    "balance",
-    "payment",
-    "rate",
-    "next_payment_date",
-    "end_date",
-    "prepay_effect",
-    "status",
-    "comment",
-]
+CREDITS_COLUMNS = schema.CREDITS_COLUMNS
 
 JOURNAL_MAP = {
     "ID": "id",
@@ -333,6 +301,29 @@ def build_model_json(
     return model
 
 
+def write_outputs(
+    journal_rows: list[dict],
+    calendar_rows: list[dict],
+    credits_rows: list[dict],
+    model_params: dict,
+    debt_rollforward: dict,
+    out_dir,
+) -> dict:
+    """Записать четыре файла сборки в out_dir; вернуть model (D-008 (чистые функции))."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    write_csv(out_dir / JOURNAL_OUT.name, journal_rows, JOURNAL_COLUMNS)
+    write_csv(out_dir / CALENDAR_OUT.name, calendar_rows, CALENDAR_COLUMNS)
+    write_csv(out_dir / CREDITS_OUT.name, credits_rows, CREDITS_COLUMNS)
+
+    model = build_model_json(model_params, debt_rollforward)
+    (out_dir / MODEL_OUT.name).write_text(
+        json.dumps(model, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return model
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -352,13 +343,13 @@ def main() -> None:
         open_layer_d,
     ) = parse_user_data(text)
 
-    write_csv(JOURNAL_OUT, journal_rows, JOURNAL_COLUMNS)
-    write_csv(CALENDAR_OUT, calendar_rows, CALENDAR_COLUMNS)
-    write_csv(CREDITS_OUT, credits_rows, CREDITS_COLUMNS)
-
-    model = build_model_json(model_params, debt_rollforward)
-    MODEL_OUT.write_text(
-        json.dumps(model, ensure_ascii=False, indent=2), encoding="utf-8"
+    write_outputs(
+        journal_rows,
+        calendar_rows,
+        credits_rows,
+        model_params,
+        debt_rollforward,
+        DATA_DIR,
     )
 
     print(
