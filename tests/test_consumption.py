@@ -295,5 +295,13 @@ class ReclassLFactTest(unittest.TestCase):
         self.assertEqual(items[0]["component"], "COMP_HOUSEHOLD")
 
 
+class FullMonthsCountFormatTest(unittest.TestCase):
+    """Дубли и мусор в LnormCompletedFullMonths (история 24.11.2026)."""
+
+    def test_dedup_and_format(self):
+        model = {"lnorm_completed_full_months": "2026-11, 2026-11, junk, 2026-10"}
+        self.assertEqual(consumption.full_months_count(model), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
