@@ -1,7 +1,7 @@
 """Г.1: свежесть портфеля после DEBT-события (§8.1, R-CREDIT-01).
 
 set_freshness меняет (или добавляет) DebtFreshness в MODEL - синтетика,
-живые data/ не трогаем (D-015).
+живые data/ не трогаем (D-014 (песочница: живые data/ трогают только CLI)).
 """
 
 import sys
@@ -300,7 +300,7 @@ class PaymentsInWindowTest(unittest.TestCase):
 
 
 class ApplyEditsTest(unittest.TestCase):
-    """Г.1.7: 'Геката' - один писарь параметров по списку поручений."""
+    """Г.1.7: райтер параметров - один райтер по списку поручений."""
 
     def _lines(self):
         return [
@@ -346,7 +346,7 @@ class ApplyEditsTest(unittest.TestCase):
 
 
 class AddDRecordTest(unittest.TestCase):
-    """Г.1.7: писарь слоя D - строка по спеке, номер сам, аудит в ячейке."""
+    """Г.1.7: райтер слоя D - строка по спеке, номер сам, аудит в ячейке."""
 
     def _lines(self):
         return [
@@ -508,7 +508,7 @@ class NextMonthlyDateTest(unittest.TestCase):
 
 
 class GetParamTest(unittest.TestCase):
-    """Г.1.7: чтец MODEL - прочитать поле из подблока; нет - None."""
+    """Г.1.7: ридер MODEL - прочитать поле из подблока; нет - None."""
 
     def _lines(self):
         return [

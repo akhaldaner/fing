@@ -1,14 +1,14 @@
-"""Воспроизведение дефектов F-01...F-03 (починка consumption.py).
+"""Воспроизведение дефектов 1-3 (починка consumption.py, В.0.1).
 
 Каждый тест красный на текущем коде, зеленый после правок:
-- F-01: remaining_norm суммирует REG без колонки Sign
+- дефект 1 (починен В.0.1): remaining_norm суммировал REG без колонки Sign
   (образец нетто - entry.next_balance);
-- F-02: active_prepaid держит отмененные позиции и отмененные оригиналы
-  (D-023: эффективная запись - последняя в цепочке, отмененные исключены);
-- F-03: неопознанная категория исчезает молча
+- дефект 2 (починен В.0.1): active_prepaid держал отмененные позиции и отмененные оригиналы
+  (D-021 (цепочка корректировок): эффективная запись - последняя в цепочке, отмененные исключены);
+- дефект 3 (починен В.0.1): неопознанная категория исчезала молча
   (§6.1.1: молча распределять запрещено).
 
-Строки - синтетика в формате journal.csv (D-015). Конвенция знаков
+Строки - синтетика в формате journal.csv (D-014 (песочница: тесты на синтетике)). Конвенция знаков
 entry.next_balance: "+" прибавляет, "-" вычитает; отмена - строка
 с противоположным знаком и Ref на отменяемую.
 """
@@ -68,7 +68,7 @@ def jrow(
 
 
 class RemainingNormNettoTest(unittest.TestCase):
-    """F-01: нетто по знаку в потреблении REG."""
+    """Дефект 1 (В.0.1): нетто по знаку в потреблении REG."""
 
     def test_reversal_nettos_out(self):
         # (-100, +100, -40): потребление 40, не 240. Отмена без ссылки -
@@ -86,7 +86,7 @@ class RemainingNormNettoTest(unittest.TestCase):
 
 
 class ActivePrepaidChainsTest(unittest.TestCase):
-    """F-02: цепочки корректировок исключены из prepaid (D-023)."""
+    """Дефект 2 (В.0.1): цепочки корректировок исключены из prepaid (D-021 (цепочка корректировок))."""
 
     def test_cancelled_chain_excluded(self):
         # 1500/30d исправлено на 1500/60d: одна позиция, таяние 25/день.
@@ -134,7 +134,7 @@ class ActivePrepaidChainsTest(unittest.TestCase):
 
 
 class UnresolvedVisibilityTest(unittest.TestCase):
-    """F-03: неопознанная категория возвращается списком, не тонет."""
+    """Дефект 3 (В.0.1): неопознанная категория возвращается списком, не тонет."""
 
     def test_unresolved_rows_reported(self):
         rows = [
@@ -163,7 +163,7 @@ class UnresolvedVisibilityTest(unittest.TestCase):
         self.assertEqual(consumption.unresolved_rows(rows, MODEL), [])
 
 
-# ==================== F-04..F-06: стражи входа ====================
+# ==================== стражи входа (§5.2, §6.2, §10.4.1) ====================
 # Группа 2 ревью 23.11: валидатор пускает period без единицы и
 # единицу не по типу записи; is_rare_service решает по слову
 # 'service' в комментарии (§10.4.1 - только алиасы категорий).
@@ -219,7 +219,7 @@ def run_validate_journal(rows):
 
 
 class PeriodUnitMandatoryTest(unittest.TestCase):
-    """F-04 (§5.2): у period обязательна единица ('d' или 'm').
+    """§5.2: у period обязательна единица ('d' или 'm').
 
     Сейчас валидатор проверяет только непустоту, а ридер
     (parse_period вернет None) молча пропускает строку - тихая
@@ -237,7 +237,7 @@ class PeriodUnitMandatoryTest(unittest.TestCase):
 
 
 class PeriodUnitMatchesTypeTest(unittest.TestCase):
-    """F-05 (§6.2): ветвление по типу записи, не по букве единицы.
+    """§6.2: ветвление по типу записи, не по букве единицы.
 
     STOCK живет в днях ('d'), RARE - в месяцах ('m'). Единица не по
     типу - невалидный ввод (NEEDS_INPUT), а не повод молча переложить
@@ -264,7 +264,7 @@ class PeriodUnitMatchesTypeTest(unittest.TestCase):
 
 
 class RareServiceAliasesOnlyTest(unittest.TestCase):
-    """F-06 (§10.4.1): RARE-service опознается только алиасами
+    """§10.4.1: RARE-service опознается только алиасами
     категорий из MODEL; слово 'service' в комментарии не должно
     решать - иначе запись уйдет из prepaid-покрытия без оснований.
     """
@@ -283,9 +283,9 @@ class RareServiceAliasesOnlyTest(unittest.TestCase):
 
 
 class ProvisionalPeriodExemptionTest(unittest.TestCase):
-    """§6.4/D-065: у оценочной записи период может быть пустым -
+    """§6.4 / D-065 (provisional default period): у оценочной записи период может быть пустым -
     тогда работает дефолт по корзине. Пустой период БЕЗ метки
-    оценочности - по-прежнему находка (F-04)."""
+    оценочности - по-прежнему находка."""
 
     def test_provisional_empty_period_passes(self):
         errors, _ = run_validate_journal(
@@ -356,7 +356,7 @@ import convert_user  # noqa: E402
 
 
 class OpenDReadersAgreeTest(unittest.TestCase):
-    """F-14: оба читателя открытого слоя D обязаны дать одинаковый
+    """В.1.2: оба ридера открытого слоя D обязаны дать одинаковый
     список id: открытые = OPEN и IN_PROGRESS (§9.5). Читатель, который
     выкидывает IN_PROGRESS, прячет нерешенную проблему - с экрана и
     от стража полноты."""

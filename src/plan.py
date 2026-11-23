@@ -5,9 +5,9 @@
 через 'исполнено' (Б.4). Строка дописывается в блок ## 3. файла
 data/user_data.md; удаление допустимо только пока событие не исполнено
 (CONSUMED - доказательство с JournalRef, страж). Публикация - цепочка
-convert -> validate (confirm); руками файл не правим (D-007).
+convert -> validate (confirm); руками файл не правим (D-005 (user_data.md правит только CLI)).
 
-Чистые функции (D-010): resolve_calendar_type, resolve_lifecycle,
+Чистые функции (D-008 (чистые функции)): resolve_calendar_type, resolve_lifecycle,
 resolve_flag, build_calendar_line, is_deletable, calendar_rows -
 покрыты тестами tests/test_plan.py.
 """
@@ -113,7 +113,7 @@ def build_calendar_line(
 
 def is_open(cells):
     """Строка живая (не CONSUMED): исполненное - доказательство с
-    JournalRef, его не меняем и не удаляем (D-022)."""
+    JournalRef, его не меняем и не удаляем (D-039 (журнал не удаляется))."""
     lifecycle = cells[4].strip().upper() if len(cells) > 4 else ""
     return lifecycle != "CONSUMED"
 
@@ -167,7 +167,7 @@ def flag_value(typ, yes):
 def calendar_amount(typ, value):
     """Сумма из диалога -> хранимый формат календаря (чистое ядро, Г.1.6б).
     Ввод всегда положительный (язык журнала); знак - свойство типа:
-    доход положительный, расход отрицательный (как 'исполнено', D-021)."""
+    доход положительный, расход отрицательный (как 'исполнено', D-040 (знак - свойство типа))."""
     amount = Decimal(value)
     if typ == "INCOME":
         return str(amount)
@@ -199,7 +199,7 @@ def build_plan_line(dt, event, amount, typ, lifecycle, flag="", comment=""):
 
 
 def build_fact_line(cells, today, row_id, last_balance, plan_amount=""):
-    """Факт в JOURNAL из строки CALENDAR (чистая функция, §9.4 + D-021):
+    """Факт в JOURNAL из строки CALENDAR (чистая функция, §9.4 + D-019 (машины времени)):
     дата - сегодня (машины времени нет, даже для просроченного плана),
     категория - Event плана, EffCategory '-' (свободный текст)."""
     dt, event, amount_raw, typ = cells[0], cells[1], cells[2], cells[3].upper()
@@ -209,7 +209,7 @@ def build_fact_line(cells, today, row_id, last_balance, plan_amount=""):
     amount = abs(Decimal(amount_raw))
     balance = entry.next_balance(last_balance, sign, amount)
     comment = f"план {dt} '{event}'"
-    # Г.1.5: расхождение факта с планом - читатель журнала видит его сразу.
+    # Г.1.5: расхождение факта с планом - ридер журнала видит его сразу.
     if plan_amount and amount != abs(Decimal(plan_amount)):
         comment = f"{comment}; планировалось {plan_amount}"
     if len(cells) > 7 and cells[7]:
@@ -284,7 +284,7 @@ def has_live_plan(lines, dt, event):
 
 def add_plan_line(lines, new_line):
     """Дописать строку плана в календарь: после последней строки блока
-    ## 3; пустой блок - перед заголовком ## 4. Чистая функция (D-010)."""
+    ## 3; пустой блок - перед заголовком ## 4. Чистая функция (D-008 (чистые функции))."""
     rows = calendar_rows(lines)
     result = lines[:]
     if rows:
@@ -354,10 +354,10 @@ def filter_rows(rows, query):
 
 
 def resolve_row_choice(raw, count):
-    """Чистое ядро (D-010): номер строки из списка count штук.
+    """Чистое ядро (D-008 (чистые функции)): номер строки из списка count штук.
 
     Возвращает номер (1..count); None - не распознано, переспрос;
-    -1 - 'выход', команда отменяется без изменений (D-040)."""
+    -1 - 'выход', команда отменяется без изменений (D-038 (переспрос поведением))."""
     if raw.strip().casefold() == "выход":
         return -1
     try:
@@ -370,7 +370,7 @@ def resolve_row_choice(raw, count):
 
 
 def choose_calendar_row(base_rows, prompt, cancelled):
-    """Грязный помощник (D-010): поиск → список → выбор номера строки.
+    """Грязный помощник (D-008 (чистые функции)): поиск → список → выбор номера строки.
 
     Возвращает выбранную строку; None - отмена ('выход'), отмена уже
     озвучена сообщением cancelled. Одинаков для всех команд календаря."""
@@ -518,7 +518,7 @@ def ask_type():
 
 
 def ask_date(as_of):
-    """Дата события; None - невалидна или ≤ DataAsOfDate (D-022)."""
+    """Дата события; None - невалидна или ≤ DataAsOfDate (D-020 (календарь и прошлые даты))."""
     raw = input(messages.CALENDAR_DATE_PROMPT).strip()
     try:
         day = date.fromisoformat(raw)
@@ -588,7 +588,7 @@ def run_plan(root):
         return 1
 
     # страж задвоения дохода: найден дубль - уточняем, другой это доход
-    # или ошибочный дубль; дубль не создаем (D-022)
+    # или ошибочный дубль; дубль не создаем (D-031 (единый стиль развилок))
     if typ == "INCOME":
         twin = find_duplicate(rows, dt, event, typ)
         if twin is not None:
@@ -636,7 +636,7 @@ PLAN_DELETE_CONFIRM_MENU = [
 def run_delete(root):
     """Удалить неисполненное событие календаря (CONSUMED не предлагаются).
     Только после явного подтверждения с показом строки; Enter = 'Нет' -
-    шаг назад к выбору строки; 'выход' - отмена команды (D-041)."""
+    шаг назад к выбору строки; 'выход' - отмена команды (D-041 (не выбрасывает пользователя))."""
     src = root / "data" / SOURCE_NAME
     if not src.exists():
         print(messages.SOURCE_NOT_FOUND)
@@ -748,7 +748,7 @@ def run_edit(root):
     """Редактировать запись календаря (Г.1.6б): сессия правок одной строки.
 
     Выбор строки - общий помощник (только живые: CONSUMED - доказательство,
-    D-022). Поля правятся по одному, строка печатается после каждой правки.
+    D-039 (удаление только живых планов)). Поля правятся по одному, строка печатается после каждой правки.
     Файл трогаем один раз - на 'Готово', валидатор тоже один (строгость §9.7
     вокруг ядра, не внутри диалога). Enter в меню полей = 'Готово'."""
     src = root / "data" / SOURCE_NAME
@@ -890,7 +890,7 @@ def ask_fact_amount(plan_amount):
 
 
 def run_consume(root):
-    """Исполнить план: факт в JOURNAL (сегодня, D-021) + CALENDAR=CONSUMED
+    """Исполнить план: факт в JOURNAL (сегодня, D-019 (машины времени)) + CALENDAR=CONSUMED
     с JournalRef (§9.4). Замыкает защиту от двойного учета: план из прогноза
     исключен, касса учтена, связь однонаправленная (CALENDAR.JournalRef).
     """

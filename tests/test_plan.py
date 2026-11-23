@@ -124,7 +124,7 @@ class BuildCalendarLineTest(unittest.TestCase):
 
 
 class IsDeletableTest(unittest.TestCase):
-    """D-022: CONSUMED - доказательство, удалить нельзя."""
+    """D-039 (удаление только живых планов): CONSUMED - доказательство, удалить нельзя."""
 
     def test_consumed_not_deletable(self):
         cells = [
@@ -273,7 +273,7 @@ class BuildFactLineTest(unittest.TestCase):
 
     def test_expense_plan_negative_amount_normalized(self):
         # Календарь хранит расход со знаком минус; журнал - сумма всегда
-        # положительная + Sign (§9.1, D-002): иначе баланс РАСТЕТ на платеже.
+        # положительная + Sign (§9.1, D-002 (Decimal из строк)): иначе баланс РАСТЕТ на платеже.
         cells = ["2027-02-05", "интернет", "-975.00", "ESSENT", "CONFIRMED", "", "", ""]
         line = plan.build_fact_line(
             cells, date(2027, 2, 1), "A-20270201-09", "10000.00"
@@ -470,7 +470,7 @@ class BuildFactLinePlanNoteTest(unittest.TestCase):
 
 
 class ResolveRowChoiceTest(unittest.TestCase):
-    """D-040: переспрос поведением - ядро выбора номера строки из списка."""
+    """D-038 (переспрос поведением): ядро выбора номера строки из списка."""
 
     def test_valid_number_accepted(self):
         self.assertEqual(plan.resolve_row_choice("1", 3), 1)

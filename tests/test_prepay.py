@@ -1,5 +1,5 @@
 """Г.2 'досрочка': контроль безопасного максимума, строка DEBT-факта,
-писарь CONF-замены."""
+райтер CONF-замены."""
 
 import io
 import unittest
@@ -14,7 +14,7 @@ import prepay
 
 class CheckPrepayTest(unittest.TestCase):
     """§12.3: сумма в пределах максимума - без предупреждения;
-    превышение - предупреждение с переспросом (решение 17.11)."""
+    превышение - предупреждение с переспросом (D-048 (переспрос "записать?"))."""
 
     def test_below_max_ok(self):
         self.assertTrue(prepay.check_prepay(Decimal("100"), Decimal("500")))
@@ -77,7 +77,7 @@ class RemoveTodayConfTest(unittest.TestCase):
 
 
 class AskOverMaxTest(unittest.TestCase):
-    """Переспрос при превышении (D-040-поведение): [да] пишет, [нет] и
+    """Переспрос при превышении (D-038 (переспрос поведением)): [да] пишет, [нет] и
     [выход] отменяют, мусор спрашивается снова - из команды не выбрасывает."""
 
     def _ask(self, inputs):

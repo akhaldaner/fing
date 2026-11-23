@@ -119,7 +119,7 @@ MODEL_REQUIRED_KEYS = [
 ERRORS: list[str] = []
 WARNINGS: list[str] = []
 
-# §6.4: метка оценочной записи (D-065). Тег, не логика - дублирование
+# §6.4: метка оценочной записи (D-065 (provisional входит в L_fact)). Тег, не логика - дублирование
 # с consumption намеренное: валидатор и расчет - независимые стражи.
 PROVISIONAL_TAG = "[provisional-period]"
 INFO: list[str] = []
@@ -289,7 +289,7 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
     R-JOURNAL-03: Ref обязателен при отмене ошибки или RECLASS и должен
     указывать на существующую строку журнала. RECLASS: Sign пустой,
     Amount = 0, Balance пустой (не меняет остаток), EffCategory обязателен.
-    Любая корректировка по Ref не фиксирует Balance (пустой, D-021).
+    Любая корректировка по Ref не фиксирует Balance (пустой, D-019 (всегда с пустым Balance)).
     Возвращает список сообщений об ошибках - без печати и глобалок.
     """
     problems = []
@@ -340,7 +340,7 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
             elif balance_raw:
                 problems.append(
                     f"JOURNAL {rid}: корректировка по Ref не должна "
-                    f"фиксировать Balance - пустой (§9.7, D-021)"
+                    f"фиксировать Balance - пустой (§9.7, D-019 (всегда с пустым Balance))"
                 )
 
     return problems
@@ -357,7 +357,7 @@ def calendar_fact_conflicts(
 
     Совпадение - по дате, типу и сумме (по модулю): план '10.01 оплатить
     500 ONEOFF' исполнен фактом '10.01 −500 ONEOFF'. Возвращает список
-    сообщений об ошибках - без печати и глобалок (D-010).
+    сообщений об ошибках - без печати и глобалок (D-008 (чистые функции)).
     """
     planned: dict[tuple[str, str], list[tuple[Decimal, str, dict]]] = {}
 
@@ -417,7 +417,7 @@ def calendar_fact_conflicts(
 
     Совпадение - по дате, типу и сумме (по модулю): план '10.01 оплатить
     500 ONEOFF' исполнен фактом '10.01 −500 ONEOFF'. Возвращает список
-    сообщений об ошибках - без печати и глобалок (D-010).
+    сообщений об ошибках - без печати и глобалок (D-008 (чистые функции)).
     """
     planned: dict[tuple[str, str], list[tuple[Decimal, str, dict]]] = {}
 
@@ -469,7 +469,7 @@ def calendar_fact_conflicts(
 def overdue_calendar_warnings(
     calendar_rows: list[dict[str, str]], data_as_of: date
 ) -> list[str]:
-    """D-022: PLANNED/CONFIRMED с датой ≤ DataAsOfDate в прогноз не попадают
+    """D-020 (просроченные планы): PLANNED/CONFIRMED с датой ≤ DataAsOfDate в прогноз не попадают
     (R-DATE-01) и не имеют права молча исчезать: их обязаны закрыть
     'исполнено' / 'отмени' / явной правкой даты (молча не сдвигаем, VAL-CAL-07).
     """
@@ -559,7 +559,7 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
 
         if typ in {"STOCK", "RARE"}:
             if not period:
-                # §6.4/D-065: у оценочной записи пустой период законен -
+                # §6.4 / D-065 (provisional default period): у оценочной записи пустой период законен -
                 # работает дефолт. Без метки - по-прежнему находка.
                 if PROVISIONAL_TAG not in (row.get("comment") or "").lower():
                     error(f"{context}: для type={typ} обязателен period")
@@ -697,7 +697,7 @@ def validate_calendar(
     for problem in calendar_fact_conflicts(rows, journal_rows):
         error(problem)
 
-    # D-022: просроченные планы обязаны быть закрыты, а не молча игнорироваться
+    # D-020 (просроченные планы): просроченные планы обязаны быть закрыты, а не молча игнорироваться
     if data_as_of is not None:
         for problem in overdue_calendar_warnings(rows, data_as_of):
             warning(problem)

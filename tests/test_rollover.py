@@ -258,7 +258,7 @@ class RareFactTest(unittest.TestCase):
         self.assertEqual(apr["COMP_HEALTH"], ZERO)
 
     def test_rare_service_enters_fact_at_purchase_month(self):
-        """DD-14/§10.4.2: услуга потреблена в день оплаты - вся сумма
+        """§10.4.2, D-066 (RARE-service в L_fact): услуга потреблена в день оплаты - вся сумма
         в факте месяца покупки, в следующих месяцах 0."""
         journal = parse_journal(
             [
@@ -498,7 +498,7 @@ class ProvisionalRareWithPeriodTest(unittest.TestCase):
 
 
 class MonthCloseGuardTest(unittest.TestCase):
-    """В.1.2.4: страж полноты месяца (§6.6, D-063, D-068).
+    """В.1.2: страж полноты месяца (§6.6, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту)).
 
     Страж получает журнал и открытые проблемы аргументами - один
     разбор файла на оба вызова (договор команды закрытия)."""
@@ -535,7 +535,7 @@ class MonthCloseGuardTest(unittest.TestCase):
         self.assertTrue(any("2027-01-31" in r for r in reasons), reasons)
 
     def test_conf_range_covers_last_day(self):
-        """CONF декабря накрывает хвост ноября (D-063)."""
+        """CONF декабря накрывает хвост ноября (D-063 (закрытие периода))."""
         journal = parse_journal(
             [
                 jline(id_="SYN-1", day="2026-11-28", balance="900.00"),

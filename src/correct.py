@@ -3,7 +3,7 @@
 Фаза А.4.3. Исходная строка не трогается - в конец журнала дописываются:
 - исправь: пара reverse ('отмена ошибочной записи') + new ('корректная
   запись'), обе со ссылкой Ref на ID исходной, с экономической датой
-  исходной и пустым Balance (D-021). Нетто-эффект = корректная запись;
+  исходной и пустым Balance (D-019 (всегда с пустым Balance)). Нетто-эффект = корректная запись;
 - перекласс: RECLASS - Sign пустой, Amount 0.00, новый EffCategory,
   пустой Balance; последний RECLASS на строку побеждает (§9.7).
 
@@ -98,7 +98,7 @@ def reclass_line(orig, row_id, new_eff):
 
 
 def stock_period_fix_pair(orig, rev_id, new_id, new_total_days):
-    """Пара reverse+new для правки периода STOCK (D-023, §9.7).
+    """Пара reverse+new для правки периода STOCK (D-021 (правка периода STOCK), §9.7).
 
     Честный пересчет всей позиции: reverse полностью гасит исходный
     график (прошлое и будущее), new вводит его заново - полная сумма,
@@ -213,7 +213,7 @@ def run_fix(root):
 
 
 def _fix_period(root, src, lines, rows, orig, today):
-    """Правка периода покрытия STOCK (Б.6, D-023): диалог и публикация."""
+    """Правка периода покрытия STOCK (Б.6, D-021 (правка периода STOCK)): диалог и публикация."""
     period_raw = (orig[7] or "").strip()
     if not re.fullmatch(r"\d+d", period_raw):
         print(messages.CORRECT_PERIOD_BAD_STOCK.format(raw=period_raw))

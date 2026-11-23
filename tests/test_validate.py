@@ -130,7 +130,7 @@ class CorrectionRefTest(unittest.TestCase):
 
     def test_correction_must_not_fix_balance(self):
         """Корректировка с непустым Balance - ошибка: исправления не
-        фиксируют остаток, цепочка закрывается CONF (§9.7, D-021)."""
+        фиксируют остаток, цепочка закрывается CONF (§9.7, D-021 (цепочка корректировок))."""
         rows = [
             jrow("SYN-001"),
             jrow("SYN-C1", sign="+", amount="100.00", ref="SYN-001", balance="9900.00"),
@@ -200,7 +200,7 @@ class CalendarFactConflictsTest(unittest.TestCase):
 
 
 class OverdueCalendarTest(unittest.TestCase):
-    """D-022: просроченный план (дата ≤ DataAsOfDate) обязан быть закрыт."""
+    """D-020 (просроченные планы): просроченный план (дата ≤ DataAsOfDate) обязан быть закрыт."""
 
     def setUp(self):
         self.as_of = date(2027, 1, 5)  # ForecastStartDay = 2027-01-06

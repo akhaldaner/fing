@@ -2,7 +2,7 @@
 
 month_fact собирает потребление календарного месяца по компонентам:
 REG нетто по знаку (§9.7), prepaid помесячно, provisional с дефолтными
-периодами (§6.4, D-065), RARE-service целиком в месяце покупки
+периодами (§6.4, D-065 (provisional входит в L_fact)), RARE-service целиком в месяце покупки
 (§10.4.2). Неопознанные категории молча исключаются - перед закрытием
 страж обязан проверить consumption.unresolved_rows (§6.1.1, §6.6).
 """
@@ -27,7 +27,7 @@ from consumption import (
     unresolved_rows,
 )
 
-# Дефолтные периоды provisional без периода (§6.4, D-065): Еда - 21 день,
+# Дефолтные периоды provisional без периода (§6.4, D-065 (provisional default period)): Еда - 21 день,
 # прочие живые - 30; RARE без периода - 1 месяц (ветка RARE ниже).
 PROVISIONAL_DEFAULT_DAYS = {
     "COMP_FOOD": 21,
@@ -61,7 +61,7 @@ def _month_share(item, year, month):
 
 
 def _provisional_items(journal_rows, model, excluded, overrides):
-    """Позиции provisional с эффективным периодом (§6.4, D-065).
+    """Позиции provisional с эффективным периодом (§6.4, D-065 (provisional входит в L_fact)).
 
     Указанный период побеждает; без периода - дефолт по компоненту
     (Еда 21d, прочие 30d; RARE - 1 месяц).
@@ -81,7 +81,7 @@ def _provisional_items(journal_rows, model, excluded, overrides):
         date_raw = (row.get("date") or "").strip()
         start_raw = (row.get("start") or "").strip()
 
-        # Ветка - по типу записи (§6.2, F-05), не по единице периода.
+        # Ветка - по типу записи (§6.2), не по единице периода.
         if raw_type == "STOCK":
             if parsed is not None and parsed[0] == "d":
                 n = parsed[1]
@@ -106,7 +106,7 @@ def _provisional_items(journal_rows, model, excluded, overrides):
             if parsed is not None and parsed[0] == "m":
                 n = parsed[1]
             else:
-                n = 1  # RARE без периода - 1 месяц (§6.4, D-065)
+                n = 1  # RARE без периода - 1 месяц (§6.4, D-065 (RARE без периода))
             if start_raw:  # формат YYYY-MM
                 sy, sm = (int(x) for x in start_raw.split("-"))
             else:  # месяц даты покупки, целиком
@@ -129,13 +129,13 @@ def month_fact(journal_rows, model, year, month):
     """Факт месяца (year, month) -> (facts, marks).
 
     facts: {компонент: Decimal}; marks: компоненты с provisional-вкладом
-    (§6.4, low-confidence). Цепочки корректировок учтены (§9.7, D-023):
+    (§6.4, low-confidence). Цепочки корректировок учтены (§9.7, D-021 (цепочка корректировок)):
     отмененные и отменяющие строки не участвуют.
     """
     facts = {c: Decimal("0") for c in COMPONENTS}
     marked = set()
 
-    excluded = correction_excluded_ids(journal_rows)  # §9.7, D-023
+    excluded = correction_excluded_ids(journal_rows)  # §9.7, D-021 (цепочка корректировок)
     overrides = reclass_overrides(journal_rows)
 
     # 1. REG месяца: нетто по знаку, RECLASS (§9.7)
@@ -169,7 +169,7 @@ def month_fact(journal_rows, model, year, month):
         marked.add(item["component"])
 
     # 3. RARE-service: потреблена в день оплаты, целиком в месяце
-    # покупки (§10.4.2, D-066)
+    # покупки (§10.4.2, D-066 (RARE-service в L_fact))
     for row in journal_rows:
         if (row.get("id") or "") in excluded:
             continue
@@ -187,7 +187,7 @@ def month_fact(journal_rows, model, year, month):
 
 
 def last_day_confirmed(journal_rows, year, month):
-    """D-063: последний день месяца подтвержден - иначе месяц не
+    """D-063 (закрытие периода): последний день месяца подтвержден - иначе месяц не
     закрывается. Две дороги: запись с непустым остатком ровно на
     последний день, или CONF, чей диапазон NO_TRANSACTIONS_FROM=..
     TO=.. накрывает его (писарь строки - confirm.py)."""
@@ -215,7 +215,7 @@ def last_day_confirmed(journal_rows, year, month):
 
 
 def month_close_guard(journal_rows, open_layer_d, model, year, month, data_as_of):
-    """Страж полноты месяца (§6.6, D-063, D-068) -> (ok, reasons).
+    """Страж полноты месяца (§6.6, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту)) -> (ok, reasons).
 
     reasons - готовые строки отказа; пусто, когда ok. Ничего не читает
     с диска: журнал и открытые проблемы приходят из одного разбора

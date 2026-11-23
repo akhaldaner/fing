@@ -93,7 +93,7 @@ class FixtureDatesTest(unittest.TestCase):
 
 
 class SnapshotStalenessTest(unittest.TestCase):
-    """D-024: свежесть среза - сколько дней не подтверждено (§5.5)."""
+    """D-022 (свежесть среза) - сколько дней не подтверждено (§5.5)."""
 
     def test_fresh_yesterday(self):
         """Срез вчерашний - прогноз с сегодня: свежо."""

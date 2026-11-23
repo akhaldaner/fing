@@ -80,7 +80,7 @@ class BuildLineTest(unittest.TestCase):
 
 
 class NextBalanceTest(unittest.TestCase):
-    """Баланс после операции (D-002: Decimal из строк)."""
+    """Баланс после операции (D-002 (Decimal из строк))."""
 
     def test_expense_decreases(self):
         self.assertEqual(
@@ -200,7 +200,7 @@ class LastBalanceEffectiveTest(unittest.TestCase):
 
 
 class AskCategoryTest(unittest.TestCase):
-    """17.11: переспрос категории (D-040) - мимо алиаса не выбрасывает
+    """D-038 (переспрос поведением): переспрос категории - мимо алиаса не выбрасывает
     из команды; [выход]/0 отменяют. Сосед (resolve_component) подменен -
     проверяем сам цикл диалога."""
 

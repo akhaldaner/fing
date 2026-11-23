@@ -306,7 +306,10 @@ def first_failed_gate(model, em_active):
     """§12.1: первый проваленный hard gate по приоритету.
 
     Допущения (ЖУРНАЛ): HG-00 - dashboard запускается только после PASS
-    validate.py; HG-03 - открытых HIGH в слое D нет; HG-06 неприменим без
+    validate.py; HG-03 - открытых HIGH в слое D нет (гейт пока не
+    подключен; единственная автоматическая осторожность - буфер доверия,
+    D-067 (буфер доверия при открытых HIGH); подключение HG-03 - В.1.3);
+    HG-06 неприменим без
     запроса досрочки конкретного кредита.
     """
     if model.get("debt_freshness", "").upper() == "STALE":
@@ -457,7 +460,7 @@ def print_next_section(ctx):
 
 
 def even_daily_cap(caps, start_day, income_date):
-    """Усредненный дневной лимит до дохода (решение 17.11): сумма бюджетов
+    """Усредненный дневной лимит до дохода: сумма бюджетов
     сегментов, поделенная на все дни окна - вниз до 1 ₽ (D-002). Сегменты
     §11.2 остаются машинными; человеку выходит одно число."""
     total_days = (income_date - start_day).days + 1
@@ -475,7 +478,7 @@ def even_daily_cap(caps, start_day, income_date):
 def print_worst_day_advice(ctx):
     """Б.7: минус по кассе при норме трат. Лимит печатается здесь, только
     если аварийный режим не активен - иначе его печатает блок режима,
-    чтобы число не дублировалось (решение 17.11)."""
+    чтобы число не дублировалось."""
     d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
     print(
         messages.WORST_DAY_MINUS.format(
@@ -502,8 +505,8 @@ def print_worst_day_advice(ctx):
 
 def print_emergency_instructions(ctx):
     """Б.7: аварийный режим - одно число: усредненный дневной лимит до
-    конца режима (сегменты §11.2 - машинные, решение 17.11). Лимиты не
-    публикуем, если solvency-проверка не сошлась (D-014)."""
+    конца режима (сегменты §11.2 - машинные). Лимиты не
+    публикуем, если solvency-проверка не сошлась (D-013 (caps при solvency FAIL))."""
     d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
     if not ctx["sim"]["passed"]:
         # лимиты построены, но траектория все равно в минус -
@@ -620,6 +623,12 @@ def prepaid_inventory_now(prepaid_items, start_day):
 
     STOCK: amount/period × оставшиеся дни покрытия.
     RARE: amount/period_months × оставшиеся целые месяцы покрытия.
+    Известный дефект: целые месяцы для RARE при ForecastStartDay внутри
+    месяца запрещены (§16 VAL-PREPAID-05: "Для RARE нельзя использовать
+    целые remaining_future_months, если ForecastStartDay внутри месяца.
+    Нарушение -> INV-PREPAID-05"; R-PREPAID-02: дневное таяние =
+    amount / period_months / days_in_month). Формула целых месяцев здесь
+    - не норма. Адрес починки: Фаза Е.
     """
     total = Decimal("0")
     for it in prepaid_items:
@@ -637,7 +646,9 @@ def prepaid_inventory_now(prepaid_items, start_day):
 
 
 def _first_payment_dates(by_date, start_day):
-    """Первые даты: ближайший обязательный платеж и ближайший кредитный."""
+    """Первые даты: ближайший обязательный платеж и ближайший кредитный.
+    Неиспользуемая: ни одного вызова нет, при пустом by_date - цикл без
+    выхода. Известный мертвый код, адрес зачистки: Фаза Д."""
     mandatory = debt = None
     day = start_day
     while mandatory is None or debt is None:

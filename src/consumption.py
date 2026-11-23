@@ -1,7 +1,7 @@
 """Нормативное потребление и живая потребность дня.
 
 §6.1.1 - маппинг категорий по алиасам;
-§6.4 / DD-01 - provisional-периоды не таят в официальном прогнозе;
+§6.4 / D-065 (provisional входит в L_fact) - provisional-периоды не таят в официальном прогнозе;
 §10.4 - prepaid_drawdown (STOCK: amount/period_days, RARE: amount/period_months/days_in_month);
 §6.8 - дневные нормы (safe = base × (1 + buffer));
 §10.5 - living_need[c,t] = max(0, daily_norm_safe − prepaid_drawdown).
@@ -127,8 +127,8 @@ def is_provisional(row):
 
 
 def is_rare_service(row, model):
-    """DD-14 + §10.4.1: RARE-service опознается только алиасами категорий
-    из MODEL; комментарий не основание (F-06)."""
+    """§10.4.1: RARE-service опознается только алиасами категорий
+    из MODEL; комментарий не основание."""
     if (row.get("type") or "").strip().upper() != "RARE":
         return False
     category = (row.get("category") or "").strip().lower()
@@ -139,11 +139,11 @@ def is_rare_service(row, model):
 
 
 def correction_excluded_ids(journal_rows):
-    """ID, выведенные из расчета цепочками корректировок (D-023).
+    """ID, выведенные из расчета цепочками корректировок (D-021 (цепочка корректировок)).
 
     Отмена - строка со знаком "+": она исключается сама и выводит
     своего адресата (Ref), если он существует. Эффективная запись -
-    последняя в цепочке; новая запись живет своим ID без Ref.
+    последняя в цепочке; новая запись ссылается на исходную через Ref (correct.corrected_line, correct.stock_period_fix_pair).
     RECLASS знака не меняет - он переназначает категорию (§9.7).
     """
     ids = set()
@@ -169,13 +169,13 @@ def correction_excluded_ids(journal_rows):
 def active_prepaid(journal_rows, model, start_day, h_forecast):
     """Собрать prepaid-позиции, чье покрытие задевает окно прогноза.
 
-    Фильтры: период задан, не отменено цепочкой (D-023),
-    не provisional (§6.4), не RARE-service (DD-14),
+    Фильтры: период задан, не отменено цепочкой (D-021 (цепочка корректировок)),
+    не provisional (§6.4), не RARE-service (§10.4.1),
     категория опознана (§6.1.1), покрытие пересекается с окном прогноза.
     """
     items = []
     overrides = reclass_overrides(journal_rows)  # §9.7: последний RECLASS
-    excluded = correction_excluded_ids(journal_rows)  # D-023
+    excluded = correction_excluded_ids(journal_rows)  # D-021 (цепочка корректировок)
     for row in journal_rows:
         if (row.get("id") or "").strip() in excluded:
             continue  # отменено цепочкой корректировок
@@ -188,7 +188,7 @@ def active_prepaid(journal_rows, model, start_day, h_forecast):
             continue
         component = resolve_component(apply_reclass(row, overrides), model)
         if component is None:
-            continue  # здесь по спеке вопрос пользователю; пока пропуск
+            continue  # здесь по спеке вопрос пользователю; пока пропуск; вызывающий обязан проверить unresolved_rows (§6.1.1)
         amount = Decimal((row.get("amount") or "0").strip())
         unit, n = parsed
         date_raw = (row.get("date") or "").strip()
@@ -328,7 +328,7 @@ def remaining_norm(journal_rows, model, as_of):
 
     Остаток[c] = L_norm[c] − потребление с начала месяца среза:
     REG месяца + дневное таяние подтвержденных STOCK/RARE.
-    Provisional, RARE-service и кэшбэк не участвуют (§6.4, DD-14).
+    Provisional, RARE-service и кэшбэк не участвуют (§6.4, §10.4.1).
 
     Возвращает (consumed, remaining, total_remaining) - словари по компонентам.
     """

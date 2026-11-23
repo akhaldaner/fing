@@ -50,7 +50,7 @@ class ReverseNewTest(unittest.TestCase):
         self.assertEqual(rev[2], "+")  # знак против исходного
         self.assertEqual(rev[3], "REG")
         self.assertEqual(rev[6], "1500.00")
-        self.assertEqual(rev[9], "")  # Balance пустой (D-021)
+        self.assertEqual(rev[9], "")  # Balance пустой (D-019 (всегда с пустым Balance))
         self.assertEqual(rev[11], "SYN-001")  # Ref на исходную
 
     def test_new_keeps_structure_with_fixed_amount(self):
@@ -171,7 +171,7 @@ ORIG_STOCK = [
 
 
 class StockPeriodFixPairTest(unittest.TestCase):
-    """Б.6 / D-023: пара reverse+new пересчитывает позицию целиком (§9.7)."""
+    """Б.6 / D-021 (правка периода STOCK): пара reverse+new пересчитывает позицию целиком (§9.7)."""
 
     def test_restate_pair(self):
         """30d → 60d: new = полная сумма, исходный Start, новый период;
