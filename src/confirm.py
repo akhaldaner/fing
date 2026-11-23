@@ -220,7 +220,7 @@ def run(root):
         print(messages.ALREADY_CONFIRMED.format(row_id=row_id))
         return 1
 
-    # последний непустой баланс - как dates.latest_balance_row (R-DEF-01/DD-04)
+    # последний непустой баланс - как dates.latest_balance_row (R-DEF-01)
     balance = ""
     for r in rows:
         b = fields(r)[9]  # колонка Balance - десятая
@@ -229,7 +229,7 @@ def run(root):
 
     # сверка кассы с банком (D-055 (сверка кассы с банком)): необязательный контроль арифметики
     # журнала. Enter - пропуск; расхождение > 10 ₽ - находка в слое D.
-    # Общая функция: тот же контроль после «записи» (D-055).
+    # Общая функция: тот же контроль после «записи» (D-055 (сверка кассы с банком)).
     d_record = None
     if balance:
         d_record = ask_cash_check(balance)
