@@ -163,5 +163,124 @@ class UnresolvedVisibilityTest(unittest.TestCase):
         self.assertEqual(consumption.unresolved_rows(rows, MODEL), [])
 
 
+# ==================== F-04..F-06: стражи входа ====================
+# Группа 2 ревью 23.11: валидатор пускает period без единицы и
+# единицу не по типу записи; is_rare_service решает по слову
+# 'service' в комментарии (§10.4.1 - только алиасы категорий).
+# Воспроизведение до правок validate.py / consumption.py.
+
+import validate
+
+VAL_MODEL = {
+    "discrepancy_rounding": "1",
+    "discrepancy_soft_max": "15",
+    "discrepancy_medium_max": "50",
+}
+
+
+def vrow(**kw):
+    """Строка журнала для валидатора: 13 колонок + служебный __line."""
+    base = {
+        "id": "T1",
+        "date": "2026-11-10",
+        "sign": "-",
+        "type": "REG",
+        "category": "Еда",
+        "eff_category": "Еда",
+        "amount": "100",
+        "period": "",
+        "start": "",
+        "balance": "",
+        "cashback": "",
+        "ref": "",
+        "comment": "",
+    }
+    base.update(kw)
+    return base
+
+
+def run_validate_journal(rows):
+    """Погнать validate_journal, вернуть (errors, warnings).
+
+    validate хранит находки в модульных списках ERRORS/WARNINGS.
+    Сохраняем прежнее содержимое и возвращаем его в finally, чтобы
+    наш прогон не поменял состояние для других тестов.
+    """
+    saved_errors = list(validate.ERRORS)
+    saved_warnings = list(validate.WARNINGS)
+    try:
+        validate.ERRORS.clear()
+        validate.WARNINGS.clear()
+        validate.validate_journal(rows, VAL_MODEL)
+        return list(validate.ERRORS), list(validate.WARNINGS)
+    finally:
+        validate.ERRORS[:] = saved_errors
+        validate.WARNINGS[:] = saved_warnings
+
+
+class PeriodUnitMandatoryTest(unittest.TestCase):
+    """F-04 (§5.2): у period обязательна единица ('d' или 'm').
+
+    Сейчас валидатор проверяет только непустоту, а ридер
+    (parse_period вернет None) молча пропускает строку - тихая
+    потеря, которую запретил аудит стыков.
+    """
+
+    def test_period_without_unit_flagged(self):
+        errors, _ = run_validate_journal(
+            [vrow(id="S1", type="STOCK", period="30", __line=2)]
+        )
+        self.assertTrue(
+            any("period" in e for e in errors),
+            f"ожидалась ошибка про period, получено: {errors}",
+        )
+
+
+class PeriodUnitMatchesTypeTest(unittest.TestCase):
+    """F-05 (§6.2): ветвление по типу записи, не по букве единицы.
+
+    STOCK живет в днях ('d'), RARE - в месяцах ('m'). Единица не по
+    типу - невалидный ввод (NEEDS_INPUT), а не повод молча переложить
+    запись в другую ветку расчета.
+    """
+
+    def test_stock_with_months_flagged(self):
+        errors, _ = run_validate_journal(
+            [vrow(id="S2", type="STOCK", period="3m", __line=2)]
+        )
+        self.assertTrue(
+            any("period" in e for e in errors),
+            f"STOCK '3m': ожидалась ошибка про period, получено: {errors}",
+        )
+
+    def test_rare_with_days_flagged(self):
+        errors, _ = run_validate_journal(
+            [vrow(id="R2", type="RARE", period="30d", __line=2)]
+        )
+        self.assertTrue(
+            any("period" in e for e in errors),
+            f"RARE '30d': ожидалась ошибка про period, получено: {errors}",
+        )
+
+
+class RareServiceAliasesOnlyTest(unittest.TestCase):
+    """F-06 (§10.4.1): RARE-service опознается только алиасами
+    категорий из MODEL; слово 'service' в комментарии не должно
+    решать - иначе запись уйдет из prepaid-покрытия без оснований.
+    """
+
+    def test_comment_alone_is_not_service(self):
+        model = {"rare_service_categories": ["мойка авто"]}
+        row = vrow(
+            id="R3", type="RARE", category="Химчистка", comment="service by card"
+        )
+        self.assertFalse(consumption.is_rare_service(row, model))
+
+    def test_alias_still_detects_service(self):
+        model = {"rare_service_categories": ["мойка авто"]}
+        row = vrow(id="R4", type="RARE", category="Мойка авто")
+        self.assertTrue(consumption.is_rare_service(row, model))
+
+
 if __name__ == "__main__":
     unittest.main()

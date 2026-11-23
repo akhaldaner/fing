@@ -553,8 +553,16 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
         if typ in {"REG", "STOCK", "RARE"} and not eff_category:
             error(f"{context}: для type={typ} обязателен eff_category")
 
-        if typ in {"STOCK", "RARE"} and not period:
-            error(f"{context}: для type={typ} обязателен period")
+        if typ in {"STOCK", "RARE"}:
+            if not period:
+                error(f"{context}: для type={typ} обязателен period")
+            else:
+                expected_unit = "d" if typ == "STOCK" else "m"
+                if period[-1].lower() != expected_unit or not period[:-1].isdigit():
+                    error(
+                        f"{context}: period для type={typ} должен быть "
+                        f"числом в единицах '{expected_unit}', сейчас '{period}'"
+                    )
 
         signed = None
         if amount is not None and sign in {"+", "-"}:

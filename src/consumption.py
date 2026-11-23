@@ -127,14 +127,15 @@ def is_provisional(row):
 
 
 def is_rare_service(row, model):
-    """DD-14: RARE-service не создает prepaid (услуга потреблена сразу)."""
+    """DD-14 + §10.4.1: RARE-service опознается только алиасами категорий
+    из MODEL; комментарий не основание (F-06)."""
     if (row.get("type") or "").strip().upper() != "RARE":
         return False
     category = (row.get("category") or "").strip().lower()
     for service in model.get("rare_service_categories", []):
         if service.strip().lower() in category:
             return True
-    return "service" in (row.get("comment") or "").lower()
+    return False
 
 
 def correction_excluded_ids(journal_rows):
