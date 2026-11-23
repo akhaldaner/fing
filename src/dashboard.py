@@ -504,50 +504,29 @@ def print_worst_day_advice(ctx):
 
 
 def print_emergency_instructions(ctx):
-    """Б.7: аварийный режим - одно число: усредненный дневной лимит до
-    конца режима (сегменты §11.2 - машинные). Лимиты не
-    публикуем, если solvency-проверка не сошлась (D-013 (caps при solvency FAIL))."""
-    d_str = f"{ctx['h_emergency']:%d.%m.%Y}"
+    """Б.7: аварийный режим - пользовательский слой: разъясняющие тексты
+    (24.11): вводный абзац, одно усредненное число до дня дохода, сумма
+    на все дни окна (решение 17.11), закрепление. Лимит не публикуется
+    при структурном провале solvency (D-014 (caps при solvency FAIL)) -
+    печатается честный выход без дат (D-055 (заголовок аварийного
+    режима) п.3)."""
     if not ctx["sim"]["passed"]:
         # лимиты построены, но траектория все равно в минус -
-        # причина структурная (обязательства vs доход), не в данных.
-        # Даты конца режима нет: ближайший доход его не лечит -
-        # заголовок без даты, объяснение - в теле (трофей 19.11).
-        print(messages.EMERGENCY_TITLE_OPEN)
-        print(
-            messages.EMERGENCY_STRUCTURAL_FAIL.format(
-                date=f"{ctx['income_date']:%d.%m.%Y}"
-            )
-        )
+        # причина структурная (обязательства vs доход), не в данных
+        print(messages.EMERGENCY_STRUCTURAL_EXIT)
         return
-    print(
-        messages.EMERGENCY_INSTRUCTION_TITLE.format(
-            date=f"{ctx['income_date']:%d.%m.%Y}"
-        )
-    )
+    print(messages.EMERGENCY_MODE_INTRO)
     daily = even_daily_cap(ctx["caps"], ctx["start"], ctx["income_date"])
+    income_date = f"{ctx['income_date']:%d.%m.%Y}"
     if daily > 0:
-        print(
-            messages.WORST_DAY_CAP.format(
-                n=daily, date=f"{ctx['income_date']:%d.%m.%Y}"
-            )
-        )
-        # сумма лимитов дней (идея 17.11): "N в день" человеку тяжело
-        # умножать самому - перемножает система (тот же счёт дней,
-        # что в even_daily_cap)
+        print(messages.EMERGENCY_DAILY_LIMIT.format(n=daily, date=income_date))
+        # сумма лимита на все дни окна до дохода (идея 17.11)
         days = (ctx["income_date"] - ctx["start"]).days + 1
         total = daily * days
         print(messages.EMERGENCY_TOTAL.format(total=fmt(money(total)), days=days))
-    early, scheduled, regular, deferred = forecast.split_day(
-        ctx["by_date"].get(ctx["income_date"].isoformat(), [])
-    )
-    income = early + regular
-    if income > 0:
-        print(
-            messages.EMERGENCY_INSTRUCTION_END.format(
-                date=f"{ctx['income_date']:%d.%m.%Y}", amount=fmt(money(income))
-            )
-        )
+    else:
+        print(messages.EMERGENCY_DAILY_ZERO.format(date=income_date))
+    print(messages.EMERGENCY_MODE_NOTE)
 
 
 def quick_dashboard(ctx, model):
