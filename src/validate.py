@@ -114,6 +114,11 @@ MODEL_REQUIRED_KEYS = [
     "discrepancy_soft_max",
     "discrepancy_medium_max",
     "rare_service_categories",
+    "l_norm",
+    "l_norm_food",
+    "l_norm_household",
+    "l_norm_health",
+    "l_norm_care",
 ]
 
 ERRORS: list[str] = []

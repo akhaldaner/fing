@@ -322,5 +322,20 @@ class SingleDefinitionTest(unittest.TestCase):
         self.assertEqual(text.count("CALENDAR_FACT_TYPES ="), 1)
 
 
+class ModelRequiredLNormTest(unittest.TestCase):
+    """VAL-MODEL-01: L_norm и компоненты обязательны в MODEL (история 24.11.2026)."""
+
+    def test_l_norm_keys_required(self):
+        validate.ERRORS.clear()
+        try:
+            validate.validate_model({"currency": "RUB"})
+            self.assertTrue(
+                any("l_norm" in e for e in validate.ERRORS),
+                "валидатор обязан требовать l_norm и компоненты",
+            )
+        finally:
+            validate.ERRORS.clear()
+
+
 if __name__ == "__main__":
     unittest.main()
