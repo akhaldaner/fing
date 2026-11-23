@@ -1,0 +1,183 @@
+"""Фаза В: факт месяца для L_fact (§6.2, §6.4, §10.4).
+
+month_fact собирает потребление календарного месяца по компонентам:
+REG нетто по знаку (§9.7), prepaid помесячно, provisional с дефолтными
+периодами (§6.4, D-065), RARE-service целиком в месяце покупки
+(§10.4.2). Неопознанные категории молча исключаются - перед закрытием
+страж обязан проверить consumption.unresolved_rows (§6.1.1, §6.6).
+"""
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+from consumption import (
+    COMPONENTS,
+    active_prepaid,
+    add_months,
+    apply_reclass,
+    correction_excluded_ids,
+    days_in_month,
+    is_provisional,
+    is_rare_service,
+    parse_period,
+    reclass_overrides,
+    resolve_component,
+)
+
+# Дефолтные периоды provisional без периода (§6.4, D-065): Еда - 21 день,
+# прочие живые - 30; RARE без периода - 1 месяц (ветка RARE ниже).
+PROVISIONAL_DEFAULT_DAYS = {
+    "COMP_FOOD": 21,
+    "COMP_HOUSEHOLD": 30,
+    "COMP_HEALTH": 30,
+    "COMP_CARE": 30,
+}
+
+
+def _month_share(item, year, month):
+    """Доля prepaid-позиции в месяце (year, month).
+
+    STOCK - amount x дни покрытия внутри месяца / period; RARE - ровно
+    amount / period_months за каждый месяц покрытия. Одно деление за
+    месяц, без суммирования ежедневных округлений (иначе 1000/31 x 31
+    день не сошлось бы ровно в 1000).
+    """
+    if item["kind"] == "STOCK":
+        first = date(year, month, 1)
+        last = date(year, month, days_in_month(first))
+        lo = max(item["cover_start"], first)
+        hi = min(item["cover_end"], last)
+        if lo > hi:
+            return Decimal("0")
+        days = (hi - lo).days + 1
+        return item["amount"] * days / item["period"]
+    ym = (year, month)
+    if item["cover_start_month"] <= ym <= item["cover_end_month"]:
+        return item["amount"] / item["period_months"]
+    return Decimal("0")
+
+
+def _provisional_items(journal_rows, model, excluded, overrides):
+    """Позиции provisional с эффективным периодом (§6.4, D-065).
+
+    Указанный период побеждает; без периода - дефолт по компоненту
+    (Еда 21d, прочие 30d; RARE - 1 месяц).
+    """
+    items = []
+    for row in journal_rows:
+        raw_type = (row.get("type") or "").strip().upper()
+        if raw_type not in ("STOCK", "RARE"):
+            continue
+        if not is_provisional(row) or (row.get("id") or "") in excluded:
+            continue
+        parsed = parse_period(row.get("period", ""))
+        component = resolve_component(apply_reclass(row, overrides), model)
+        if component is None:
+            continue
+        amount = Decimal((row.get("amount") or "0").strip())
+        date_raw = (row.get("date") or "").strip()
+        start_raw = (row.get("start") or "").strip()
+
+        # Ветка - по типу записи (§6.2, F-05), не по единице периода.
+        if raw_type == "STOCK":
+            if parsed is not None and parsed[0] == "d":
+                n = parsed[1]
+            else:
+                n = PROVISIONAL_DEFAULT_DAYS[component]
+            cover_start = (
+                date.fromisoformat(start_raw)
+                if start_raw
+                else date.fromisoformat(date_raw)
+            )
+            items.append(
+                {
+                    "component": component,
+                    "kind": "STOCK",
+                    "amount": amount,
+                    "period": n,
+                    "cover_start": cover_start,
+                    "cover_end": cover_start + timedelta(days=n - 1),
+                }
+            )
+        else:  # RARE
+            if parsed is not None and parsed[0] == "m":
+                n = parsed[1]
+            else:
+                n = 1  # RARE без периода - 1 месяц (§6.4, D-065)
+            if start_raw:  # формат YYYY-MM
+                sy, sm = (int(x) for x in start_raw.split("-"))
+            else:  # месяц даты покупки, целиком
+                d0 = date.fromisoformat(date_raw)
+                sy, sm = d0.year, d0.month
+            items.append(
+                {
+                    "component": component,
+                    "kind": "RARE",
+                    "amount": amount,
+                    "period_months": n,
+                    "cover_start_month": (sy, sm),
+                    "cover_end_month": add_months(sy, sm, n - 1),
+                }
+            )
+    return items
+
+
+def month_fact(journal_rows, model, year, month):
+    """Факт месяца (year, month) -> (facts, marks).
+
+    facts: {компонент: Decimal}; marks: компоненты с provisional-вкладом
+    (§6.4, low-confidence). Цепочки корректировок учтены (§9.7, D-023):
+    отмененные и отменяющие строки не участвуют.
+    """
+    facts = {c: Decimal("0") for c in COMPONENTS}
+    marked = set()
+
+    excluded = correction_excluded_ids(journal_rows)  # §9.7, D-023
+    overrides = reclass_overrides(journal_rows)
+
+    # 1. REG месяца: нетто по знаку, RECLASS (§9.7)
+    for row in journal_rows:
+        if (row.get("id") or "") in excluded:
+            continue
+        if (row.get("type") or "").strip().upper() != "REG":
+            continue
+        when = date.fromisoformat((row.get("date") or "").strip())
+        if (when.year, when.month) != (year, month):
+            continue
+        component = resolve_component(apply_reclass(row, overrides), model)
+        if component is None:
+            continue
+        amount = Decimal((row.get("amount") or "0").strip())
+        if (row.get("sign") or "").strip() == "+":
+            facts[component] -= amount
+        else:
+            facts[component] += amount
+
+    # 2. Prepaid: подтвержденные + provisional, доля месяца (§10.4)
+    first = date(year, month, 1)
+    last = date(year, month, days_in_month(first))
+    for item in active_prepaid(journal_rows, model, first, last):
+        facts[item["component"]] += _month_share(item, year, month)
+    for item in _provisional_items(journal_rows, model, excluded, overrides):
+        share = _month_share(item, year, month)
+        if share == 0:
+            continue
+        facts[item["component"]] += share
+        marked.add(item["component"])
+
+    # 3. RARE-service: потреблена в день оплаты, целиком в месяце
+    # покупки (§10.4.2, D-066)
+    for row in journal_rows:
+        if (row.get("id") or "") in excluded:
+            continue
+        if not is_rare_service(row, model):
+            continue
+        when = date.fromisoformat((row.get("date") or "").strip())
+        if (when.year, when.month) != (year, month):
+            continue
+        component = resolve_component(apply_reclass(row, overrides), model)
+        if component is None:
+            continue
+        facts[component] += Decimal((row.get("amount") or "0").strip())
+
+    return facts, [c for c in COMPONENTS if c in marked]

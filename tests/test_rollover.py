@@ -1,0 +1,500 @@
+"""Тесты Фазы В для src/rollover.py: факт месяца §6.2, §6.4, §17-2/5/6,
+цепочки смены периода (§9.7), пустой вход, оценочный RARE с периодом."""
+
+import sys
+import unittest
+from decimal import Decimal
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]  # корень проекта (папка fing)
+sys.path.insert(0, str(ROOT / "src"))  # чтобы видеть модули src/
+
+import convert_user  # noqa: E402
+import rollover  # noqa: E402
+
+ZERO = Decimal("0")
+
+# Минимальная модель-минимум: нормы и алиасы, как в test_consumption.py.
+MODEL = {
+    "l_norm_food": "3000",
+    "l_norm_household": "1500",
+    "l_norm_health": "0",
+    "l_norm_care": "0",
+    "food_aliases": ["synfood"],
+    "household_aliases": ["synhouse"],
+    "health_aliases": ["synhealth"],
+    "care_aliases": ["syncare"],
+    "rare_service_categories": ["syndoctor"],
+}
+
+HEADER = (
+    "ID",
+    "Date",
+    "Sign",
+    "Type",
+    "Category",
+    "EffCategory",
+    "Amount",
+    "Period",
+    "Start",
+    "Balance",
+    "Cashback",
+    "Ref",
+    "Comment",
+)
+
+
+def jline(
+    id_="SYN-001",
+    day="2027-01-10",
+    sign="-",
+    type_="REG",
+    category="synfood",
+    eff="Еда",
+    amount="100.00",
+    period="",
+    start="",
+    balance="1000.00",
+    cashback="-",
+    ref="-",
+    comment="",
+):
+    """Строка журнала в настоящем формате user_data.md (13 ячеек)."""
+    cells = (
+        id_,
+        day,
+        sign,
+        type_,
+        category,
+        eff,
+        amount,
+        period,
+        start,
+        balance,
+        cashback,
+        ref,
+        comment,
+    )
+    return "| " + " | ".join(cells) + " |"
+
+
+def parse_journal(lines):
+    """Прогнать строки через настоящий парсер: формат - часть теста."""
+    text = (
+        "\n## 1. Журнал\n\n| "
+        + " | ".join(HEADER)
+        + " |\n"
+        + "|"
+        + "---|" * len(HEADER)
+        + "\n"
+        + "\n".join(lines)
+        + "\n"
+    )
+    journal, _cal, _cred, _params, _rf, _open_d = convert_user.parse_user_data(text)
+    return journal
+
+
+class FormatGuardTest(unittest.TestCase):
+    """Страж формата: конструктор строк зеркалит парсер (13 ячеек)."""
+
+    def test_roundtrip_through_parser(self):
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-100",
+                    day="2027-01-05",
+                    amount="250.50",
+                    comment="тестовая строка",
+                ),
+                jline(
+                    id_="SYN-101",
+                    day="2027-01-06",
+                    type_="STOCK",
+                    category="synhouse",
+                    eff="Хозяйство",
+                    amount="3000.00",
+                    period="30d",
+                    start="2027-01-06",
+                    comment="закупка",
+                ),
+            ]
+        )
+        self.assertEqual(len(journal), 2)
+        first = journal[0]
+        self.assertEqual(first["id"], "SYN-100")
+        self.assertEqual(first["type"], "REG")
+        self.assertEqual(first["amount"], "250.50")
+        self.assertEqual(first["ref"], "")  # '-' -> пусто по контракту парсера
+        self.assertEqual(first["comment"], "тестовая строка")
+        self.assertEqual(journal[1]["period"], "30d")
+
+    def test_cell_count_mismatch_fails(self):
+        """Строка с 12 ячейками отвергается парсером (контракт §9.1)."""
+        bad = (
+            "| SYN-1 | 2027-01-01 | - | REG | synfood | Еда | 100.00 "
+            "| | | 1000.00 | - | - |"
+        )
+        with self.assertRaises(SystemExit):
+            parse_journal([bad])
+
+
+class RegFactTest(unittest.TestCase):
+    """§6.2: REG месяца входят в факт, чужие типы - нет."""
+
+    def test_reg_sum_and_type_filter(self):
+        journal = parse_journal(
+            [
+                jline(id_="SYN-1", day="2027-01-10", amount="100.00"),
+                jline(id_="SYN-2", day="2027-01-20", amount="250.00"),
+                jline(id_="SYN-3", day="2027-02-01", amount="999.00"),
+                jline(
+                    id_="SYN-4",
+                    day="2027-01-15",
+                    type_="ESSENT",
+                    category="synzhkh",
+                    eff="—",
+                    amount="700.00",
+                ),
+                jline(
+                    id_="SYN-5",
+                    day="2027-01-16",
+                    type_="ONEOFF",
+                    category="synraz",
+                    eff="—",
+                    amount="800.00",
+                ),
+                jline(
+                    id_="SYN-6",
+                    day="2027-01-17",
+                    type_="DEBT",
+                    category="syncredit",
+                    eff="—",
+                    amount="900.00",
+                ),
+            ]
+        )
+        facts, marks = rollover.month_fact(journal, MODEL, 2027, 1)
+        self.assertEqual(facts["COMP_FOOD"], Decimal("350.00"))
+        self.assertEqual(sum(facts.values(), ZERO), Decimal("350.00"))
+        self.assertEqual(marks, [])
+
+    def test_correction_nettos_in_fact(self):
+        """§9.7/§17-20: отмена (Sign '+') гасит исходную строку в факте."""
+        journal = parse_journal(
+            [
+                jline(id_="SYN-1", day="2027-01-10", amount="100.00"),
+                jline(
+                    id_="SYN-2",
+                    day="2027-01-10",
+                    sign="+",
+                    amount="100.00",
+                    ref="SYN-1",
+                    comment="отмена ошибочной записи",
+                ),
+                jline(
+                    id_="SYN-3",
+                    day="2027-01-10",
+                    amount="40.00",
+                    comment="корректная запись",
+                ),
+            ]
+        )
+        facts, _marks = rollover.month_fact(journal, MODEL, 2027, 1)
+        self.assertEqual(facts["COMP_FOOD"], Decimal("40.00"))
+
+
+class StockOverlapTest(unittest.TestCase):
+    """§17-2: STOCK через границу месяцев делится по фактическим дням."""
+
+    def setUp(self):
+        self.journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-1",
+                    day="2027-01-12",
+                    type_="STOCK",
+                    category="synhouse",
+                    eff="Хозяйство",
+                    amount="6200.00",
+                    period="31d",
+                    start="2027-01-12",
+                    comment="закупка",
+                ),
+            ]
+        )
+
+    def test_january_and_february_shares(self):
+        """Покрытие 12.01–11.02: январю 20 дней, февралю 11."""
+        jan, _ = rollover.month_fact(self.journal, MODEL, 2027, 1)
+        feb, _ = rollover.month_fact(self.journal, MODEL, 2027, 2)
+        self.assertEqual(jan["COMP_HOUSEHOLD"], Decimal("6200.00") * 20 / 31)
+        self.assertEqual(feb["COMP_HOUSEHOLD"], Decimal("6200.00") * 11 / 31)
+
+
+class RareFactTest(unittest.TestCase):
+    """§6.2/§6.3: RARE тянется помесячно, целиком по месяцам покрытия."""
+
+    def test_three_month_rare(self):
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-1",
+                    day="2027-01-20",
+                    type_="RARE",
+                    category="synhealth",
+                    eff="Здоровье",
+                    amount="3000.00",
+                    period="3m",
+                    comment="расходник",
+                ),
+            ]
+        )
+        jan, _ = rollover.month_fact(journal, MODEL, 2027, 1)
+        feb, _ = rollover.month_fact(journal, MODEL, 2027, 2)
+        apr, _ = rollover.month_fact(journal, MODEL, 2027, 4)
+        self.assertEqual(jan["COMP_HEALTH"], Decimal("1000.00"))
+        self.assertEqual(feb["COMP_HEALTH"], Decimal("1000.00"))
+        self.assertEqual(apr["COMP_HEALTH"], ZERO)
+
+    def test_rare_service_enters_fact_at_purchase_month(self):
+        """DD-14/§10.4.2: услуга потреблена в день оплаты - вся сумма
+        в факте месяца покупки, в следующих месяцах 0."""
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-1",
+                    day="2027-01-15",
+                    type_="RARE",
+                    category="syndoctor",
+                    eff="Здоровье",
+                    amount="2000.00",
+                    period="3m",
+                    comment="прием",
+                ),
+            ]
+        )
+        jan, _ = rollover.month_fact(journal, MODEL, 2027, 1)
+        feb, _ = rollover.month_fact(journal, MODEL, 2027, 2)
+        self.assertEqual(jan["COMP_HEALTH"], Decimal("2000.00"))
+        self.assertEqual(feb["COMP_HEALTH"], ZERO)
+
+
+class ProvisionalFactTest(unittest.TestCase):
+    """§17-5/6: provisional входит в L_fact с указанным или дефолтным
+    периодом и пометкой low-confidence (§6.4)."""
+
+    def test_provisional_stock_without_period_uses_default(self):
+        """Еда без периода: дефолт 21 день. 2100 ₽ с 01.01: таяние
+        100 ₽/день, январю ровно 21 день покрытия."""
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-1",
+                    day="2027-01-01",
+                    type_="STOCK",
+                    category="synfood",
+                    eff="Еда",
+                    amount="2100.00",
+                    period="",
+                    start="2027-01-01",
+                    comment="закупка [provisional-period]",
+                ),
+            ]
+        )
+        facts, marks = rollover.month_fact(journal, MODEL, 2027, 1)
+        self.assertEqual(facts["COMP_FOOD"], Decimal("2100.00"))
+        self.assertEqual(marks, ["COMP_FOOD"])
+
+    def test_provisional_stock_with_period_uses_it(self):
+        """§17-6: указанный период побеждает дефолт.
+        2100 ₽ на 20 дней с 15.01: покрытие 15.01–03.02, январю 17 дней.
+        Дефолт 21 день дал бы 2100 × 17 / 21 - тест их различает."""
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-1",
+                    day="2027-01-15",
+                    type_="STOCK",
+                    category="synfood",
+                    eff="Еда",
+                    amount="2100.00",
+                    period="20d",
+                    start="2027-01-15",
+                    comment="закупка [provisional-period]",
+                ),
+            ]
+        )
+        facts, marks = rollover.month_fact(journal, MODEL, 2027, 1)
+        self.assertEqual(facts["COMP_FOOD"], Decimal("2100.00") * 17 / 20)
+        self.assertEqual(marks, ["COMP_FOOD"])
+
+    def test_provisional_rare_without_period_one_month(self):
+        """RARE provisional без периода: 1 месяц - вся сумма в месяце
+        даты, в следующем месяце 0."""
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-1",
+                    day="2027-01-20",
+                    type_="RARE",
+                    category="syncare",
+                    eff="Уход",
+                    amount="1500.00",
+                    period="",
+                    comment="расходник [provisional-period]",
+                ),
+            ]
+        )
+        jan, marks_jan = rollover.month_fact(journal, MODEL, 2027, 1)
+        feb, marks_feb = rollover.month_fact(journal, MODEL, 2027, 2)
+        self.assertEqual(jan["COMP_CARE"], Decimal("1500.00"))
+        self.assertEqual(marks_jan, ["COMP_CARE"])
+        self.assertEqual(feb["COMP_CARE"], ZERO)
+        self.assertEqual(marks_feb, [])
+
+
+class ReclassFactTest(unittest.TestCase):
+    """§17-21: RECLASS переносит факт в другой компонент."""
+
+    def test_reclass_moves_stock_fact(self):
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-1",
+                    day="2027-01-01",
+                    type_="STOCK",
+                    category="synfood",
+                    eff="Еда",
+                    amount="3100.00",
+                    period="31d",
+                    start="2027-01-01",
+                    comment="закупка",
+                ),
+                jline(
+                    id_="SYN-R1",
+                    day="2027-01-02",
+                    sign="",
+                    type_="RECLASS",
+                    category="synfood→synhouse",
+                    eff="Хозяйство",
+                    amount="0.00",
+                    ref="SYN-1",
+                    comment="переклассификация",
+                ),
+            ]
+        )
+        facts, _marks = rollover.month_fact(journal, MODEL, 2027, 1)
+        self.assertEqual(facts["COMP_FOOD"], ZERO)
+        self.assertEqual(facts["COMP_HOUSEHOLD"], Decimal("3100.00"))
+
+
+class CorrectionChangesPeriodTest(unittest.TestCase):
+    """Единственная дорога ошибки до нормы: отмена + новая строка с
+    другим периодом. Из расчета исключены обе - исходная (цель отмены)
+    и сама отмена (§9.7): тянет только новая строка 1500/60d.
+    Без исключения отмен январь дал бы 3775; исключение только
+    отменяющей строки - 2275; верно - 775."""
+
+    def setUp(self):
+        self.journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-1",
+                    day="2027-01-01",
+                    type_="STOCK",
+                    category="synhouse",
+                    eff="Хозяйство",
+                    amount="1500.00",
+                    period="30d",
+                    start="2027-01-01",
+                    comment="закупка",
+                ),
+                jline(
+                    id_="SYN-2",
+                    day="2027-01-05",
+                    sign="+",
+                    type_="STOCK",
+                    category="synhouse",
+                    eff="Хозяйство",
+                    amount="1500.00",
+                    period="30d",
+                    start="2027-01-01",
+                    ref="SYN-1",
+                    comment="отмена: неверный период",
+                ),
+                jline(
+                    id_="SYN-3",
+                    day="2027-01-05",
+                    type_="STOCK",
+                    category="synhouse",
+                    eff="Хозяйство",
+                    amount="1500.00",
+                    period="60d",
+                    start="2027-01-01",
+                    comment="корректная запись",
+                ),
+            ]
+        )
+
+    def test_january_gets_new_row_only(self):
+        jan, marks = rollover.month_fact(self.journal, MODEL, 2027, 1)
+        self.assertEqual(jan["COMP_HOUSEHOLD"], Decimal("775.00"))
+        self.assertEqual(marks, [])
+
+    def test_february_and_march_shares(self):
+        feb, _ = rollover.month_fact(self.journal, MODEL, 2027, 2)
+        mar, _ = rollover.month_fact(self.journal, MODEL, 2027, 3)
+        self.assertEqual(feb["COMP_HOUSEHOLD"], Decimal("700.00"))
+        self.assertEqual(mar["COMP_HOUSEHOLD"], Decimal("25.00"))
+
+
+class EmptyJournalTest(unittest.TestCase):
+    """Пустой вход - норма поведения: нули по всем корзинам, пометок нет.
+    Гарантия из аудита стыков: пустые данные не роняют расчет."""
+
+    def test_empty_journal_zeros(self):
+        facts, marks = rollover.month_fact([], MODEL, 2027, 1)
+        self.assertEqual(
+            facts,
+            {
+                "COMP_FOOD": ZERO,
+                "COMP_HOUSEHOLD": ZERO,
+                "COMP_HEALTH": ZERO,
+                "COMP_CARE": ZERO,
+            },
+        )
+        self.assertEqual(marks, [])
+
+
+class ProvisionalRareWithPeriodTest(unittest.TestCase):
+    """Третья комбинация: оценочный RARE с указанным периодом -
+    тянется помесячно (по 1/3 в месяц), пометка стоит каждый месяц."""
+
+    def test_provisional_rare_with_period(self):
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-1",
+                    day="2027-01-20",
+                    type_="RARE",
+                    category="syncare",
+                    eff="Уход",
+                    amount="1500.00",
+                    period="3m",
+                    comment="расходник [provisional-period]",
+                ),
+            ]
+        )
+        jan, marks_jan = rollover.month_fact(journal, MODEL, 2027, 1)
+        feb, marks_feb = rollover.month_fact(journal, MODEL, 2027, 2)
+        mar, marks_mar = rollover.month_fact(journal, MODEL, 2027, 3)
+        self.assertEqual(jan["COMP_CARE"], Decimal("500.00"))
+        self.assertEqual(feb["COMP_CARE"], Decimal("500.00"))
+        self.assertEqual(mar["COMP_CARE"], Decimal("500.00"))
+        self.assertEqual(marks_jan, ["COMP_CARE"])
+        self.assertEqual(marks_feb, ["COMP_CARE"])
+        self.assertEqual(marks_mar, ["COMP_CARE"])
+
+
+if __name__ == "__main__":
+    unittest.main()
