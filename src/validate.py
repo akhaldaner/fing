@@ -345,67 +345,6 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
 
     return problems
 
-
-CALENDAR_FACT_TYPES = {"INCOME", "ESSENT", "DEBT", "ONEOFF"}
-
-
-def calendar_fact_conflicts(
-    calendar_rows: list[dict[str, str]], journal_rows: list[dict[str, str]]
-) -> list[str]:
-    """VAL-CAL-04 / INV-CAL-03: факт в JOURNAL исполнил событие, которое
-    в CALENDAR все еще PLANNED/CONFIRMED - конфликт (двойной учет, §9.4).
-
-    Совпадение - по дате, типу и сумме (по модулю): план '10.01 оплатить
-    500 ONEOFF' исполнен фактом '10.01 −500 ONEOFF'. Возвращает список
-    сообщений об ошибках - без печати и глобалок (D-008 (чистые функции)).
-    """
-    planned: dict[tuple[str, str], list[tuple[Decimal, str, dict]]] = {}
-
-    for row in calendar_rows:
-        lifecycle = str(row.get("lifecycle") or "").strip().upper()
-        if lifecycle not in {"PLANNED", "CONFIRMED"}:
-            continue
-
-        typ = str(row.get("type") or "").strip().upper()
-        if typ not in CALENDAR_FACT_TYPES:
-            continue
-
-        dt = str(row.get("date") or "").strip()
-        amount_raw = str(row.get("amount") or "").strip()
-
-        try:
-            amount = Decimal(amount_raw)
-        except InvalidOperation:
-            continue  # нечисловую сумму ловит parse_decimal раньше
-
-        planned.setdefault((dt, typ), []).append((amount, lifecycle, row))
-
-    problems = []
-
-    for row in journal_rows:
-        typ = str(row.get("type") or "").strip().upper()
-        if typ not in CALENDAR_FACT_TYPES:
-            continue
-
-        rid = str(row.get("id") or "").strip()
-        dt = str(row.get("date") or "").strip()
-        amount_raw = str(row.get("amount") or "").strip()
-
-        try:
-            amount = abs(Decimal(amount_raw))
-        except InvalidOperation:
-            continue
-
-        for cal_amount, cal_lifecycle, cal_row in planned.get((dt, typ), []):
-            if cal_amount == amount:
-                event = str(cal_row.get("event") or "").strip()
-                problems.append(
-                    messages.VAL_ERR_DOUBLE_ACCOUNTING.format(event=event, rid=rid)
-                )
-
-    return problems
-
-
 CALENDAR_FACT_TYPES = {"INCOME", "ESSENT", "DEBT", "ONEOFF"}
 
 

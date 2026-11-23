@@ -311,5 +311,16 @@ class EarlyConfirmedFlagTest(unittest.TestCase):
             validate.ERRORS.clear()
 
 
+class SingleDefinitionTest(unittest.TestCase):
+    """Двойное определение молча перекрывает прежнее: повторный def -
+    ловушка при правках (история 24.11.2026)."""
+
+    def test_calendar_fact_conflicts_defined_once(self):
+        src = Path(__file__).resolve().parent.parent / "src" / "validate.py"
+        text = src.read_text(encoding="utf-8")
+        self.assertEqual(text.count("def calendar_fact_conflicts"), 1)
+        self.assertEqual(text.count("CALENDAR_FACT_TYPES ="), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
