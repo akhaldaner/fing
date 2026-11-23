@@ -282,5 +282,110 @@ class RareServiceAliasesOnlyTest(unittest.TestCase):
         self.assertTrue(consumption.is_rare_service(row, model))
 
 
+class ProvisionalPeriodExemptionTest(unittest.TestCase):
+    """§6.4/D-065: у оценочной записи период может быть пустым -
+    тогда работает дефолт по корзине. Пустой период БЕЗ метки
+    оценочности - по-прежнему находка (F-04)."""
+
+    def test_provisional_empty_period_passes(self):
+        errors, _ = run_validate_journal(
+            [
+                vrow(
+                    id="P1",
+                    type="STOCK",
+                    period="",
+                    comment="закупка [provisional-period]",
+                    __line=2,
+                )
+            ]
+        )
+        self.assertFalse(
+            any("period" in e for e in errors),
+            f"оценочная запись без периода: ошибок быть не должно: {errors}",
+        )
+
+    def test_provisional_bad_unit_still_flagged(self):
+        errors, _ = run_validate_journal(
+            [
+                vrow(
+                    id="P2",
+                    type="STOCK",
+                    period="30",
+                    comment="закупка [provisional-period]",
+                    __line=2,
+                )
+            ]
+        )
+        self.assertTrue(
+            any("period" in e for e in errors),
+            f"оценочная запись с периодом без единицы: ожидалась ошибка: {errors}",
+        )
+
+    def test_empty_period_without_provisional_flagged(self):
+        errors, _ = run_validate_journal(
+            [vrow(id="P3", type="STOCK", period="", __line=2)]
+        )
+        self.assertTrue(
+            any("period" in e for e in errors),
+            f"подтвержденная запись без периода: ожидалась ошибка: {errors}",
+        )
+
+
+class FullMonthsListTest(unittest.TestCase):
+    """F-12a: список полных месяцев читается строго: формат 'YYYY-MM',
+    без дублей, по хронологии; мусор отделяется, а не считается месяцем."""
+
+    def test_dedup_sort_and_garbage(self):
+        model = {
+            "lnorm_completed_full_months": (
+                "2026-09, 2026-07, 2026-09, мусор, 2026-13, 2026-08"
+            )
+        }
+        months, garbage = consumption.full_months_list(model)
+        self.assertEqual(months, ["2026-07", "2026-08", "2026-09"])
+        self.assertEqual(garbage, ["мусор", "2026-13"])
+        self.assertEqual(consumption.full_months_count(model), 3)
+
+    def test_counter_follows_cleaner(self):
+        model = {"lnorm_completed_full_months": "2026-09, 2026-09, 2026-09"}
+        self.assertEqual(consumption.full_months_count(model), 1)
+
+
+import confirm  # noqa: E402
+import convert_user  # noqa: E402
+
+
+class OpenDReadersAgreeTest(unittest.TestCase):
+    """F-14: оба читателя открытого слоя D обязаны дать одинаковый
+    список id: открытые = OPEN и IN_PROGRESS (§9.5). Читатель, который
+    выкидывает IN_PROGRESS, прячет нерешенную проблему - с экрана и
+    от стража полноты."""
+
+    TEXT = (
+        "## 4. MODEL\n"
+        "\n"
+        "### 4.2. Открытый слой D\n"
+        "\n"
+        "| ID | Date | Event | Kind | Severity | Status | Comment |\n"
+        "|---|---|---|---|---|---|---|\n"
+        "| D-001 | 2026-11-20 | расхождение кассы | discrepancy | HIGH | OPEN | ждет сверки |\n"
+        "| D-002 | 2026-11-21 | расхождение долга | discrepancy | MEDIUM | IN_PROGRESS | в работе |\n"
+        "| D-003 | 2026-11-10 | старая запись | discrepancy | HIGH | RESOLVED | закрыто |\n"
+    )
+
+    def _lines(self):
+        return self.TEXT.splitlines()
+
+    def test_open_means_open_and_in_progress(self):
+        records = confirm.open_d_records(self._lines())
+        self.assertEqual([r["ID"] for r in records], ["D-001", "D-002"])
+
+    def test_both_readers_agree(self):
+        _j, _c, _cr, _p, _rf, open_layer_d = convert_user.parse_user_data(self.TEXT)
+        converter_ids = [item["id"] for item in open_layer_d]
+        confirm_ids = [r["ID"] for r in confirm.open_d_records(self._lines())]
+        self.assertEqual(converter_ids, confirm_ids)
+
+
 if __name__ == "__main__":
     unittest.main()

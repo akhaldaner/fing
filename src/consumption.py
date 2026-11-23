@@ -248,10 +248,42 @@ def prepaid_drawdown(items, day):
     return per
 
 
-def full_months_count(model):
-    """Число полных месяцев калибровки из MODEL (список 'YYYY-MM')."""
+def full_months_list(model):
+    """Список полных месяцев калибровки из MODEL: (месяцы, мусор).
+
+    Формат элемента - 'YYYY-MM' (месяц 01-12). Дубли схлопываются,
+    порядок - хронологический: 'среднее последних трех' (§6.7) без
+    порядка посчитает не то. Мусор (не тот формат) месяцем не считается,
+    но и не пропадает молча - возвращается для показа пользователю.
+    """
     raw = str(model.get("lnorm_completed_full_months", ""))
-    return len([m for m in raw.split(",") if m.strip()])
+    months = []
+    garbage = []
+    for chunk in raw.split(","):
+        item = chunk.strip()
+        if not item:
+            continue
+        ok = (
+            len(item) == 7
+            and item[4] == "-"
+            and item[:4].isdigit()
+            and item[5:].isdigit()
+            and 1 <= int(item[5:]) <= 12
+        )
+        if not ok:
+            garbage.append(item)
+            continue
+        if item not in months:
+            months.append(item)
+    months.sort()
+    return months, garbage
+
+
+def full_months_count(model):
+    """Число полных месяцев калибровки (§6.7). Правило разбора -
+    одно, в full_months_list; здесь только счет по чистому списку."""
+    months, _garbage = full_months_list(model)
+    return len(months)
 
 
 def confidence_buffer(full_months):

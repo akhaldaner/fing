@@ -134,7 +134,8 @@ def convert_and_validate(root):
 
 def open_d_records(lines):
     """Читатель слоя D (### 4.2): открытые записи по шапке таблицы.
-    Возвращает список словарей {столбец: значение} для Status == OPEN.
+    Возвращает список словарей {столбец: значение} для Status
+    OPEN и IN_PROGRESS (§9.5, F-14).
     Зеркало add_d_record: тот же подблок, те же столбцы по договору."""
     header = None
     records = []
@@ -155,7 +156,8 @@ def open_d_records(lines):
             header = cells
             continue
         record = dict(zip(header, cells))
-        if record.get("Status", "").strip().upper() == "OPEN":
+        # §9.5: в открытом слое остаются OPEN и IN_PROGRESS
+        if record.get("Status", "").strip().upper() in {"OPEN", "IN_PROGRESS"}:
             records.append(record)
     return records
 

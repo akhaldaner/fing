@@ -118,6 +118,10 @@ MODEL_REQUIRED_KEYS = [
 
 ERRORS: list[str] = []
 WARNINGS: list[str] = []
+
+# §6.4: метка оценочной записи (D-065). Тег, не логика - дублирование
+# с consumption намеренное: валидатор и расчет - независимые стражи.
+PROVISIONAL_TAG = "[provisional-period]"
 INFO: list[str] = []
 
 
@@ -555,7 +559,10 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
 
         if typ in {"STOCK", "RARE"}:
             if not period:
-                error(f"{context}: для type={typ} обязателен period")
+                # §6.4/D-065: у оценочной записи пустой период законен -
+                # работает дефолт. Без метки - по-прежнему находка.
+                if PROVISIONAL_TAG not in (row.get("comment") or "").lower():
+                    error(f"{context}: для type={typ} обязателен period")
             else:
                 expected_unit = "d" if typ == "STOCK" else "m"
                 if period[-1].lower() != expected_unit or not period[:-1].isdigit():
