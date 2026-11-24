@@ -24,6 +24,7 @@ import messages
 import plan
 import prepay
 import update
+import view
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -101,6 +102,7 @@ ROOT_MENU = [
 ]
 
 CREDITS_MENU = [
+    (("просмотр", "покажи"), messages.MENU_VIEW_ITEM, "просмотр"),
     (("досрочка", "внести"), messages.MENU_PREPAY, "досрочка"),
     (("обнови", "обновить"), messages.MENU_CREDITS_UPDATE, "обнови"),
     (("поправь", "правь"), messages.MENU_CREDITS_EDIT, "поправь"),
@@ -110,9 +112,11 @@ CREDITS_DISPATCH = {
     "досрочка": prepay.run,
     "обнови": update.run_update,
     "поправь": update.run_fix_balance,
+    "просмотр": view.run_credits,
 }
 
 CALENDAR_MENU = [
+    (("просмотр", "покажи"), messages.MENU_VIEW_ITEM, "просмотр"),
     (("запланируй", "запланировать"), messages.MENU_PLAN, "запланируй"),
     (("исполнено", "выполнено"), messages.MENU_CONSUME, "исполнено"),
     (("редактируй", "правь"), messages.MENU_CALENDAR_EDIT, "редактируй"),
@@ -124,9 +128,11 @@ CALENDAR_DISPATCH = {
     "исполнено": plan.run_consume,
     "редактируй": plan.run_edit,
     "удали": plan.run_delete,
+    "просмотр": view.run_calendar,
 }
 
 JOURNAL_MENU = [
+    (("просмотр", "покажи"), messages.MENU_VIEW_ITEM, "просмотр"),
     (("запись", "записать"), messages.MENU_ENTRY, "запись"),
     (("подтверди", "подтвердить"), messages.MENU_CONFIRM, "подтверди"),
     (("исправь", "исправить"), messages.MENU_FIX_ENTRY, "исправить"),
@@ -138,6 +144,7 @@ JOURNAL_DISPATCH = {
     "подтверди": confirm.run,
     "исправить": correct.run_fix,
     "перекласс": correct.run_reclass,
+    "просмотр": view.run_journal,
 }
 
 DASHBOARD_MENU = [

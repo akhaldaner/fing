@@ -729,3 +729,60 @@ GUARD_OPEN_HIGH = (
     "Месяц {ym} не закрыт: открытая HIGH-запись {rid} ({event}). "
     "Решите проблему или закройте запись в слое D."
 )
+
+# --- Просмотр списков (пролог фазы В, 24.11) ---
+MENU_VIEW_ITEM = "просмотр"
+VIEW_CALENDAR_TITLE = "Календарь, {start} - {end}:"
+VIEW_JOURNAL_TITLE = "Журнал, {start} - {end}:"
+VIEW_JOURNAL_ALL_TITLE = "Журнал:"
+VIEW_CREDITS_TITLE = "Кредиты:"
+VIEW_RANGE_PROMPT = "Диапазон [Enter - {default}]: "
+VIEW_CALENDAR_RANGE_DEFAULT = "месяц вперед"
+VIEW_JOURNAL_RANGE_DEFAULT = "весь журнал"
+VIEW_BAD_RANGE = "Не понял диапазон: две даты, месяц словом или 'выход'."
+VIEW_CALENDAR_HEADER = (
+    "Дата", "Событие", "Сумма", "Тип", "Статус", "Флаг", "Комментарий",
+)
+VIEW_JOURNAL_HEADER = (
+    "Дата", "Тип", "Категория", "Сумма", "Баланс", "Комментарий",
+)
+VIEW_CREDITS_HEADER = (
+    "Кредит", "Остаток", "Платеж", "Ставка", "След. платеж", "Конец",
+    "Статус", "Комментарий",
+)
+VIEW_LIFECYCLE = {
+    "PLANNED": "планируется",
+    "CONFIRMED": "подтверждено",
+    "TENTATIVE": "ориентировочно",
+    "CANCELLED": "отменено",
+    "CONSUMED": "потреблено",
+}
+VIEW_CALENDAR_TYPE = {
+    "REG": "расход",
+    "INCOME": "доход",
+    "ESSENT": "обязательное",
+    "DEBT": "кредит",
+    "ONEOFF": "разовое",
+    "STOCK": "закупка впрок",
+    "RARE": "сервис",
+}
+VIEW_JOURNAL_TYPE = {
+    "REG": "расход",
+    "INCOME": "доход",
+    "ESSENT": "обязательное",
+    "DEBT": "кредит",
+    "ONEOFF": "разовое",
+    "STOCK": "закупка впрок",
+    "RARE": "сервис",
+    "INFO": "кэшбэк",
+    "RECLASS": "перекласс",
+}
+VIEW_FLAG = {
+    "": "",
+    "pay_after_income=true": "после дохода",
+    "income_timing=EARLY_CONFIRMED": "до обязательных",
+}
+VIEW_CREDIT_STATUS = {
+    "FRESH": "сверено",
+    "STALE": "требует сверки",
+}
