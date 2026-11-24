@@ -37,44 +37,40 @@ class DayAndMoneyTest(unittest.TestCase):
 
 
 class TableTest(unittest.TestCase):
-    def test_borders_and_money_alignment(self):
+    def test_flat_table_money_right(self):
         lines = view.build_table(
             ("Дата", "Сумма"),
             (("01.12.2026", "1 234.50 ₽"), ("15.12.2026", "−350.00 ₽")),
-            width=40,
+            width=200,
         )
-        self.assertTrue(lines[0].startswith("┌"))
-        self.assertTrue(lines[-1].startswith("└"))
-        self.assertTrue(all(len(line) == len(lines[0]) for line in lines))
-        # денежная колонка выравнивается вправо: значение прижато
-        # к правой рамке ячейки; «−350.00 ₽» короче ширины колонки,
-        # поэтому перед ним ровно один пробел
-        self.assertTrue(lines[3].endswith("1 234.50 ₽ │"))
-        self.assertTrue(lines[4].endswith(" −350.00 ₽ │"))
-        self.assertTrue(lines[3].startswith("│ 01.12.2026"))
+        self.assertEqual(len(lines), 4)  # шапка, разделитель, 2 записи
+        money_col = lines[0].index("Сумма")
+        self.assertEqual(lines[2][money_col:money_col + 10], "1 234.50 ₽")
+        self.assertEqual(lines[3][money_col:money_col + 10], " −350.00 ₽")
+        self.assertTrue(lines[2].startswith("01.12.2026"))
 
-    def test_cells_filled_not_torn(self):
+    def test_narrow_window_card_mode(self):
         lines = view.build_table(
-            ("Дата", "Комментарий"),
-            (("01.12.2026", "очень длинный комментарий для переноса"),),
+            ("Дата", "Тип", "Сумма", "Комментарий"),
+            (("01.11.2026", "обязательное", "−582.00 ₽", "оплачено, перенос"),),
             width=30,
         )
-        self.assertTrue(all(len(line) == 30 for line in lines))
-        self.assertTrue(lines[3].startswith("│ 01.12.2026"))
-        # длинное поле перенесено внутри ячейки: слова не потеряны,
-        # запись многострочная, рамка не разорвана
-        joined = " ".join(lines)
-        for word in ("очень", "длинный", "комментарий", "для", "переноса"):
-            self.assertIn(word, joined)
-        self.assertTrue(lines[4].startswith("│"))
-
-    def test_full_width_keeps_natural_widths(self):
-        lines = view.build_table(
-            ("А", "Б"),
-            (("1", "2"),),
-            width=80,
+        pairs = (
+            ("Дата:", "01.11.2026"),
+            ("Тип:", "обязательное"),
+            ("Сумма:", "−582.00 ₽"),
+            ("Комментарий:", "оплачено, перенос"),
         )
-        self.assertIn("│ 1", lines[3])
+        for label, value in pairs:
+            self.assertTrue(
+                any(label in line and value in line for line in lines),
+                f"{label} {value}",
+            )
+        self.assertTrue(all(len(line) <= 30 for line in lines))
+
+    def test_exact_fit_stays_table(self):
+        lines = view.build_table(("А", "Б"), (("1", "2"),), width=7)
+        self.assertEqual(lines, ["А  Б", "-  -", "1  2"])
 
 
 class ViewsTest(unittest.TestCase):
@@ -88,10 +84,10 @@ class ViewsTest(unittest.TestCase):
             "flag": "pay_after_income=true",
             "comment": "ежемесячный",
         }
-        lines = view.calendar_view([row], width=80)
-        self.assertIn("05.12.2026", lines[3])
-        self.assertIn("кредит", lines[3])
-        self.assertIn("подтверждено", lines[3])
+        lines = view.calendar_view([row], width=200)
+        self.assertTrue(any("05.12.2026" in line for line in lines))
+        self.assertTrue(any("кредит" in line for line in lines))
+        self.assertTrue(any("подтверждено" in line for line in lines))
         joined = " ".join(lines)
         self.assertIn("после", joined)
         self.assertIn("дохода", joined)
@@ -106,8 +102,8 @@ class ViewsTest(unittest.TestCase):
             "flag": "",
             "comment": "",
         }
-        lines = view.calendar_view([row], width=80)
-        self.assertIn("ZZZ", lines[3])
+        lines = view.calendar_view([row], width=200)
+        self.assertTrue(any("ZZZ" in line for line in lines))
 
     def test_journal_view_sign(self):
         rows = [
@@ -130,8 +126,8 @@ class ViewsTest(unittest.TestCase):
                 "comment": "перекласс",
             },
         ]
-        lines = view.journal_view(rows, width=80)
-        self.assertIn("−350.00 ₽", lines[3])
+        lines = view.journal_view(rows, width=200)
+        self.assertTrue(any("−350.00 ₽" in line for line in lines))
         self.assertTrue(any("100.00 ₽" in line for line in lines))
         self.assertTrue(any("перекласс" in line for line in lines))
 
@@ -146,7 +142,7 @@ class ViewsTest(unittest.TestCase):
             "status": "ACTIVE",
             "comment": "",
         }
-        lines = view.credits_view([row], width=80)
+        lines = view.credits_view([row], width=200)
         self.assertTrue(any("10.12.2026" in line for line in lines))
         self.assertTrue(any("открыт" in line for line in lines))
 
@@ -183,3 +179,36 @@ class SortTest(unittest.TestCase):
             [r["event"] for r in ordered],
             ["раньше", "первое", "второе"],
         )
+
+
+class JournalServiceRowsTest(unittest.TestCase):
+    """§9.6: служебные balance_confirmation не показываются в журнале,
+    их количество - одной строкой под таблицей."""
+
+    def test_balance_confirmation_hidden_and_counted(self):
+        rows = [
+            {
+                "id": "SYN-1", "date": "2026-12-01", "sign": "-",
+                "type": "REG", "category": "synfood", "eff_category": "Еда",
+                "amount": "100.00", "period": "", "start": "",
+                "balance": "1 000.00", "cashback": "-", "ref": "",
+                "comment": "",
+            },
+            {
+                "id": "SYN-2", "date": "2026-12-01", "sign": "+",
+                "type": "INFO", "category": "balance_confirmation",
+                "eff_category": "", "amount": "0.00", "period": "",
+                "start": "", "balance": "1 000.00", "cashback": "-",
+                "ref": "", "comment": "NO_TRANSACTIONS_FROM=2026-12-01 "
+                "TO=2026-12-01",
+            },
+        ]
+        lines = view.journal_view(rows, width=200)
+        joined = "\n".join(lines)
+        self.assertNotIn("NO_TRANSACTIONS", joined)
+        self.assertNotIn("balance_confirmation", joined)
+        self.assertIn("Подтверждений остатка за период: 1", joined)
+
+
+if __name__ == "__main__":
+    unittest.main()

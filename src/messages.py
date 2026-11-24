@@ -806,3 +806,4 @@ VIEW_CREDIT_STATUS = {
     "ACTIVE": "открыт",
     "CLOSED": "закрыт",
 }
+VIEW_CONFIRMATIONS_COUNT = "Подтверждений остатка за период: {count}."

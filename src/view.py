@@ -6,7 +6,6 @@ build_table, три вида) тестируется без печати; вво
 
 import csv
 import shutil
-import textwrap
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
@@ -87,80 +86,53 @@ def money_ru(raw):
     return f"{quantized:,.2f} ₽".replace(",", " ").replace("-", "−")
 
 
-def _wrap_cell(text, width):
-    """Перенос по словам внутри ячейки; слово целиком, обрезки нет."""
-    if not text:
-        return [""]
-    return textwrap.wrap(
-        text,
-        width=max(width, 1),
-        break_long_words=False,
-        break_on_hyphens=False,
-    ) or [""]
-
-
 def build_table(header, rows, width=None):
-    """Таблица с рамками и заполнением ячеек (решение 24.11): длинные
-    значения переносятся по словам внутри ячейки, запись многострочная,
-    таблица не разрывается. Обрезки текста нет: слово не делится и не
-    теряется. width - ширина окна (по умолчанию shutil.get_terminal_size,
-    fallback 80); колонки сжимаются до суммы минимумов, дальше без обрезки."""
+    """Список строк таблицы: ровные колонки, запись - одна строка.
+    Деньги (оканчиваются на ' ₽') вправо, остальное влево. Обрезки нет.
+    width - ширина окна (по умолчанию shutil.get_terminal_size,
+    fallback 80): если таблица шире окна - карточный вид, каждая
+    запись блоком 'Поле: значение', записи разделены линией. Так
+    вывод читабелен при любом размере окна без потери данных."""
     if width is None:
         width = shutil.get_terminal_size((80, 24)).columns
     table = [list(header)] + [[str(cell) for cell in row] for row in rows]
-    money_col = [
-        any(str(row[i]).endswith(" ₽") for row in table[1:]) for i in range(len(header))
-    ]
-    widths = [max(len(str(row[i])) for row in table) for i in range(len(header))]
-    # минимум колонки - самое длинное слово в ней (заголовок тоже слово)
-    mins = [
-        max(
-            max(len(word) for word in row[i].split()) if row[i].strip() else 1
-            for row in table
+    widths = [max(len(row[i]) for row in table) for i in range(len(header))]
+
+    def render_line(row):
+        cells = []
+        for i, cell in enumerate(row):
+            if cell.endswith(" ₽"):
+                cells.append(cell.rjust(widths[i]))
+            else:
+                cells.append(cell.ljust(widths[i]))
+        return "  ".join(cells).rstrip()
+
+    lines = [render_line(table[0])]
+    lines.append("  ".join("-" * w for w in widths))
+    for row in table[1:]:
+        lines.append(render_line(row))
+
+    if max(len(line) for line in lines) <= width:
+        return lines
+
+    # узкое окно: карточки. Поле и значение на одной строке,
+    # метки выровнены, информация не теряется.
+    label_width = max(len(h) for h in header) + 1  # метка + двоеточие
+    blocks = []
+    for row in table[1:]:
+        blocks.append(
+            [
+                f"{(header[i] + ':'):<{label_width}}{row[i]}".rstrip()
+                for i in range(len(header))
+            ]
         )
-        for i in range(len(header))
-    ]
-
-    def total(ws):
-        return sum(ws) + 3 * len(ws) + 1
-
-    while total(widths) > width:
-        # сжимаем самую широкую колонку, у которой есть запас
-        candidates = [i for i in range(len(widths)) if widths[i] > mins[i]]
-        if not candidates:
-            break  # все на минимумах - таблица шире окна, но целостна
-        i = max(candidates, key=lambda k: widths[k] - mins[k])
-        widths[i] -= 1
-
-    wrapped = [
-        [_wrap_cell(row[i], widths[i]) for i in range(len(header))] for row in table
-    ]
-    border_top = "┌" + "┬".join("─" * (w + 2) for w in widths) + "┐"
-    border_mid = "├" + "┼".join("─" * (w + 2) for w in widths) + "┤"
-    border_bottom = "└" + "┴".join("─" * (w + 2) for w in widths) + "┘"
-
-    def physical(lines_group):
-        """Склеить многострочные ячейки одной записи в физические строки."""
-        height = max(len(cell) for cell in lines_group)
-        out = []
-        for n in range(height):
-            cells = []
-            for i, cell_lines in enumerate(lines_group):
-                piece = cell_lines[n] if n < len(cell_lines) else ""
-                if money_col[i]:
-                    cells.append(piece.rjust(widths[i]))
-                else:
-                    cells.append(piece.ljust(widths[i]))
-            out.append("│ " + " │ ".join(cells) + " │")
-        return out
-
-    lines = [border_top]
-    lines += physical(wrapped[0])
-    lines.append(border_mid)
-    for row_lines in wrapped[1:]:
-        lines += physical(row_lines)
-    lines.append(border_bottom)
-    return lines
+    longest = max(len(line) for block in blocks for line in block)
+    out = []
+    for pos, block in enumerate(blocks):
+        if pos:
+            out.append("─" * longest)
+        out.extend(block)
+    return out
 
 
 def calendar_view(rows, width=None):
@@ -187,8 +159,14 @@ def calendar_view(rows, width=None):
 
 def journal_view(rows, width=None):
     """Журнал: дата, тип, категория, сумма со знаком, баланс, комментарий."""
+    confirmations = 0
     body = []
     for row in rows:
+        if (row.get("type") or "").strip().upper() == "INFO" and (
+            row.get("category") or ""
+        ).strip() == "balance_confirmation":
+            confirmations += 1
+            continue
         sign = row.get("sign", "")
         amount = money_ru(row.get("amount", ""))
         if sign == "-":
@@ -207,7 +185,12 @@ def journal_view(rows, width=None):
                 row.get("comment", ""),
             ]
         )
-    return build_table(messages.VIEW_JOURNAL_HEADER, body, width=width)
+    lines = build_table(messages.VIEW_JOURNAL_HEADER, body, width=width)
+    if confirmations:
+        lines = lines + [
+            "", messages.VIEW_CONFIRMATIONS_COUNT.format(count=confirmations)
+        ]
+    return lines
 
 
 def credits_view(rows, width=None):
