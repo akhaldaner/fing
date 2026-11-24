@@ -246,7 +246,13 @@ def run(root):
         lines = add_d_record(lines, d_record)
     src.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(messages.CONFIRMED_ADDED)
-    print(f"  {new_line.strip()}")
+    print(
+        messages.CONFIRMED_SUMMARY.format(
+            balance=balance,
+            from_day=f"{date.fromisoformat(from_day):%d.%m.%Y}",
+            today=f"{date.fromisoformat(today_s):%d.%m.%Y}",
+        )
+    )
 
     # цепочка: исходник -> convert_user.py -> validate.py
     return convert_and_validate(root)
