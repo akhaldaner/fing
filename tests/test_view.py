@@ -37,15 +37,44 @@ class DayAndMoneyTest(unittest.TestCase):
 
 
 class TableTest(unittest.TestCase):
-    def test_money_right_aligned(self):
+    def test_borders_and_money_alignment(self):
         lines = view.build_table(
             ("Дата", "Сумма"),
             (("01.12.2026", "1 234.50 ₽"), ("15.12.2026", "−350.00 ₽")),
+            width=40,
         )
-        money_col = lines[0].index("Сумма")
-        self.assertEqual(lines[2][money_col : money_col + 10], "1 234.50 ₽")
-        self.assertEqual(lines[3][money_col : money_col + 10], " −350.00 ₽")
-        self.assertTrue(lines[2].startswith("01.12.2026"))
+        self.assertTrue(lines[0].startswith("┌"))
+        self.assertTrue(lines[-1].startswith("└"))
+        self.assertTrue(all(len(line) == len(lines[0]) for line in lines))
+        # денежная колонка выравнивается вправо: значение прижато
+        # к правой рамке ячейки; «−350.00 ₽» короче ширины колонки,
+        # поэтому перед ним ровно один пробел
+        self.assertTrue(lines[3].endswith("1 234.50 ₽ │"))
+        self.assertTrue(lines[4].endswith(" −350.00 ₽ │"))
+        self.assertTrue(lines[3].startswith("│ 01.12.2026"))
+
+    def test_cells_filled_not_torn(self):
+        lines = view.build_table(
+            ("Дата", "Комментарий"),
+            (("01.12.2026", "очень длинный комментарий для переноса"),),
+            width=30,
+        )
+        self.assertTrue(all(len(line) == 30 for line in lines))
+        self.assertTrue(lines[3].startswith("│ 01.12.2026"))
+        # длинное поле перенесено внутри ячейки: слова не потеряны,
+        # запись многострочная, рамка не разорвана
+        joined = " ".join(lines)
+        for word in ("очень", "длинный", "комментарий", "для", "переноса"):
+            self.assertIn(word, joined)
+        self.assertTrue(lines[4].startswith("│"))
+
+    def test_full_width_keeps_natural_widths(self):
+        lines = view.build_table(
+            ("А", "Б"),
+            (("1", "2"),),
+            width=80,
+        )
+        self.assertIn("│ 1", lines[3])
 
 
 class ViewsTest(unittest.TestCase):
@@ -59,11 +88,13 @@ class ViewsTest(unittest.TestCase):
             "flag": "pay_after_income=true",
             "comment": "ежемесячный",
         }
-        lines = view.calendar_view([row])
-        self.assertIn("05.12.2026", lines[2])
-        self.assertIn("кредит", lines[2])
-        self.assertIn("подтверждено", lines[2])
-        self.assertIn("после дохода", lines[2])
+        lines = view.calendar_view([row], width=80)
+        self.assertIn("05.12.2026", lines[3])
+        self.assertIn("кредит", lines[3])
+        self.assertIn("подтверждено", lines[3])
+        joined = " ".join(lines)
+        self.assertIn("после", joined)
+        self.assertIn("дохода", joined)
 
     def test_calendar_view_unknown_code_passthrough(self):
         row = {
@@ -75,8 +106,8 @@ class ViewsTest(unittest.TestCase):
             "flag": "",
             "comment": "",
         }
-        lines = view.calendar_view([row])
-        self.assertIn("ZZZ", lines[2])
+        lines = view.calendar_view([row], width=80)
+        self.assertIn("ZZZ", lines[3])
 
     def test_journal_view_sign(self):
         rows = [
@@ -99,10 +130,10 @@ class ViewsTest(unittest.TestCase):
                 "comment": "перекласс",
             },
         ]
-        lines = view.journal_view(rows)
-        self.assertIn("−350.00 ₽", lines[2])
-        self.assertIn("100.00 ₽", lines[3])
-        self.assertIn("перекласс", lines[3])
+        lines = view.journal_view(rows, width=80)
+        self.assertIn("−350.00 ₽", lines[3])
+        self.assertTrue(any("100.00 ₽" in line for line in lines))
+        self.assertTrue(any("перекласс" in line for line in lines))
 
     def test_credits_view_status_and_dates(self):
         row = {
@@ -112,12 +143,12 @@ class ViewsTest(unittest.TestCase):
             "rate": "18.9",
             "next_payment_date": "2026-12-10",
             "end_date": "2028-06-10",
-            "status": "STALE",
+            "status": "ACTIVE",
             "comment": "",
         }
-        lines = view.credits_view([row])
-        self.assertIn("10.12.2026", lines[2])
-        self.assertIn("требует сверки", lines[2])
+        lines = view.credits_view([row], width=80)
+        self.assertTrue(any("10.12.2026" in line for line in lines))
+        self.assertTrue(any("открыт" in line for line in lines))
 
 
 class VocabularyGuardTest(unittest.TestCase):

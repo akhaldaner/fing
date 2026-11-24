@@ -803,6 +803,6 @@ VIEW_FLAG = {
     "income_timing=EARLY_CONFIRMED": "до обязательных платежей",
 }
 VIEW_CREDIT_STATUS = {
-    "FRESH": "сверено",
-    "STALE": "требует сверки",
+    "ACTIVE": "открыт",
+    "CLOSED": "закрыт",
 }

@@ -5,6 +5,8 @@ build_table, три вида) тестируется без печати; вво
 ровные по естественной ширине, поле показывается целиком."""
 
 import csv
+import shutil
+import textwrap
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
@@ -85,27 +87,83 @@ def money_ru(raw):
     return f"{quantized:,.2f} ₽".replace(",", " ").replace("-", "−")
 
 
-def build_table(header, rows):
-    """Список строк таблицы с ровными колонками. Вправо выравниваются
-    суммы (оканчиваются на ' ₽'), остальное влево. Обрезки нет."""
-    table = [list(header)] + [list(row) for row in rows]
+def _wrap_cell(text, width):
+    """Перенос по словам внутри ячейки; слово целиком, обрезки нет."""
+    if not text:
+        return [""]
+    return textwrap.wrap(
+        text,
+        width=max(width, 1),
+        break_long_words=False,
+        break_on_hyphens=False,
+    ) or [""]
+
+
+def build_table(header, rows, width=None):
+    """Таблица с рамками и заполнением ячеек (решение 24.11): длинные
+    значения переносятся по словам внутри ячейки, запись многострочная,
+    таблица не разрывается. Обрезки текста нет: слово не делится и не
+    теряется. width - ширина окна (по умолчанию shutil.get_terminal_size,
+    fallback 80); колонки сжимаются до суммы минимумов, дальше без обрезки."""
+    if width is None:
+        width = shutil.get_terminal_size((80, 24)).columns
+    table = [list(header)] + [[str(cell) for cell in row] for row in rows]
+    money_col = [
+        any(str(row[i]).endswith(" ₽") for row in table[1:]) for i in range(len(header))
+    ]
     widths = [max(len(str(row[i])) for row in table) for i in range(len(header))]
-    lines = []
-    for pos, row in enumerate(table):
-        cells = []
-        for i, cell in enumerate(row):
-            text = str(cell)
-            if text.endswith(" ₽"):
-                cells.append(text.rjust(widths[i]))
-            else:
-                cells.append(text.ljust(widths[i]))
-        lines.append("  ".join(cells).rstrip())
-        if pos == 0:
-            lines.append("  ".join("-" * width for width in widths))
+    # минимум колонки - самое длинное слово в ней (заголовок тоже слово)
+    mins = [
+        max(
+            max(len(word) for word in row[i].split()) if row[i].strip() else 1
+            for row in table
+        )
+        for i in range(len(header))
+    ]
+
+    def total(ws):
+        return sum(ws) + 3 * len(ws) + 1
+
+    while total(widths) > width:
+        # сжимаем самую широкую колонку, у которой есть запас
+        candidates = [i for i in range(len(widths)) if widths[i] > mins[i]]
+        if not candidates:
+            break  # все на минимумах - таблица шире окна, но целостна
+        i = max(candidates, key=lambda k: widths[k] - mins[k])
+        widths[i] -= 1
+
+    wrapped = [
+        [_wrap_cell(row[i], widths[i]) for i in range(len(header))] for row in table
+    ]
+    border_top = "┌" + "┬".join("─" * (w + 2) for w in widths) + "┐"
+    border_mid = "├" + "┼".join("─" * (w + 2) for w in widths) + "┤"
+    border_bottom = "└" + "┴".join("─" * (w + 2) for w in widths) + "┘"
+
+    def physical(lines_group):
+        """Склеить многострочные ячейки одной записи в физические строки."""
+        height = max(len(cell) for cell in lines_group)
+        out = []
+        for n in range(height):
+            cells = []
+            for i, cell_lines in enumerate(lines_group):
+                piece = cell_lines[n] if n < len(cell_lines) else ""
+                if money_col[i]:
+                    cells.append(piece.rjust(widths[i]))
+                else:
+                    cells.append(piece.ljust(widths[i]))
+            out.append("│ " + " │ ".join(cells) + " │")
+        return out
+
+    lines = [border_top]
+    lines += physical(wrapped[0])
+    lines.append(border_mid)
+    for row_lines in wrapped[1:]:
+        lines += physical(row_lines)
+    lines.append(border_bottom)
     return lines
 
 
-def calendar_view(rows):
+def calendar_view(rows, width=None):
     """Календарь: дата, событие, сумма, тип, статус, флаг, комментарий."""
     body = []
     for row in rows:
@@ -124,10 +182,10 @@ def calendar_view(rows):
                 row.get("comment", ""),
             ]
         )
-    return build_table(messages.VIEW_CALENDAR_HEADER, body)
+    return build_table(messages.VIEW_CALENDAR_HEADER, body, width=width)
 
 
-def journal_view(rows):
+def journal_view(rows, width=None):
     """Журнал: дата, тип, категория, сумма со знаком, баланс, комментарий."""
     body = []
     for row in rows:
@@ -149,10 +207,10 @@ def journal_view(rows):
                 row.get("comment", ""),
             ]
         )
-    return build_table(messages.VIEW_JOURNAL_HEADER, body)
+    return build_table(messages.VIEW_JOURNAL_HEADER, body, width=width)
 
 
-def credits_view(rows):
+def credits_view(rows, width=None):
     """Кредиты: название, остаток, платеж, ставка, даты, статус, комментарий."""
     body = []
     for row in rows:
@@ -170,7 +228,7 @@ def credits_view(rows):
                 row.get("comment", ""),
             ]
         )
-    return build_table(messages.VIEW_CREDITS_HEADER, body)
+    return build_table(messages.VIEW_CREDITS_HEADER, body, width=width)
 
 
 def sort_calendar(rows):
