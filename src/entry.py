@@ -21,6 +21,7 @@ import cli
 import confirm
 import consumption
 import messages
+import storage
 
 SOURCE_NAME = "user_data.md"
 
@@ -250,7 +251,7 @@ def append_and_publish(root, src, lines, rows, new_line):
         print(messages.CONF_REPLACED)
         print(f"  - {conf_row.strip()}")
     lines.insert(lines.index(rows[-1]) + 1, new_line)
-    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    storage.write_atomic(src, lines)
     print(messages.ENTRY_ADDED)
     print(f"  {new_line.strip()}")
     return confirm.convert_and_validate(root)
@@ -352,5 +353,5 @@ def run(root):
             if d_record is not None:
                 lines2 = src.read_text(encoding="utf-8").splitlines()
                 lines2 = confirm.add_d_record(lines2, d_record)
-                src.write_text("\n".join(lines2) + "\n", encoding="utf-8")
+                storage.write_atomic(src, lines2)
     return code

@@ -19,6 +19,7 @@ import dashboard
 import debt
 import entry
 import messages
+import storage
 
 SOURCE_NAME = "user_data.md"
 CATEGORY = "Кредиты"
@@ -113,7 +114,7 @@ def run(root):
             None,
         )
     )
-    # единое представление для экрана и сравнения: введённое показанное
+    # единое представление для экрана и сравнения: введенное показанное
     # число не должно говорить 'больше' (трофей репетиции 18.11)
     print(f"{messages.PREPAY_SAFE_MAX}: {dashboard.fmt(safe_max)} ₽")
 
@@ -168,7 +169,7 @@ def run(root):
     lines[:] = debt.set_freshness(lines, "STALE")
     last_row = confirm.journal_rows(lines)[-1]
     lines.insert(lines.index(last_row) + 1, fact)
-    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    storage.write_atomic(src, lines)
     print(messages.PREPAY_ADDED)
     print(f"  {fact.strip()}")
     print(messages.DEBT_NOW_STALE)

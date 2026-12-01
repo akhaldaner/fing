@@ -21,6 +21,7 @@ import confirm
 import consumption
 import entry
 import messages
+import storage
 
 SOURCE_NAME = "user_data.md"
 TWOPLACES = Decimal("0.01")
@@ -141,7 +142,7 @@ def _publish(root, src, lines, rows, new_lines):
     anchor = lines.index(rows[-1]) + 1
     for offset, new_line in enumerate(new_lines):
         lines.insert(anchor + offset, new_line)
-    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    storage.write_atomic(src, lines)
     for new_line in new_lines:
         print(f"  {new_line.strip()}")
     return confirm.convert_and_validate(root)

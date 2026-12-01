@@ -14,6 +14,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 import messages
+import storage
 
 SOURCE_NAME = "user_data.md"
 
@@ -244,7 +245,7 @@ def run(root):
     lines.insert(lines.index(rows[-1]) + 1, new_line)
     if d_record is not None:
         lines = add_d_record(lines, d_record)
-    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    storage.write_atomic(src, lines)
     print(messages.CONFIRMED_ADDED)
     print(
         messages.CONFIRMED_SUMMARY.format(

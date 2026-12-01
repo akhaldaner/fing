@@ -7,8 +7,6 @@ debt.py (D-043 (ритуал обнови): диалог без математи
 копией → os.replace. Ctrl+C в любом месте - отмена, файл не тронут.
 """
 
-import os
-import shutil
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -17,6 +15,7 @@ import confirm
 import debt
 import messages
 import plan
+import storage
 from dashboard import fmt, money
 
 
@@ -70,7 +69,7 @@ def _ask_date(prompt, bad_message, default=None, must_be_after=None):
 
 
 def _ask_next_payment_date(credit):
-    """Дата следующего платежа: Enter - дата из файла, если она ещё впереди;
+    """Дата следующего платежа: Enter - дата из файла, если она еще впереди;
     прошедшая - сдвинутая на месяц вперёд, до ближайшей будущей (репетиция
     Г.3: предложение не должно скачить через ближайший месяц)."""
     stored = credit.next_payment_date
@@ -154,15 +153,9 @@ def _review_updates(updates):
 
 
 def _write_atomic(src, lines, snap):
-    """Неделимая запись: бэкап в папку backups → tmp → os.replace."""
-    text = "\n".join(lines) + "\n"
-    backup_dir = src.parent / "backups"
-    backup_dir.mkdir(exist_ok=True)
-    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    shutil.copy2(src, backup_dir / f"user_data_{stamp}.md")
-    tmp = src.with_name(src.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, src)
+    """Неделимая запись исходника - через общий писарь (D-043 (запись файла)).
+    Параметр snap сохранён для совместимости вызовов, в записи не участвует."""
+    storage.write_atomic(src, lines)
 
 
 def _run_update(root):
@@ -324,7 +317,7 @@ def _run_update(root):
                     print(messages.PRIORITY_DECLINED)
                     break
                 print(messages.PRIORITY_CONFIRM_BAD)
-        # per-loan payoff подтверждён сверкой (§8.3): §4.5 по актуальным кредитам
+        # per-loan payoff подтвержден сверкой (§8.3): §4.5 по актуальным кредитам
         lines2 = debt.payoff_confirmations_edit(lines2, snap)
         print(
             messages.UPDATE_FRESH.format(

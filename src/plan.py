@@ -24,6 +24,7 @@ import confirm
 import debt
 import entry
 import messages
+import storage
 from dates import data_as_of_date
 
 SOURCE_NAME = "user_data.md"
@@ -167,7 +168,8 @@ def flag_value(typ, yes):
 def calendar_amount(typ, value):
     """Сумма из диалога -> хранимый формат календаря (чистое ядро, Г.1.6б).
     Ввод всегда положительный (язык журнала); знак - свойство типа:
-    доход положительный, расход отрицательный (как 'исполнено', D-040 (знак - свойство типа))."""
+    доход положительный, расход отрицательный (как 'исполнено', D-040 (знак - свойство типа)).
+    """
     amount = Decimal(value)
     if typ == "INCOME":
         return str(amount)
@@ -284,7 +286,8 @@ def has_live_plan(lines, dt, event):
 
 def add_plan_line(lines, new_line):
     """Дописать строку плана в календарь: после последней строки блока
-    ## 3; пустой блок - перед заголовком ## 4. Чистая функция (D-008 (чистые функции))."""
+    ## 3; пустой блок - перед заголовком ## 4. Чистая функция (D-008 (чистые функции)).
+    """
     rows = calendar_rows(lines)
     result = lines[:]
     if rows:
@@ -620,7 +623,7 @@ def run_plan(root):
         return 1
     lines = add_plan_line(lines, new_line)
 
-    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    storage.write_atomic(src, lines)
     print(messages.PLAN_ADDED)
     print(f"  {new_line.strip()}")
     return confirm.convert_and_validate(root)
@@ -636,7 +639,8 @@ PLAN_DELETE_CONFIRM_MENU = [
 def run_delete(root):
     """Удалить неисполненное событие календаря (CONSUMED не предлагаются).
     Только после явного подтверждения с показом строки; Enter = 'Нет' -
-    шаг назад к выбору строки; 'выход' - отмена команды (D-041 (не выбрасывает пользователя))."""
+    шаг назад к выбору строки; 'выход' - отмена команды (D-041 (не выбрасывает пользователя)).
+    """
     src = root / "data" / SOURCE_NAME
     if not src.exists():
         print(messages.SOURCE_NOT_FOUND)
@@ -668,7 +672,7 @@ def run_delete(root):
         # список на экране и индексы совпадают по построению
 
     lines.remove(victim)
-    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    storage.write_atomic(src, lines)
     print(messages.PLAN_DELETED)
     print(f"  {victim.strip()}")
     return confirm.convert_and_validate(root)
@@ -808,7 +812,7 @@ def run_edit(root):
         return 1
 
     lines[lines.index(victim)] = build_calendar_line(*current)
-    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    storage.write_atomic(src, lines)
     print(messages.EDIT_DONE)
     print("  " + build_calendar_line(*current).strip())
     return confirm.convert_and_validate(root)
@@ -963,7 +967,7 @@ def run_consume(root):
 
     lines.insert(lines.index(journal[-1]) + 1, fact)
     lines[lines.index(chosen)] = consumed
-    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    storage.write_atomic(src, lines)
     print(messages.CONSUME_ADDED)
     print(f"  {fact.strip()}")
     print(f"  {consumed.strip()}")
