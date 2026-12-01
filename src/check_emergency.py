@@ -24,15 +24,18 @@ with (DATA / "journal.csv").open(encoding="utf-8") as f:
     journal = list(csv.DictReader(f))
 with (DATA / "calendar.csv").open(encoding="utf-8") as f:
     calendar_rows = list(csv.DictReader(f))
+with (DATA / "credits.csv").open(encoding="utf-8") as f:
+    credits_rows = list(csv.DictReader(f))
 
 as_of = dates.data_as_of_date(model, journal)
 start = dates.forecast_start_day(as_of)
 balance_row = dates.latest_balance_row(journal)
 
-# Упрощение шага 3: H_forecast = последняя официальная дата календаря (R-DEF-13)
+# H_forecast по R-DEF-12/13 - общий расчет с дашбордом (dates.horizon)
 events = forecast.active_events(calendar_rows)
 by_date = forecast.group_by_date(events)
-h_forecast = max(date.fromisoformat(row["date"].strip()) for row in events)
+horizon = dates.horizon(start, events, dates.next_debt_date(credits_rows))
+h_forecast = horizon.h_forecast
 
 # living_need - как в check_forecast.py
 l_norm = consumption.l_norm_from_model(model)

@@ -92,3 +92,22 @@ def horizon(start_day, events, next_debt_date=None):
         return Horizon(h_required, h_required, True)
     h_forecast = min(h_required, last_event)
     return Horizon(h_forecast, h_required, h_forecast < h_required)
+
+
+def next_debt_date(credits_rows):
+    """Ближайшая дата кредитной регулярки (R-DEF-12): минимум
+    NextPaymentDate по активным кредитам; None - активных с датой нет.
+    Нераспознанная дата пропускается: ошибки дат - предмет валидатора.
+    """
+    found = []
+    for row in credits_rows:
+        if (row.get("status") or "").strip().upper() != "ACTIVE":
+            continue
+        raw = (row.get("next_payment_date") or "").strip()
+        if not raw:
+            continue
+        try:
+            found.append(date.fromisoformat(raw))
+        except ValueError:
+            continue
+    return min(found) if found else None

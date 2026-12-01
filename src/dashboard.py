@@ -192,13 +192,7 @@ def gather(model, journal, calendar_rows, credits_rows):
     by_date = forecast.group_by_date(events)
     # R-DEF-12/13: горизонт считает dates.horizon, не последняя дата событий.
     # Дата кредитной регулярки - из CREDITS: она тянет обязательный горизонт.
-    debt_dates = [
-        date.fromisoformat((r.get("next_payment_date") or "").strip())
-        for r in credits_rows
-        if (r.get("status") or "").strip().upper() == "ACTIVE"
-        and (r.get("next_payment_date") or "").strip()
-    ]
-    horizon = dates.horizon(start, events, min(debt_dates) if debt_dates else None)
+    horizon = dates.horizon(start, events, dates.next_debt_date(credits_rows))
     h_forecast = horizon.h_forecast
 
     l_norm = consumption.l_norm_from_model(model)

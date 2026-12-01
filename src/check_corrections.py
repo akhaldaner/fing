@@ -15,7 +15,6 @@
 8. Активных событий календаря (forecast.active_events).
 """
 
-import calendar
 import csv
 import json
 from datetime import date, timedelta
@@ -38,30 +37,28 @@ def norm(value):
 
 
 def load_data():
-    """Срез данных: MODEL + журнал + календарь (только чтение)."""
+    """Срез данных: MODEL + журнал + календарь + кредиты (только чтение)."""
     model = json.loads((DATA / "model.json").read_text(encoding="utf-8"))
     with (DATA / "journal.csv").open(encoding="utf-8") as f:
         journal = list(csv.DictReader(f))
     with (DATA / "calendar.csv").open(encoding="utf-8") as f:
         calendar_rows = list(csv.DictReader(f))
-    return model, journal, calendar_rows
+    with (DATA / "credits.csv").open(encoding="utf-8") as f:
+        credits_rows = list(csv.DictReader(f))
+    return model, journal, calendar_rows, credits_rows
 
 
-def forecast_window(model, journal_rows, calendar_rows):
-    """DataAsOfDate, ForecastStartDay, H_forecast по паттерну check-скриптов.
+def forecast_window(model, journal_rows, calendar_rows, credits_rows):
+    """DataAsOfDate, ForecastStartDay, H_forecast - общий расчет с дашбордом.
 
-    Пустой календарь: H_forecast = конец месяца начала прогноза -
-    скрипт не падает, где боевой прогноз ушел бы в ValueError (защита от пустого горизонта прогноза).
+    Горизонт считает dates.horizon (R-DEF-12/13): пустой календарь дает
+    нормативный горизонт вместо падения, кредитная регулярка учитывается.
     """
     as_of = dates.data_as_of_date(model, journal_rows)
     start = dates.forecast_start_day(as_of)
     events = forecast.active_events(calendar_rows)
-    if events:
-        h_forecast = max(date.fromisoformat(row["date"].strip()) for row in events)
-    else:
-        last_day = calendar.monthrange(start.year, start.month)[1]
-        h_forecast = date(start.year, start.month, last_day)
-    return as_of, start, h_forecast, events
+    horizon = dates.horizon(start, events, dates.next_debt_date(credits_rows))
+    return as_of, start, horizon.h_forecast, events
 
 
 def unresolved_components(journal_rows, model):
@@ -263,8 +260,10 @@ def future_income_count(calendar_rows, start):
 
 
 def main():
-    model, journal, calendar_rows = load_data()
-    as_of, start, h_forecast, events = forecast_window(model, journal, calendar_rows)
+    model, journal, calendar_rows, credits_rows = load_data()
+    as_of, start, h_forecast, events = forecast_window(
+        model, journal, calendar_rows, credits_rows
+    )
 
     print(f"{messages.DIAG_AS_OF}: {as_of}")
     print(f"{messages.DIAG_WINDOW}: {start} ... {h_forecast}")

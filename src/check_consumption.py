@@ -19,11 +19,14 @@ with (DATA / "journal.csv").open(encoding="utf-8") as f:
     journal = list(csv.DictReader(f))
 with (DATA / "calendar.csv").open(encoding="utf-8") as f:
     calendar_rows = list(csv.DictReader(f))
+with (DATA / "credits.csv").open(encoding="utf-8") as f:
+    credits_rows = list(csv.DictReader(f))
 
 as_of = dates.data_as_of_date(model, journal)
 start = dates.forecast_start_day(as_of)
 events = forecast.active_events(calendar_rows)
-h_forecast = max(date.fromisoformat(row["date"].strip()) for row in events)
+horizon = dates.horizon(start, events, dates.next_debt_date(credits_rows))
+h_forecast = horizon.h_forecast
 
 l_norm = consumption.l_norm_from_model(model)
 buffer = consumption.confidence_buffer(consumption.full_months_count(model))
@@ -36,25 +39,33 @@ print()
 print(f"{messages.ACTIVE_PREPAID} ({len(items)}):")
 for it in items:
     if it["kind"] == "STOCK":
-        print(f"  {it['kind']} {consumption.LABELS[it['component']]}: "
-              f"{it['amount']} / {it['period']} дн, покрытие "
-              f"{it['cover_start']} … {it['cover_end']}")
+        print(
+            f"  {it['kind']} {consumption.LABELS[it['component']]}: "
+            f"{it['amount']} / {it['period']} дн, покрытие "
+            f"{it['cover_start']} … {it['cover_end']}"
+        )
     else:
-        print(f"  {it['kind']} {consumption.LABELS[it['component']]}: "
-              f"{it['amount']} / {it['period_months']} мес, покрытие "
-              f"{it['cover_start_month'][0]}-{it['cover_start_month'][1]:02d} … "
-              f"{it['cover_end_month'][0]}-{it['cover_end_month'][1]:02d}")
+        print(
+            f"  {it['kind']} {consumption.LABELS[it['component']]}: "
+            f"{it['amount']} / {it['period_months']} мес, покрытие "
+            f"{it['cover_start_month'][0]}-{it['cover_start_month'][1]:02d} … "
+            f"{it['cover_end_month'][0]}-{it['cover_end_month'][1]:02d}"
+        )
 
 TWOPLACES = Decimal("0.01")
+
+
 def money(value):
     """Округление ТОЛЬКО для вывода: 2 знака, ROUND_HALF_UP (§6.9)."""
     return value.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
 
+
 print()
 for sample in (date(2026, 11, 10), date(2026, 11, 17), date(2026, 12, 5)):
     per, total = consumption.living_need(l_norm, items, sample, buffer)
-    parts = ", ".join(f"{consumption.LABELS[c]} {money(per[c])}"
-                      for c in consumption.COMPONENTS)
+    parts = ", ".join(
+        f"{consumption.LABELS[c]} {money(per[c])}" for c in consumption.COMPONENTS
+    )
     print(f"{sample}: {parts} → итого {money(total)}")
 
 total_need = Decimal("0")

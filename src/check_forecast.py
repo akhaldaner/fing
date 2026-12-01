@@ -2,7 +2,6 @@
 
 import csv
 import json
-from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
@@ -21,15 +20,18 @@ with (DATA / "journal.csv").open(encoding="utf-8") as f:
     journal = list(csv.DictReader(f))
 with (DATA / "calendar.csv").open(encoding="utf-8") as f:
     calendar = list(csv.DictReader(f))
+with (DATA / "credits.csv").open(encoding="utf-8") as f:
+    credits_rows = list(csv.DictReader(f))
 
 as_of = dates.data_as_of_date(model, journal)
 start = dates.forecast_start_day(as_of)
 balance_row = dates.latest_balance_row(journal)
 opening_balance = balance_row["balance"]
 
-# Упрощение шага 3: H_forecast = последняя официальная дата календаря (R-DEF-13)
+# H_forecast по R-DEF-12/13 - общий расчет с дашбордом (dates.horizon)
 events = forecast.active_events(calendar)
-h_forecast = max(date.fromisoformat(row["date"].strip()) for row in events)
+horizon = dates.horizon(start, events, dates.next_debt_date(credits_rows))
+h_forecast = horizon.h_forecast
 
 l_norm = consumption.l_norm_from_model(model)
 buffer = consumption.confidence_buffer(consumption.full_months_count(model))
@@ -38,6 +40,7 @@ prepaid_items = consumption.active_prepaid(journal, model, start, h_forecast)
 
 def need_fn(day):
     return consumption.living_need(l_norm, prepaid_items, day, buffer)[1]
+
 
 worksheet = forecast.build_worksheet(
     start,
@@ -98,7 +101,11 @@ days_left = consumption.days_in_month(as_of) - as_of.day
 print()
 print(f"{messages.REMAINING_NORM_TITLE} ({as_of}):")
 for c in consumption.COMPONENTS:
-    print(f"  {consumption.LABELS[c]}: {messages.CONSUMED} {money(consumed[c])}, "
-          f"{messages.REMAINING} {money(remaining[c])}")
-print(f"{messages.REMAINING_TOTAL}: {money(total_left)} ₽ "
-      f"(≈ {int(total_left / days_left)} ₽ {messages.DAILY_EQUIVALENT})")
+    print(
+        f"  {consumption.LABELS[c]}: {messages.CONSUMED} {money(consumed[c])}, "
+        f"{messages.REMAINING} {money(remaining[c])}"
+    )
+print(
+    f"{messages.REMAINING_TOTAL}: {money(total_left)} ₽ "
+    f"(≈ {int(total_left / days_left)} ₽ {messages.DAILY_EQUIVALENT})"
+)
