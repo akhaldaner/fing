@@ -1,5 +1,7 @@
-"""Определения дат из §0.3 спецификации FING_CORE (R-DEF-01 … R-DEF-04)."""
+"""Определения дат из §0.3 спецификации FING_CORE (R-DEF-01...04, R-DEF-12/13)."""
 
+import calendar
+from collections import namedtuple
 from datetime import date, timedelta
 
 
@@ -40,3 +42,53 @@ def snapshot_staleness(data_as_of, today):
     срезом и сегодня не подтверждено (§5.5: live-прогноз без подтверждения
     промежуточных дней запрещен - прогноз/доклад обязаны напомнить)."""
     return (today - data_as_of).days - 1
+
+
+Horizon = namedtuple("Horizon", ["h_forecast", "h_required", "incomplete"])
+
+
+def horizon(start_day, events, next_debt_date=None):
+    """Горизонт прогноза: H_required (R-DEF-12) и H_forecast (R-DEF-13).
+
+    events - активные события календаря (отбор делает forecast.active_events).
+    next_debt_date - date ближайшей кредитной регулярки из CREDITS; None,
+    если активных кредитов нет. Возвращает Horizon(h_forecast, h_required,
+    incomplete); incomplete=True - пометка [incomplete-calendar] и заморозка
+    P1 (§10.2).
+
+    События раньше начала прогноза в расчете не участвуют (R-DATE-02).
+    Событий на горизонте нет - горизонт равен H_required, incomplete=True:
+    нормативное потребление продолжается, досрочка не разрешается
+    (D-069 (горизонт при отсутствии событий)). Нераспознанная дата
+    пропускается: ошибки дат - предмет валидатора.
+    """
+    month_end = date(
+        start_day.year,
+        start_day.month,
+        calendar.monthrange(start_day.year, start_day.month)[1],
+    )
+    event_dates = []
+    income_dates = []
+    for row in events:
+        try:
+            when = date.fromisoformat((row.get("date") or "").strip())
+        except ValueError:
+            continue
+        if when < start_day:
+            continue
+        event_dates.append(when)
+        if (row.get("type") or "").strip().upper() == "INCOME":
+            income_dates.append(when)
+    last_event = max(event_dates) if event_dates else None
+    terms = [month_end]
+    if next_debt_date is not None:
+        terms.append(next_debt_date + timedelta(days=1))
+    if income_dates:
+        terms.append(min(income_dates) + timedelta(days=1))
+    if last_event is not None and (last_event - start_day).days <= 60:
+        terms.append(last_event)
+    h_required = max(terms)
+    if last_event is None:
+        return Horizon(h_required, h_required, True)
+    h_forecast = min(h_required, last_event)
+    return Horizon(h_forecast, h_required, h_forecast < h_required)
