@@ -37,16 +37,17 @@ def emergency_active(projected_pillow_worst, min_cash_after_scheduled, current_f
     )
 
 
-def next_income_date(by_date, start_day):
-    """Дата первого официального дохода, не раньше start_day."""
-    day = start_day
-    while True:  # идем вперед, пока не найдем доход
-        early, scheduled, regular, deferred = split_day(
+def next_income_date(by_date, start_day, h_forecast):
+    """R-DEF-07: первый официальный доход не раньше start_day; дохода
+    в горизонте нет - конец H_forecast. Крышка обязательна: без нее
+    поиск уходил в бесконечный цикл на календаре без доходов."""
+    for day in days_range(start_day, h_forecast):
+        early, _scheduled, regular, _deferred = split_day(
             by_date.get(day.isoformat(), [])
         )
         if early + regular > 0:
             return day
-        day += timedelta(days=1)
+    return h_forecast
 
 
 def current_floor(by_date, start_day, income_date, available):

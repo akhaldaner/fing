@@ -96,13 +96,15 @@ def run(root):
 
     model, journal_csv, calendar_csv, credits_csv = load_tables(root)
     ctx = dashboard.gather(model, journal_csv, calendar_csv, credits_csv)
-    gate = dashboard.first_failed_gate(model, ctx["em_active"])
+    gate = dashboard.first_failed_gate(
+        model, ctx["em_active"], ctx["horizon"].incomplete
+    )
     if gate is not None:
-        blocker = {
-            "HG-01": messages.BLOCKER_ADVICE_HG01,
-            "HG-02": messages.BLOCKER_ADVICE_HG02,
-        }.get(gate, messages.PREPAY_BLOCKED_EMERGENCY)
-        print(blocker)
+        # отказ один на дашборд и досрочку: два словаря расходились бы
+        print(
+            dashboard.blocker_advice(gate, ctx["h_emergency"], ctx["horizon"])
+            or messages.PREPAY_BLOCKED_EMERGENCY
+        )
         return 1
 
     safe_max = dashboard.money(

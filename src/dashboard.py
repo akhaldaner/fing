@@ -163,13 +163,19 @@ def envelope_split(available, obligations, living, pil_min, pil_opt):
     }
 
 
-def blocker_advice(gate, h_emergency):
+def blocker_advice(gate, h_emergency, horizon=None):
     """Б.7: блокер досрочки человеческим языком, с ближайшим шагом;
-    None - блокеров нет."""
+    None - блокеров нет. horizon (dates.Horizon) нужен для HG-04: отказ
+    называет, до какой даты календарь заполнен и до какой обязан быть."""
     if gate == "HG-01":
         return messages.BLOCKER_ADVICE_HG01
     if gate == "HG-02":
         return messages.BLOCKER_ADVICE_HG02
+    if gate == "HG-04":
+        return messages.BLOCKER_ADVICE_HG04.format(
+            have=f"{horizon.h_forecast:%d.%m.%Y}",
+            need=f"{horizon.h_required:%d.%m.%Y}",
+        )
     if gate == "HG-05":
         return messages.BLOCKER_ADVICE_HG05.format(date=f"{h_emergency:%d.%m.%Y}")
     return None
@@ -184,7 +190,16 @@ def gather(model, journal, calendar_rows, credits_rows):
 
     events = forecast.active_events(calendar_rows)
     by_date = forecast.group_by_date(events)
-    h_forecast = max(date.fromisoformat(r["date"].strip()) for r in events)
+    # R-DEF-12/13: горизонт считает dates.horizon, не последняя дата событий.
+    # Дата кредитной регулярки - из CREDITS: она тянет обязательный горизонт.
+    debt_dates = [
+        date.fromisoformat((r.get("next_payment_date") or "").strip())
+        for r in credits_rows
+        if (r.get("status") or "").strip().upper() == "ACTIVE"
+        and (r.get("next_payment_date") or "").strip()
+    ]
+    horizon = dates.horizon(start, events, min(debt_dates) if debt_dates else None)
+    h_forecast = horizon.h_forecast
 
     l_norm = consumption.l_norm_from_model(model)
     full_months = consumption.full_months_count(model)
@@ -206,7 +221,7 @@ def gather(model, journal, calendar_rows, credits_rows):
     h_emergency = date.fromisoformat(worst["date"])
 
     avail = emergency.available_cash(reported)
-    income_date = emergency.next_income_date(by_date, start)
+    income_date = emergency.next_income_date(by_date, start, h_forecast)
     cfloor = emergency.current_floor(by_date, start, income_date, avail)
     em_active = emergency.emergency_active(pillow_worst, min_after_sched, cfloor)
     caps = emergency.emergency_caps(
@@ -268,6 +283,7 @@ def gather(model, journal, calendar_rows, credits_rows):
         "reported": Decimal(reported),
         "available": avail,
         "h_forecast": h_forecast,
+        "horizon": horizon,
         "worksheet": worksheet,
         "worst_row": worst,
         "h_emergency": h_emergency,
@@ -302,20 +318,22 @@ def gather(model, journal, calendar_rows, credits_rows):
     }
 
 
-def first_failed_gate(model, em_active):
+def first_failed_gate(model, em_active, incomplete):
     """§12.1: первый проваленный hard gate по приоритету.
 
+    incomplete - признак [incomplete-calendar] из dates.horizon: горизонт
+    короче обязательного замораживает P1 (R-DEF-12/13, §10.2, приоритет 4).
     Допущения (ЖУРНАЛ): HG-00 - dashboard запускается только после PASS
-    validate.py; HG-03 - открытых HIGH в слое D нет (гейт пока не
-    подключен; единственная автоматическая осторожность - буфер доверия,
-    D-067 (буфер доверия при открытых HIGH); подключение HG-03 - В.1.3);
-    HG-06 неприменим без
-    запроса досрочки конкретного кредита.
+    validate.py; HG-03 - открытых HIGH в слое D нет, гейт не подключен
+    (подключение - В.1.3); HG-06 неприменим без запроса досрочки
+    конкретного кредита.
     """
     if model.get("debt_freshness", "").upper() == "STALE":
         return "HG-01"
     if model.get("balance_scope", "").upper() == "UNKNOWN":
         return "HG-02"
+    if incomplete:
+        return "HG-04"
     if em_active:
         return "HG-05"
     return None
@@ -532,7 +550,7 @@ def print_emergency_instructions(ctx):
 def quick_dashboard(ctx, model):
     """Быстрый дашборд §14.1 - человеческий слой (Б.7): без кодов и
     шифровок; каждое предупреждение - с ближайшим шагом."""
-    gate = first_failed_gate(model, ctx["em_active"])
+    gate = first_failed_gate(model, ctx["em_active"], ctx["horizon"].incomplete)
     pil_safe = Decimal(model["pil_safe"])
     max_prepay = max_prepay_possible(
         ctx["current_floor"], ctx["next_regular"], ctx["pillow_worst"], pil_safe, gate
@@ -563,7 +581,7 @@ def quick_dashboard(ctx, model):
         prepay_status = messages.PREPAY_NO
     print(f"{messages.PREPAY_STATUS}: {prepay_status}")
     print(f"{messages.PREPAY_CORE_LIMIT}: {fmt(money(max_prepay))} ₽")
-    advice = blocker_advice(gate, ctx["h_emergency"])
+    advice = blocker_advice(gate, ctx["h_emergency"], ctx["horizon"])
     if advice:
         shown = advice
     elif max_prepay <= 0:
@@ -630,7 +648,7 @@ def full_report(ctx, model, problems=None):
     Структура: конверты и предупреждения (тот же слой, что в прогнозе),
     жизнь текущего месяца, 'Что дальше' - помесячная раскладка до конца
     прогноза, долги, проблемы, футер (нормы дня, бонус)."""
-    gate = first_failed_gate(model, ctx["em_active"])
+    gate = first_failed_gate(model, ctx["em_active"], ctx["horizon"].incomplete)
     max_prepay = max_prepay_possible(
         ctx["current_floor"],
         ctx["next_regular"],
@@ -691,7 +709,7 @@ def full_report(ctx, model, problems=None):
     )
     print(f"  {messages.PREPAY_STATUS}: {prepay_status}")
     print(f"  {messages.PREPAY_CORE_LIMIT}: {fmt(money(max_prepay))} ₽")
-    advice = blocker_advice(gate, ctx["h_emergency"])
+    advice = blocker_advice(gate, ctx["h_emergency"], ctx["horizon"])
     if advice:
         print(f"  {messages.PREPAY_BLOCKER}: {advice}")
 

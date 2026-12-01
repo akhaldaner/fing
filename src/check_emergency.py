@@ -55,7 +55,7 @@ worst = forecast.worst_date(worksheet)
 h_emergency = date.fromisoformat(worst["date"])
 
 avail = emergency.available_cash(balance_row["balance"])
-income_date = emergency.next_income_date(by_date, start)
+income_date = emergency.next_income_date(by_date, start, h_forecast)
 cfloor = emergency.current_floor(by_date, start, income_date, avail)
 active = emergency.emergency_active(pillow_worst, min_after_sched, cfloor)
 
