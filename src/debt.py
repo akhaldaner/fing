@@ -534,9 +534,13 @@ PAYOFF_SOURCE = "сверка с банком"
 
 def payoff_confirmations_edit(lines, snap):
     """Переписать таблицу §4.5 подтверждениями per-loan payoff из сверки
-    (§8.3): по строке на активный кредит, остаток = подтверждённый payoff.
-    Чистая функция: новый список строк, исходник не тронут (D-008 (чистые функции))."""
-    start = next(i for i, l in enumerate(lines) if l.startswith("### 4.5"))
+    (§8.3): по строке на активный кредит, остаток = подтвержденный payoff.
+    Чистая функция: новый список строк, исходник не тронут (D-008 (чистые функции)).
+    Подблока §4.5 нет - исходник возвращается без изменений, как в
+    set_freshness: писарь не падает на файле без подблока."""
+    start = next((i for i, l in enumerate(lines) if l.startswith("### 4.5")), None)
+    if start is None:
+        return lines
     stop = next(
         (
             i
@@ -589,3 +593,58 @@ def apply_payoff(lines, amount):
         log.append((name, paid, new_balance))
         remaining -= paid
     return result, log
+
+
+def payoff_confirmed(lines):
+    """Подтвержденные банком остатки по кредитам (§4.5, R-CREDIT-03):
+    {LoanNo: PayoffAmount} для строк со Status=CONFIRMED. Подблока или
+    подтверждений нет - пустой словарь: положительная досрочка конкретного
+    кредита тогда запрещена (§12.3, LimitByBankPayoff = 0).
+    Столбцы берутся из шапки таблицы - формат договор спеки.
+    """
+    header = None
+    result = {}
+    in_section = False
+    for line in lines:
+        if line.startswith("### "):
+            in_section = line.startswith("### 4.5")
+            header = None
+            continue
+        if line.startswith("## "):
+            in_section = False
+            continue
+        if not in_section or not line.lstrip().startswith("|"):
+            continue
+        cells = confirm.fields(line)
+        if not cells or _is_separator(cells):
+            continue
+        if header is None:
+            header = cells
+            continue
+        record = dict(zip(header, cells))
+        if record.get("Status", "").strip().upper() != "CONFIRMED":
+            continue
+        name = record.get("LoanNo", "").strip()
+        raw = record.get("PayoffAmount", "").strip()
+        if not name or not raw:
+            continue
+        try:
+            result[name] = _money(raw)
+        except InvalidOperation:
+            continue
+    return result
+
+
+def unconfirmed_payoffs(lines, payoff_log):
+    """Кредиты, которых коснулся водопад, без подтвержденного остатка
+    (§12.1 HG-06, R-CREDIT-03). payoff_log - журнал списаний apply_payoff:
+    проверяется каждый кредит с ненулевым списанием, не только первый
+    по очереди - излишек перетекает дальше. Возвращает имена в порядке
+    очереди; пусто - все подтверждены.
+    """
+    confirmed = payoff_confirmed(lines)
+    return [
+        name
+        for name, paid, _new_balance in payoff_log
+        if paid > 0 and name not in confirmed
+    ]

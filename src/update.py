@@ -152,12 +152,6 @@ def _review_updates(updates):
             print(messages.UPDATE_REVIEW_BAD)
 
 
-def _write_atomic(src, lines, snap):
-    """Неделимая запись исходника - через общий писарь (D-043 (запись файла)).
-    Параметр snap сохранён для совместимости вызовов, в записи не участвует."""
-    storage.write_atomic(src, lines)
-
-
 def _run_update(root):
     src = Path(root) / "data" / "user_data.md"
     lines = src.read_text(encoding="utf-8").splitlines()
@@ -204,7 +198,10 @@ def _run_update(root):
                 ("### 4.4", "DebtPreviousBalanceDate", snap),
             ],
         )
-        _write_atomic(src, lines2, snap)
+        # первый снимок тоже подтверждает остатки по кредитам (§8.3):
+        # без §4.5 досрочка осталась бы разрешена без per-loan payoff
+        lines2 = debt.payoff_confirmations_edit(lines2, snap)
+        storage.write_atomic(src, lines2)
         return confirm.convert_and_validate(root)
 
     estimate = debt.estimate_interest(lines, prev_as_of, snap)
@@ -359,7 +356,7 @@ def _run_update(root):
             )
         )
 
-    _write_atomic(src, lines2, snap)
+    storage.write_atomic(src, lines2)
     return confirm.convert_and_validate(root)
 
 
@@ -400,7 +397,7 @@ def _run_fix_balance(root):
     new_balance = value.quantize(Decimal("0.01"))
     lines = debt.update_credit(lines, credit.no, balance=str(new_balance))
     lines = debt.set_freshness(lines, "STALE")
-    _write_atomic(src, lines, None)
+    storage.write_atomic(src, lines)
     print(messages.UPDATE_ACCEPTED.format(value=fmt(money(new_balance))))
     return confirm.convert_and_validate(root)
 

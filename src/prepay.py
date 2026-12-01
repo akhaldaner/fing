@@ -139,6 +139,14 @@ def run(root):
 
     # Г.5б: водопад по очереди - журнал сверху, балансы кредитов сразу
     lines, payoff_log = debt.apply_payoff(lines, amount)
+    # HG-06: положительная досрочка конкретного кредита требует
+    # подтвержденного банком остатка именно этого кредита (R-CREDIT-03).
+    # Проверяется каждый кредит, которого коснулся водопад, не только
+    # первый по очереди: излишек перетекает дальше (§12.1, §12.3).
+    missing = debt.unconfirmed_payoffs(lines, payoff_log)
+    if missing:
+        print(messages.PREPAY_NO_PAYOFF.format(names=", ".join(missing)))
+        return 1
     if payoff_log:
         print(messages.PREPAY_PAYOFF_HEADER)
         for name, paid, new_balance in payoff_log:
