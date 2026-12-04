@@ -14,6 +14,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
+import cli
 import messages
 import storage
 
@@ -300,3 +301,106 @@ def open_high_ids(open_d):
         rid = (item.get("id") or item.get("ID") or "").strip()
         ids.append(rid or "?")
     return ids
+
+
+def resolve_d_record(lines, rid, status, resolution):
+    """Закрыть запись открытого слоя D (§9.5): Status и Resolution
+    переписываются по шапке таблицы, строка остается в файле - история
+    не стирается (D-039 (журнал не удаляется)). Читатели открытого слоя
+    фильтруют по статусу, поэтому закрытая запись из него уходит.
+    None - запись не найдена среди открытых, статус недопустим или
+    основание пустое: отказ до записи.
+    """
+    if status not in {"RESOLVED", "RISK_ACCEPTED", "NO_ACTION"}:
+        return None
+    text = (resolution or "").strip()
+    if not text or "|" in text:
+        return None
+    open_ids = {r.get("ID", "").strip() for r in open_d_records(lines)}
+    if rid not in open_ids:
+        return None
+    header = None
+    in_section = False
+    result = lines[:]
+    for i, line in enumerate(lines):
+        if line.startswith("### "):
+            in_section = line.startswith("### 4.2")
+            header = None
+            continue
+        if line.startswith("## "):
+            in_section = False
+            continue
+        if not in_section or not line.lstrip().startswith("|"):
+            continue
+        cells = fields(line)
+        if not cells or _is_separator(cells):
+            continue
+        if header is None:
+            header = cells
+            continue
+        record = dict(zip(header, cells))
+        if record.get("ID", "").strip() != rid:
+            continue
+        record["Status"] = status
+        record["Resolution"] = text
+        result[i] = "| " + " | ".join(record.get(n, "") for n in header) + " |"
+        return result
+    return None
+
+
+def run_problems(root):
+    """Проблемы: закрыть открытую запись слоя D через меню (§9.5).
+    Отказ HG-03 и страж полноты месяца требуют закрыть запись - путь
+    обязан существовать в интерфейсе (D-005 (user_data.md правит CLI)).
+    Основание обязательно: закрытие без объяснения стирает смысл слоя.
+    """
+    src = Path(root) / "data" / SOURCE_NAME
+    if not src.exists():
+        print(messages.SOURCE_NOT_FOUND)
+        return 1
+    lines = src.read_text(encoding="utf-8").splitlines()
+    records = open_d_records(lines)
+    if not records:
+        print(messages.PROBLEMS_EMPTY)
+        return 0
+    options = tuple(
+        (
+            (str(i),),
+            messages.PROBLEM_LINE.format(
+                id=r.get("ID", ""),
+                opened=r.get("Opened", ""),
+                severity=r.get("Severity", ""),
+                event=r.get("Event", ""),
+            ),
+            r.get("ID", ""),
+        )
+        for i, r in enumerate(records, start=1)
+    )
+    rid = cli.choose(
+        options, extra_exit=("назад", "выход"), exit_label=messages.MENU_BACK
+    )
+    if rid is None:
+        return 1
+    print(messages.PROBLEM_OUTCOME_TITLE.format(id=rid))
+    status = cli.choose(
+        (
+            (("решена", "решено"), messages.PROBLEM_RESOLVED, "RESOLVED"),
+            (("риск", "принят"), messages.PROBLEM_RISK_ACCEPTED, "RISK_ACCEPTED"),
+            (("не требуется", "без действий"), messages.PROBLEM_NO_ACTION, "NO_ACTION"),
+        ),
+        extra_exit=("назад", "выход"),
+        exit_label=messages.MENU_BACK,
+    )
+    if status is None:
+        return 1
+    resolution = input(messages.PROBLEM_RESOLUTION_PROMPT).strip()
+    if not resolution or "|" in resolution:
+        print(messages.PROBLEM_RESOLUTION_EMPTY)
+        return 1
+    updated = resolve_d_record(lines, rid, status, resolution)
+    if updated is None:
+        print(messages.PROBLEM_NOT_FOUND.format(rid=rid))
+        return 1
+    storage.write_atomic(src, updated)
+    print(messages.PROBLEM_CLOSED.format(id=rid, status=status))
+    return convert_and_validate(root)

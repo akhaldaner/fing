@@ -799,6 +799,18 @@ VIEW_LIFECYCLE = {
     "CANCELLED": "отменено",
     "CONSUMED": "исполнено",
 }
+MENU_PROBLEMS = "Проблемы: решить или закрыть запись"
+PROBLEMS_EMPTY = "Открытых проблем нет - закрывать нечего."
+PROBLEM_LINE = "{id} ({opened}, {severity}): {event}"
+PROBLEM_OUTCOME_TITLE = "Чем закончилась проблема {id}?"
+PROBLEM_RESOLVED = "Решена"
+PROBLEM_RISK_ACCEPTED = "Риск принят осознанно"
+PROBLEM_NO_ACTION = "Действий не требуется"
+PROBLEM_RESOLUTION_PROMPT = "Основание [обязательно, чем закончилось]: "
+PROBLEM_RESOLUTION_EMPTY = "Основание обязательно: без него запись не закрывается."
+PROBLEM_CLOSED = "Запись закрыта: {id} - {status}."
+PROBLEM_NOT_FOUND = "Запись {rid} не найдена среди открытых - возможно, уже закрыта."
+
 VIEW_CALENDAR_TYPE = {
     "REG": "расход",
     "INCOME": "доход",

@@ -137,6 +137,7 @@ JOURNAL_MENU = [
     (("подтверди", "подтвердить"), messages.MENU_CONFIRM, "подтверди"),
     (("исправь", "исправить"), messages.MENU_FIX_ENTRY, "исправить"),
     (("перекласс", "переклассифицировать"), messages.MENU_FIX_RECLASS, "перекласс"),
+    (("проблемы", "проблема"), messages.MENU_PROBLEMS, "проблемы"),
 ]
 
 JOURNAL_DISPATCH = {
@@ -145,6 +146,7 @@ JOURNAL_DISPATCH = {
     "исправить": correct.run_fix,
     "перекласс": correct.run_reclass,
     "просмотр": view.run_journal,
+    "проблемы": confirm.run_problems,
 }
 
 DASHBOARD_MENU = [
@@ -229,6 +231,7 @@ def run_command(command):
         "правь",
         "обнови",
         "досрочка",
+        "проблемы",
         "дашборд",
     ):
         print(messages.USAGE)
@@ -258,6 +261,8 @@ def run_command(command):
         return update.run_update(ROOT)
     if command == "досрочка":
         return prepay.run(ROOT)
+    if command == "проблемы":
+        return confirm.run_problems(ROOT)
     return run_dashboard(command)
 
 
