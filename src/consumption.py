@@ -286,13 +286,17 @@ def full_months_count(model):
     return len(months)
 
 
-def confidence_buffer(full_months):
-    """§6.8: буфер доверия по числу полных месяцев."""
+def confidence_buffer(full_months, has_open_high):
+    """§6.8, D-067 (буфер доверия при открытых HIGH): ступени <3 (5%)
+    и 3-5 (2%) безусловны; стаж >=6 без открытых HIGH - 0%, с открытой
+    HIGH - 2% (консервативное заполнение неопределенной ячейки).
+    has_open_high - bool; источник - открытый слой D, разобранный на краю.
+    """
     if full_months < 3:
         return Decimal("0.05")
     if full_months < 6:
         return Decimal("0.02")
-    return Decimal("0")  # >= 6 и нет HIGH: 0–2% по решению; берется 0
+    return Decimal("0.02") if has_open_high else Decimal("0")
 
 
 def l_norm_from_model(model):

@@ -4,6 +4,7 @@ import csv
 import json
 from pathlib import Path
 
+import confirm
 import dashboard
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +18,7 @@ with (DATA / "calendar.csv").open(encoding="utf-8") as f:
 with (DATA / "credits.csv").open(encoding="utf-8") as f:
     credits_rows = list(csv.DictReader(f))
 
-ctx = dashboard.gather(model, journal, calendar_rows, credits_rows)
+open_d = confirm.read_open_d(ROOT)
+ctx = dashboard.gather(model, journal, calendar_rows, credits_rows, open_d)
 dashboard.quick_dashboard(ctx, model)
 dashboard.full_report(ctx, model)

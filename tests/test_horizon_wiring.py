@@ -9,6 +9,7 @@ import io
 import sys
 import unittest
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +39,7 @@ MODEL = {
     "min_cash_required": "0",
 }
 JOURNAL = [{"id": "SYN-1", "date": "2026-12-01", "balance": "50000.00", "cashback": ""}]
+SIX_MONTHS = "2026-06,2026-07,2026-08,2026-09,2026-10,2026-11"
 
 
 def ev(day, typ="ESSENT", amount="-1000.00"):
@@ -117,8 +119,8 @@ class BlockerAdviceTest(unittest.TestCase):
 class GatherWiringTest(unittest.TestCase):
     """Сквозной прогон: обрезанный календарь морозит досрочку в выводе."""
 
-    def _dashboard(self, calendar_rows):
-        ctx = dashboard.gather(MODEL, JOURNAL, calendar_rows, [])
+    def _dashboard(self, calendar_rows, open_d=(), model=None):
+        ctx = dashboard.gather(model or MODEL, JOURNAL, calendar_rows, [], list(open_d))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             dashboard.quick_dashboard(ctx, MODEL)
@@ -136,6 +138,15 @@ class GatherWiringTest(unittest.TestCase):
         ctx, out = self._dashboard([ev(date(2027, 1, 28))])
         self.assertFalse(ctx["horizon"].incomplete)
         self.assertNotIn("заморожено", out)
+
+    def test_open_high_raises_buffer_when_calibrated(self):
+        """Стаж >=6: без HIGH буфер 0, с открытой HIGH - 2%."""
+        model = {**MODEL, "lnorm_completed_full_months": SIX_MONTHS}
+        high = [{"ID": "D-001", "Severity": "HIGH", "Status": "OPEN"}]
+        clean, _ = self._dashboard([ev(date(2027, 1, 28))], model=model)
+        flagged, _ = self._dashboard([ev(date(2027, 1, 28))], open_d=high, model=model)
+        self.assertEqual(clean["buffer"], Decimal("0"))
+        self.assertEqual(flagged["buffer"], Decimal("0.02"))
 
 
 if __name__ == "__main__":

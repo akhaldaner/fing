@@ -95,7 +95,8 @@ def run(root):
         return 1
 
     model, journal_csv, calendar_csv, credits_csv = load_tables(root)
-    ctx = dashboard.gather(model, journal_csv, calendar_csv, credits_csv)
+    open_d = confirm.read_open_d(root)
+    ctx = dashboard.gather(model, journal_csv, calendar_csv, credits_csv, open_d)
     gate = dashboard.first_failed_gate(
         model, ctx["em_active"], ctx["horizon"].incomplete
     )

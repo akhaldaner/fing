@@ -12,6 +12,7 @@ import subprocess
 import sys
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from pathlib import Path
 
 import messages
 import storage
@@ -257,3 +258,27 @@ def run(root):
 
     # цепочка: исходник -> convert_user.py -> validate.py
     return convert_and_validate(root)
+
+
+def read_open_d(root):
+    """Открытый слой D из исходника: один разбор файла на краю.
+    Основание - D-070 (открытый слой аргументом). Файла нет - пустой вход
+    не роняет расчет. Возвращает записи по шапке (open_d_records).
+    """
+    src = Path(root) / "data" / SOURCE_NAME
+    if not src.exists():
+        return []
+    return open_d_records(src.read_text(encoding="utf-8").splitlines())
+
+
+def has_open_high(open_d):
+    """Есть ли открытая HIGH: Severity HIGH и Status OPEN/IN_PROGRESS
+    (§9.5). Принимает записи любого из двух ридеров - конвертерного
+    (lowercase) и open_d_records (по шапке). Пустой список - False.
+    """
+    for item in open_d:
+        severity = (item.get("severity") or item.get("Severity") or "").strip()
+        status = (item.get("status") or item.get("Status") or "").strip()
+        if severity.upper() == "HIGH" and status.upper() in {"OPEN", "IN_PROGRESS"}:
+            return True
+    return False

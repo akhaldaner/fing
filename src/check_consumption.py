@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
+import confirm
 import consumption
 import dates
 import forecast
@@ -29,7 +30,10 @@ horizon = dates.horizon(start, events, dates.next_debt_date(credits_rows))
 h_forecast = horizon.h_forecast
 
 l_norm = consumption.l_norm_from_model(model)
-buffer = consumption.confidence_buffer(consumption.full_months_count(model))
+open_d = confirm.read_open_d(ROOT)
+buffer = consumption.confidence_buffer(
+    consumption.full_months_count(model), confirm.has_open_high(open_d)
+)
 items = consumption.active_prepaid(journal, model, start, h_forecast)
 
 print(f"{messages.DATA_AS_OF}: {as_of}")

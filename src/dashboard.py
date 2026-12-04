@@ -7,6 +7,7 @@ quick_dashboard() - быстрый дашборд §14.1, выводится п�
 
 from datetime import date
 from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
+import confirm
 import consumption
 import dates
 import emergency
@@ -181,7 +182,7 @@ def blocker_advice(gate, h_emergency, horizon=None):
     return None
 
 
-def gather(model, journal, calendar_rows, credits_rows):
+def gather(model, journal, calendar_rows, credits_rows, open_d):
     """Собрать все показатели дашборда в один словарь-контекст."""
     as_of = dates.data_as_of_date(model, journal)
     start = dates.forecast_start_day(as_of)
@@ -197,7 +198,7 @@ def gather(model, journal, calendar_rows, credits_rows):
 
     l_norm = consumption.l_norm_from_model(model)
     full_months = consumption.full_months_count(model)
-    buffer = consumption.confidence_buffer(full_months)
+    buffer = consumption.confidence_buffer(full_months, confirm.has_open_high(open_d))
     prepaid_items = consumption.active_prepaid(journal, model, start, h_forecast)
 
     def need_fn(day):
@@ -278,6 +279,7 @@ def gather(model, journal, calendar_rows, credits_rows):
         "available": avail,
         "h_forecast": h_forecast,
         "horizon": horizon,
+        "open_d": open_d,
         "worksheet": worksheet,
         "worst_row": worst,
         "h_emergency": h_emergency,

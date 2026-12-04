@@ -178,14 +178,12 @@ def run_dashboard(command):
     """прогноз/доклад: загрузка данных, предупреждение о срезе, вывод."""
     model, journal, calendar_rows, credits_rows = load_data()
     warn_if_stale(model, journal)
-    ctx = dashboard.gather(model, journal, calendar_rows, credits_rows)
+    open_d = confirm.read_open_d(ROOT)
+    ctx = dashboard.gather(model, journal, calendar_rows, credits_rows, open_d)
     if command == "прогноз":
         dashboard.quick_dashboard(ctx, model)
     else:
-        problems = confirm.open_d_records(
-            (DATA / "user_data.md").read_text(encoding="utf-8").splitlines()
-        )
-        dashboard.full_report(ctx, model, problems)
+        dashboard.full_report(ctx, model, open_d)
     return 0
 
 

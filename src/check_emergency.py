@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
+import confirm
 import consumption
 import dates
 import emergency
@@ -39,7 +40,10 @@ h_forecast = horizon.h_forecast
 
 # living_need - как в check_forecast.py
 l_norm = consumption.l_norm_from_model(model)
-buffer = consumption.confidence_buffer(consumption.full_months_count(model))
+open_d = confirm.read_open_d(ROOT)
+buffer = consumption.confidence_buffer(
+    consumption.full_months_count(model), confirm.has_open_high(open_d)
+)
 prepaid_items = consumption.active_prepaid(journal, model, start, h_forecast)
 
 
