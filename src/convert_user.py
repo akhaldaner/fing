@@ -122,7 +122,7 @@ def parse_user_data(
     model_params: dict[str, str] = {}
     debt_rollforward: dict[str, str] = {}
     open_layer_d: list[dict[str, str]] = []
-
+    layer_d_header = None
     section = None
     subsection = None
 
@@ -231,15 +231,19 @@ def parse_user_data(
 
             elif subsection == "layer_d_open":
                 if cells[0].upper() == "ID":
+                    layer_d_header = cells
                     continue
 
-                if len(cells) > 5 and cells[5].upper() in {"OPEN", "IN_PROGRESS"}:
+                if layer_d_header is None:
+                    continue
+                record = dict(zip(layer_d_header, cells))
+                if record.get("Status", "").upper() in {"OPEN", "IN_PROGRESS"}:
                     open_layer_d.append(
                         {
-                            "id": cells[0],
-                            "status": cells[5],
-                            "severity": cells[4] if len(cells) > 4 else "",
-                            "event": cells[2] if len(cells) > 2 else "",
+                            "id": record.get("ID", ""),
+                            "status": record.get("Status", ""),
+                            "severity": record.get("Severity", ""),
+                            "event": record.get("Event", ""),
                         }
                     )
 
