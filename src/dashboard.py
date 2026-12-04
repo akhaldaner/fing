@@ -164,14 +164,18 @@ def envelope_split(available, obligations, living, pil_min, pil_opt):
     }
 
 
-def blocker_advice(gate, h_emergency, horizon=None):
+def blocker_advice(gate, h_emergency, horizon=None, open_d=None):
     """Б.7: блокер досрочки человеческим языком, с ближайшим шагом;
     None - блокеров нет. horizon (dates.Horizon) нужен для HG-04: отказ
-    называет, до какой даты календарь заполнен и до какой обязан быть."""
+    называет, до какой даты календарь заполнен и до какой обязан быть.
+    open_d нужен для HG-03: отказ называет номера открытых проблем."""
     if gate == "HG-01":
         return messages.BLOCKER_ADVICE_HG01
     if gate == "HG-02":
         return messages.BLOCKER_ADVICE_HG02
+    if gate == "HG-03":
+        ids = confirm.open_high_ids(open_d or [])
+        return messages.BLOCKER_ADVICE_HG03.format(ids=", ".join(ids) or "?")
     if gate == "HG-04":
         return messages.BLOCKER_ADVICE_HG04.format(
             have=f"{horizon.h_forecast:%d.%m.%Y}",
@@ -314,20 +318,22 @@ def gather(model, journal, calendar_rows, credits_rows, open_d):
     }
 
 
-def first_failed_gate(model, em_active, incomplete):
+def first_failed_gate(model, em_active, incomplete, open_d):
     """§12.1: первый проваленный hard gate по приоритету.
 
     incomplete - признак [incomplete-calendar] из dates.horizon: горизонт
     короче обязательного замораживает P1 (R-DEF-12/13, §10.2, приоритет 4).
+    open_d - открытый слой D, разобранный на краю: открытая HIGH
+    замораживает P1 (приоритет 3, раньше календаря и аварийного режима).
     Допущения (ЖУРНАЛ): HG-00 - dashboard запускается только после PASS
-    validate.py; HG-03 - открытых HIGH в слое D нет, гейт не подключен
-    (подключение - В.1.3); HG-06 неприменим без запроса досрочки
-    конкретного кредита.
+    validate.py; HG-06 неприменим без запроса досрочки конкретного кредита.
     """
     if model.get("debt_freshness", "").upper() == "STALE":
         return "HG-01"
     if model.get("balance_scope", "").upper() == "UNKNOWN":
         return "HG-02"
+    if confirm.has_open_high(open_d):
+        return "HG-03"
     if incomplete:
         return "HG-04"
     if em_active:
@@ -546,7 +552,9 @@ def print_emergency_instructions(ctx):
 def quick_dashboard(ctx, model):
     """Быстрый дашборд §14.1 - человеческий слой (Б.7): без кодов и
     шифровок; каждое предупреждение - с ближайшим шагом."""
-    gate = first_failed_gate(model, ctx["em_active"], ctx["horizon"].incomplete)
+    gate = first_failed_gate(
+        model, ctx["em_active"], ctx["horizon"].incomplete, ctx["open_d"]
+    )
     pil_safe = Decimal(model["pil_safe"])
     max_prepay = max_prepay_possible(
         ctx["current_floor"], ctx["next_regular"], ctx["pillow_worst"], pil_safe, gate
@@ -577,7 +585,9 @@ def quick_dashboard(ctx, model):
         prepay_status = messages.PREPAY_NO
     print(f"{messages.PREPAY_STATUS}: {prepay_status}")
     print(f"{messages.PREPAY_CORE_LIMIT}: {fmt(money(max_prepay))} ₽")
-    advice = blocker_advice(gate, ctx["h_emergency"], ctx["horizon"])
+    advice = blocker_advice(
+        gate, ctx["h_emergency"], ctx["horizon"], ctx["open_d"]
+    )
     if advice:
         shown = advice
     elif max_prepay <= 0:
@@ -644,7 +654,9 @@ def full_report(ctx, model, problems=None):
     Структура: конверты и предупреждения (тот же слой, что в прогнозе),
     жизнь текущего месяца, 'Что дальше' - помесячная раскладка до конца
     прогноза, долги, проблемы, футер (нормы дня, бонус)."""
-    gate = first_failed_gate(model, ctx["em_active"], ctx["horizon"].incomplete)
+    gate = first_failed_gate(
+        model, ctx["em_active"], ctx["horizon"].incomplete, ctx["open_d"]
+    )
     max_prepay = max_prepay_possible(
         ctx["current_floor"],
         ctx["next_regular"],
@@ -705,7 +717,9 @@ def full_report(ctx, model, problems=None):
     )
     print(f"  {messages.PREPAY_STATUS}: {prepay_status}")
     print(f"  {messages.PREPAY_CORE_LIMIT}: {fmt(money(max_prepay))} ₽")
-    advice = blocker_advice(gate, ctx["h_emergency"], ctx["horizon"])
+    advice = blocker_advice(
+        gate, ctx["h_emergency"], ctx["horizon"], ctx["open_d"]
+    )
     if advice:
         print(f"  {messages.PREPAY_BLOCKER}: {advice}")
 

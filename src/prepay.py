@@ -98,12 +98,14 @@ def run(root):
     open_d = confirm.read_open_d(root)
     ctx = dashboard.gather(model, journal_csv, calendar_csv, credits_csv, open_d)
     gate = dashboard.first_failed_gate(
-        model, ctx["em_active"], ctx["horizon"].incomplete
+        model, ctx["em_active"], ctx["horizon"].incomplete, ctx["open_d"]
     )
     if gate is not None:
         # отказ один на дашборд и досрочку: два словаря расходились бы
         print(
-            dashboard.blocker_advice(gate, ctx["h_emergency"], ctx["horizon"])
+            dashboard.blocker_advice(
+                gate, ctx["h_emergency"], ctx["horizon"], ctx["open_d"]
+            )
             or messages.PREPAY_BLOCKED_EMERGENCY
         )
         return 1

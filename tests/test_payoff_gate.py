@@ -128,6 +128,7 @@ class PrepayGateTest(unittest.TestCase):
         ctx = {
             "em_active": False,
             "horizon": dates.Horizon(date(2026, 12, 31), date(2026, 12, 31), False),
+            "open_d": [],
             "h_emergency": date(2026, 12, 31),
             "current_floor": Decimal("50000"),
             "next_regular": Decimal("1500"),

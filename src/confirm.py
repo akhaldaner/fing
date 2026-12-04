@@ -282,3 +282,21 @@ def has_open_high(open_d):
         if severity.upper() == "HIGH" and status.upper() in {"OPEN", "IN_PROGRESS"}:
             return True
     return False
+
+
+def open_high_ids(open_d):
+    """Номера открытых HIGH-записей (§9.5) для текста отказа.
+    Принимает записи любого из двух ридеров; порядок сохраняется.
+    Пустой список - пустой результат.
+    """
+    ids = []
+    for item in open_d:
+        severity = (item.get("severity") or item.get("Severity") or "").strip()
+        status = (item.get("status") or item.get("Status") or "").strip()
+        if severity.upper() != "HIGH":
+            continue
+        if status.upper() not in {"OPEN", "IN_PROGRESS"}:
+            continue
+        rid = (item.get("id") or item.get("ID") or "").strip()
+        ids.append(rid or "?")
+    return ids

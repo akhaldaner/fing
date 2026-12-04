@@ -79,34 +79,71 @@ class NextIncomeDateTest(unittest.TestCase):
 
 
 class GatePriorityTest(unittest.TestCase):
-    """§12.1: HG-04 четвертый - после HG-01/02, раньше HG-05."""
+    """§12.1: приоритет гейтов HG-01, HG-02, HG-03, HG-04, HG-05."""
 
     CLEAN = {"debt_freshness": "FRESH", "balance_scope": "ALL"}
+    HIGH = [{"ID": "D-001", "Severity": "HIGH", "Status": "OPEN"}]
 
     def test_stale_debt_first(self):
         self.assertEqual(
-            dashboard.first_failed_gate({"debt_freshness": "STALE"}, True, True),
+            dashboard.first_failed_gate(
+                {"debt_freshness": "STALE"}, True, True, self.HIGH
+            ),
             "HG-01",
         )
 
     def test_unknown_scope_second(self):
         self.assertEqual(
-            dashboard.first_failed_gate({"balance_scope": "UNKNOWN"}, True, True),
+            dashboard.first_failed_gate(
+                {"balance_scope": "UNKNOWN"}, True, True, self.HIGH
+            ),
             "HG-02",
         )
 
+    def test_open_high_third(self):
+        self.assertEqual(
+            dashboard.first_failed_gate(self.CLEAN, False, False, self.HIGH),
+            "HG-03",
+        )
+
+    def test_open_high_before_incomplete(self):
+        self.assertEqual(
+            dashboard.first_failed_gate(self.CLEAN, False, True, self.HIGH),
+            "HG-03",
+        )
+
+    def test_open_high_before_emergency(self):
+        self.assertEqual(
+            dashboard.first_failed_gate(self.CLEAN, True, True, self.HIGH),
+            "HG-03",
+        )
+
+    def test_medium_open_does_not_block(self):
+        medium = [{"ID": "D-002", "Severity": "MEDIUM", "Status": "OPEN"}]
+        self.assertIsNone(dashboard.first_failed_gate(self.CLEAN, False, False, medium))
+
+    def test_resolved_high_does_not_block(self):
+        resolved = [{"ID": "D-001", "Severity": "HIGH", "Status": "RESOLVED"}]
+        self.assertIsNone(
+            dashboard.first_failed_gate(self.CLEAN, False, False, resolved)
+        )
+
     def test_incomplete_before_emergency(self):
-        self.assertEqual(dashboard.first_failed_gate(self.CLEAN, True, True), "HG-04")
+        self.assertEqual(
+            dashboard.first_failed_gate(self.CLEAN, True, True, []), "HG-04"
+        )
 
     def test_emergency_when_calendar_complete(self):
-        self.assertEqual(dashboard.first_failed_gate(self.CLEAN, True, False), "HG-05")
+        self.assertEqual(
+            dashboard.first_failed_gate(self.CLEAN, True, False, []), "HG-05"
+        )
 
     def test_all_clean_no_gate(self):
-        self.assertIsNone(dashboard.first_failed_gate(self.CLEAN, False, False))
+        self.assertIsNone(dashboard.first_failed_gate(self.CLEAN, False, False, []))
 
 
 class BlockerAdviceTest(unittest.TestCase):
-    """Отказ называет обе даты и ближайший шаг."""
+    """Отказ называет адрес проблемы и ближайший шаг."""
 
     def test_hg04_names_gap_and_step(self):
         horizon = dates.Horizon(date(2026, 12, 5), date(2026, 12, 31), True)
@@ -114,6 +151,12 @@ class BlockerAdviceTest(unittest.TestCase):
         self.assertIn("05.12.2026", advice)
         self.assertIn("31.12.2026", advice)
         self.assertIn("Внесите", advice)
+
+    def test_hg03_names_problem_id(self):
+        high = [{"ID": "D-003", "Severity": "HIGH", "Status": "IN_PROGRESS"}]
+        advice = dashboard.blocker_advice("HG-03", date(2026, 12, 5), None, high)
+        self.assertIn("D-003", advice)
+        self.assertIn("проблем", advice)
 
 
 class GatherWiringTest(unittest.TestCase):
@@ -147,6 +190,13 @@ class GatherWiringTest(unittest.TestCase):
         flagged, _ = self._dashboard([ev(date(2027, 1, 28))], open_d=high, model=model)
         self.assertEqual(clean["buffer"], Decimal("0"))
         self.assertEqual(flagged["buffer"], Decimal("0.02"))
+
+    def test_open_high_freezes_prepay_in_output(self):
+        """Сквозной прогон: открытая HIGH морозит досрочку и называется."""
+        high = [{"ID": "D-001", "Severity": "HIGH", "Status": "OPEN"}]
+        _ctx, out = self._dashboard([ev(date(2027, 1, 28))], open_d=high)
+        self.assertIn("заморожено", out)
+        self.assertIn("D-001", out)
 
 
 if __name__ == "__main__":
