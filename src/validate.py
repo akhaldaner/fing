@@ -305,6 +305,16 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
                     f"строку (R-JOURNAL-03)"
                 )
 
+        # R-JOURNAL-03: '+' у потребительского типа - отмена ошибки,
+        # ссылка обязательна. Без Ref два ридера журнала расходятся:
+        # факт месяца исключает саму строку, остаток по норме неттует
+        # по знаку. Возврат дохода вносится типом INCOME (§5).
+        if sign == "+" and typ in {"REG", "STOCK", "RARE"} and not ref:
+            problems.append(
+                f"JOURNAL {rid}: '+' у {typ} требует Ref на исходную строку "
+                f"(R-JOURNAL-03); возврат дохода вносится типом INCOME (§5)"
+            )
+
         if ref:
             if ref not in ids:
                 problems.append(

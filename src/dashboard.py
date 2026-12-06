@@ -480,19 +480,30 @@ def print_next_section(ctx):
 
 
 def even_daily_cap(caps, start_day, income_date):
-    """Усредненный дневной лимит до дохода: сумма бюджетов
-    сегментов, поделенная на все дни окна - вниз до 1 ₽ (D-002 (округление только на выводе)). Сегменты
-    §11.2 остаются машинными; человеку выходит одно число."""
+    """Усредненный дневной лимит до дохода: сумма бюджетов сегментов,
+    поделенная на дни окна, вниз до целого рубля
+    (D-002 (округление только на выводе)). Сегменты §11.2 остаются
+    машинными; пользователю выходит одно число.
+    Окно бюджетов и окно усреднения - одно: дни сегмента позже дня дохода
+    в бюджет не входят, иначе деньги после дохода выдавались бы за деньги
+    до него. Честный floor: при бюджете меньше рубля в день возвращается 0,
+    нулевую формулировку печатает вызывающий (D-025 (конверты)).
+    Известное упрощение: когда H_emergency раньше дня дохода, бюджеты
+    покрывают меньше дней, чем окно усреднения - число занижено
+    (безопасное направление); формулировки вывода не меняются.
+    """
     total_days = (income_date - start_day).days + 1
-    spendable = sum(
-        Decimal(seg["daily_cap_floor"]) * ((seg["end"] - seg["start"]).days + 1)
-        for seg in caps
-    )
-    if spendable <= 0 or total_days <= 0:
+    if total_days <= 0:
         return Decimal("0")
-    return max(
-        Decimal("1"), (spendable / total_days).to_integral_value(rounding=ROUND_FLOOR)
-    )
+    spendable = Decimal("0")
+    for seg in caps:
+        last = min(seg["end"], income_date)
+        days = (last - seg["start"]).days + 1
+        if days > 0:
+            spendable += Decimal(seg["daily_cap_floor"]) * days
+    if spendable <= 0:
+        return Decimal("0")
+    return (spendable / total_days).to_integral_value(rounding=ROUND_FLOOR)
 
 
 def print_worst_day_advice(ctx):
