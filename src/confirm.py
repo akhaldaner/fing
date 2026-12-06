@@ -58,25 +58,21 @@ def _is_separator(cells):
     return bool(cells) and all(re.fullmatch(r":?-+:?", c) for c in cells)
 
 
-def add_d_record(lines, record):
-    """Писарь слоя D (### 4.2): дописать запись, номер присвоить самой.
-
-    Переезд из debt.py: слой D теперь пишут двое - 'обнови' и
-    сверка кассы; райтер один и живет здесь. Столбцы берутся из шапки
-    таблицы - формат договор спеки, не выбираем. record - словарь
-    {имя столбца: значение}; 'черный ящик' кладется целиком в одну
-    ячейку (через '; ', без вертикальных черт).
+def _append_model_row(lines, section, prefix, record):
+    """Дописать строку в подтаблицу MODEL по шапке; номер присвоить самой.
+    Общая механика открытого слоя D (### 4.2) и решений модели (### 4.3):
+    столбцы из шапки, ID = prefix + порядковый номер, вставка после
+    последней строки таблицы. Подблока нет - исходник без изменений.
     """
     header = None
     header_idx = None
     sep_idx = None
     last_row = None
     max_id = 0
-
     in_section = False
     for i, line in enumerate(lines):
         if line.startswith("### "):
-            in_section = line.startswith("### 4.2")
+            in_section = line.startswith(section)
             continue
         if line.startswith("## "):
             in_section = False
@@ -94,25 +90,68 @@ def add_d_record(lines, record):
             header_idx = i
             continue
         last_row = i
-        if cells[0].startswith("D-"):
+        if cells[0].startswith(prefix):
             try:
-                max_id = max(max_id, int(cells[0][2:]))
+                max_id = max(max_id, int(cells[0][len(prefix) :]))
             except ValueError:
                 pass
-
     if header is None:
         return lines
-
-    new_id = f"D-{max_id + 1:03d}"
+    new_id = f"{prefix}{max_id + 1:03d}"
     row_cells = [new_id if name == "ID" else record.get(name, "") for name in header]
     new_line = "| " + " | ".join(row_cells) + " |"
-
     result = lines[:]
     anchor = last_row
     if anchor is None:
         anchor = sep_idx if sep_idx is not None else header_idx
     result.insert(anchor + 1, new_line)
     return result
+
+
+def add_d_record(lines, record):
+    """Писарь слоя D (### 4.2): дописать запись, номер присвоить самой.
+    Столбцы берутся из шапки таблицы - формат договор спеки.
+    record - словарь {имя столбца: значение}; аудит-след кладется
+    целиком в одну ячейку (через '; ', без вертикальных черт).
+    """
+    return _append_model_row(lines, "### 4.2", "D-", record)
+
+
+def add_decision(lines, record):
+    """Писарь решений модели (### 4.3): дописать запись, номер присвоить самой.
+    Решения модели не блокируют P1 (§9.5); в открытый слой не пишутся.
+    record - словарь {имя столбца: значение}; ID генерируется по шапке.
+    Подблока нет - исходник возвращается без изменений.
+    """
+    return _append_model_row(lines, "### 4.3", "DD-", record)
+
+
+def decision_records(lines):
+    """Читатель решений модели (### 4.3): все записи по шапке таблицы.
+    Зеркало add_decision: тот же подблок, те же столбцы по договору.
+    Возвращает список словарей {столбец: значение}; подблока нет - [].
+    """
+    header = None
+    records = []
+    in_section = False
+    for line in lines:
+        if line.startswith("### "):
+            in_section = line.startswith("### 4.3")
+            header = None
+            continue
+        if line.startswith("## "):
+            in_section = False
+            continue
+        if not in_section or not line.lstrip().startswith("|"):
+            continue
+        cells = fields(line)
+        if not cells or _is_separator(cells):
+            continue
+        if header is None:
+            header = cells
+            continue
+        records.append(dict(zip(header, cells)))
+    return records
 
 
 def remove_today_conf(lines, journal, today):
