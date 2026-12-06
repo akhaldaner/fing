@@ -332,3 +332,85 @@ def calibrated_norm(journal_rows, model):
     }
     outliers = _deviations(window, facts, mean, Decimal("0.25"))
     return NormCalibration(mean, "calibrated", outliers, [])
+
+
+MonthClosure = namedtuple("MonthClosure", ["ym", "fact", "delta", "status"])
+ClosePlan = namedtuple("ClosePlan", ["closures", "stop", "months", "calibration"])
+
+
+def _missing_month(months):
+    """Пропуск в ряду закрытых месяцев: каждый следующий обязан быть
+    ровно на месяц позже. Пустой и одиночный ряд непрерывны.
+    Возвращает 'YYYY-MM' пропущенного месяца или None.
+    """
+    for prev, nxt in zip(months, months[1:]):
+        py, pm = (int(part) for part in prev.split("-"))
+        ey, em = add_months(py, pm, 1)
+        expected = f"{ey:04d}-{em:02d}"
+        if nxt != expected:
+            return expected
+    return None
+
+
+def close_plan(journal_rows, open_layer_d, model, data_as_of):
+    """План закрытия месяцев (§13) - чистая функция, ничего не пишет.
+
+    Очередь идет от месяца, следующего за последним закрытым; при пустом
+    списке - от первого месяца журнала. Первый неполный месяц
+    останавливает очередь, поздние полные ждут своей очереди.
+    Закрытые месяца не перепроверяются и повторно не закрываются.
+    Дельта = норма, действовавшая до закрытия, минус факт месяца;
+    после каждого месяца норма пересчитывается заново, поэтому статус
+    может перейти в calibrated посреди очереди.
+    В журнал не пишет ничего: открытие нового месяца выводится из
+    цепочки остатков. Возвращает ClosePlan; запись MODEL и решений
+    делает команда закрытия.
+    """
+    months, _garbage = full_months_list(model)
+    calibration = calibrated_norm(journal_rows, model)
+    gap = _missing_month(months)
+    if gap is not None:
+        return ClosePlan(
+            [], [messages.GUARD_MONTHS_GAP.format(ym=gap)], months, calibration
+        )
+
+    if months:
+        y, m = (int(part) for part in months[-1].split("-"))
+        y, m = add_months(y, m, 1)
+    else:
+        starts = []
+        for row in journal_rows:
+            try:
+                starts.append(date.fromisoformat((row.get("date") or "").strip()))
+            except ValueError:
+                continue
+        if not starts:
+            return ClosePlan([], [], months, calibration)
+        first = min(starts)
+        y, m = first.year, first.month
+
+    closed = list(months)
+    closures = []
+    stop = []
+    norm = calibration.l_norm
+    working = dict(model)
+    while True:
+        month_end = date(y, m, days_in_month(date(y, m, 1)))
+        if month_end >= data_as_of:
+            break
+        ok, reasons = month_close_guard(
+            journal_rows, open_layer_d, model, y, m, data_as_of
+        )
+        if not ok:
+            stop = reasons
+            break
+        ym = f"{y:04d}-{m:02d}"
+        fact, _marks = month_fact(journal_rows, model, y, m)
+        delta = {c: norm[c] - fact[c] for c in COMPONENTS}
+        closed.append(ym)
+        working["lnorm_completed_full_months"] = ",".join(closed)
+        calibration = calibrated_norm(journal_rows, working)
+        closures.append(MonthClosure(ym, fact, delta, calibration.status))
+        norm = calibration.l_norm
+        y, m = add_months(y, m, 1)
+    return ClosePlan(closures, stop, closed, calibration)
