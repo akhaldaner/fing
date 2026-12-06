@@ -155,7 +155,9 @@ def ask_category(model):
         raw = input(messages.CATEGORY_PROMPT).strip()
         if raw.lower() in ("выход", "0"):
             return None
-        component = consumption.resolve_component({"category": raw}, model)
+        component = consumption.resolve_component(
+            {"category": raw, "eff_category": raw}, model
+        )
         if component is not None:
             return raw, component
         print(messages.CATEGORY_UNKNOWN)
