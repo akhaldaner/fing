@@ -102,10 +102,10 @@ ROOT_MENU = [
 ]
 
 CREDITS_MENU = [
-    (("просмотр", "покажи"), messages.MENU_VIEW_ITEM, "просмотр"),
     (("досрочка", "внести"), messages.MENU_PREPAY, "досрочка"),
     (("обнови", "обновить"), messages.MENU_CREDITS_UPDATE, "обнови"),
     (("поправь", "правь"), messages.MENU_CREDITS_EDIT, "поправь"),
+    (("просмотр", "покажи"), messages.MENU_VIEW_ITEM, "просмотр"),
 ]
 
 CREDITS_DISPATCH = {
@@ -116,11 +116,11 @@ CREDITS_DISPATCH = {
 }
 
 CALENDAR_MENU = [
-    (("просмотр", "покажи"), messages.MENU_VIEW_ITEM, "просмотр"),
     (("запланируй", "запланировать"), messages.MENU_PLAN, "запланируй"),
     (("исполнено", "выполнено"), messages.MENU_CONSUME, "исполнено"),
     (("редактируй", "правь"), messages.MENU_CALENDAR_EDIT, "редактируй"),
     (("удали", "удалить"), messages.MENU_FIX_DELETE, "удали"),
+    (("просмотр", "покажи"), messages.MENU_VIEW_ITEM, "просмотр"),
 ]
 
 CALENDAR_DISPATCH = {
@@ -132,12 +132,12 @@ CALENDAR_DISPATCH = {
 }
 
 JOURNAL_MENU = [
-    (("просмотр", "покажи"), messages.MENU_VIEW_ITEM, "просмотр"),
     (("запись", "записать"), messages.MENU_ENTRY, "запись"),
     (("подтверди", "подтвердить"), messages.MENU_CONFIRM, "подтверди"),
     (("исправь", "исправить"), messages.MENU_FIX_ENTRY, "исправить"),
     (("перекласс", "переклассифицировать"), messages.MENU_FIX_RECLASS, "перекласс"),
     (("проблемы", "проблема"), messages.MENU_PROBLEMS, "проблемы"),
+    (("просмотр", "покажи"), messages.MENU_VIEW_ITEM, "просмотр"),
 ]
 
 JOURNAL_DISPATCH = {
