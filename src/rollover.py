@@ -7,6 +7,7 @@ REG нетто по знаку (§9.7), prepaid помесячно, provisional 
 страж обязан проверить consumption.unresolved_rows (§6.1.1, §6.6).
 """
 
+from collections import namedtuple
 import re
 from datetime import date, timedelta
 from decimal import Decimal
@@ -25,6 +26,8 @@ from consumption import (
     reclass_overrides,
     resolve_component,
     unresolved_rows,
+    full_months_list,
+    l_norm_from_model,
 )
 
 # Дефолтные периоды provisional без периода (§6.4, D-065 (provisional default period)): Еда - 21 день,
@@ -135,7 +138,9 @@ def month_fact(journal_rows, model, year, month):
     facts = {c: Decimal("0") for c in COMPONENTS}
     marked = set()
 
-    excluded = correction_excluded_ids(journal_rows)  # §9.7, D-021 (цепочке корректировок)
+    excluded = correction_excluded_ids(
+        journal_rows
+    )  # §9.7, D-021 (цепочке корректировок)
     overrides = reclass_overrides(journal_rows)
 
     # 1. REG месяца: нетто по знаку, RECLASS (§9.7)
@@ -263,3 +268,65 @@ def month_close_guard(journal_rows, open_layer_d, model, year, month, data_as_of
         )
 
     return (not reasons), reasons
+
+
+NormCalibration = namedtuple(
+    "NormCalibration", ["l_norm", "status", "outliers", "warnings"]
+)
+
+
+def _deviation_months(months, facts, baseline, threshold):
+    """Месяцы, где факт компонента отклоняется от нормы больше порога.
+    Нулевая норма и ненулевой факт - отклонение без процента: месяц
+    помечается, деления на ноль нет. Порог строгий: больше, не равно.
+    """
+    flagged = []
+    for ym, fact in zip(months, facts):
+        for component in COMPONENTS:
+            norm = baseline[component]
+            value = fact[component]
+            if norm == 0:
+                if value != 0:
+                    flagged.append(ym)
+                    break
+            elif abs(value - norm) / norm > threshold:
+                flagged.append(ym)
+                break
+    return flagged
+
+
+def calibrated_norm(journal_rows, model):
+    """Калибровка нормы по §6.7 (чистая функция).
+    FullMonthsCount >= 3: L_norm[c] = mean(L_fact последних 3 полных
+    месяцев), статус calibrated; месяцы с отклонением факта от этой
+    нормы больше 25% помечаются outliers и входят в среднее.
+    FullMonthsCount < 3: норма остается текущей калибровкой MODEL,
+    статус low-confidence; полноценная outlier-детекция отключена,
+    но последний закрытый месяц с отклонением больше 40% дает warning.
+    Автоматически месяц не исключается. Возвращает NormCalibration;
+    MODEL не пишет - запись делает команда закрытия месяца.
+    """
+    months, _garbage = full_months_list(model)
+    current = l_norm_from_model(model)
+    if len(months) < 3:
+        warnings = []
+        if months:
+            ym = months[-1]
+            year, month = (int(part) for part in ym.split("-"))
+            fact, _marks = month_fact(journal_rows, model, year, month)
+            warnings = _deviation_months([ym], [fact], current, Decimal("0.40"))
+        return NormCalibration(current, "low-confidence", [], warnings)
+
+    window = months[-3:]
+    facts = []
+    for ym in window:
+        year, month = (int(part) for part in ym.split("-"))
+        fact, _marks = month_fact(journal_rows, model, year, month)
+        facts.append(fact)
+    mean = {
+        component: sum((fact[component] for fact in facts), Decimal("0"))
+        / Decimal(len(window))
+        for component in COMPONENTS
+    }
+    outliers = _deviation_months(window, facts, mean, Decimal("0.25"))
+    return NormCalibration(mean, "calibrated", outliers, [])
