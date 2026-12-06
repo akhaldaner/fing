@@ -273,26 +273,28 @@ def month_close_guard(journal_rows, open_layer_d, model, year, month, data_as_of
 NormCalibration = namedtuple(
     "NormCalibration", ["l_norm", "status", "outliers", "warnings"]
 )
+NormDeviation = namedtuple("NormDeviation", ["month", "component", "fact", "norm"])
 
 
-def _deviation_months(months, facts, baseline, threshold):
-    """Месяцы, где факт компонента отклоняется от нормы больше порога.
-    Нулевая норма и ненулевой факт - отклонение без процента: месяц
-    помечается, деления на ноль нет. Порог строгий: больше, не равно.
+def _deviations(months, facts, baseline, threshold):
+    """Отклонения факта месяца от нормы больше порога - по корзинам.
+    Нулевая норма и ненулевой факт - отклонение без процента: запись
+    попадает в список, деления на ноль нет. Порог строгий: больше, не равно.
+    Возвращает NormDeviation на каждую отклонившуюся корзину: вызывающий
+    слой объясняет расхождение словами
+    (D-061 (объяснение пользователю словами)) и не считает сравнение заново.
     """
-    flagged = []
+    found = []
     for ym, fact in zip(months, facts):
         for component in COMPONENTS:
             norm = baseline[component]
             value = fact[component]
             if norm == 0:
                 if value != 0:
-                    flagged.append(ym)
-                    break
+                    found.append(NormDeviation(ym, component, value, norm))
             elif abs(value - norm) / norm > threshold:
-                flagged.append(ym)
-                break
-    return flagged
+                found.append(NormDeviation(ym, component, value, norm))
+    return found
 
 
 def calibrated_norm(journal_rows, model):
@@ -314,7 +316,7 @@ def calibrated_norm(journal_rows, model):
             ym = months[-1]
             year, month = (int(part) for part in ym.split("-"))
             fact, _marks = month_fact(journal_rows, model, year, month)
-            warnings = _deviation_months([ym], [fact], current, Decimal("0.40"))
+            warnings = _deviations([ym], [fact], current, Decimal("0.40"))
         return NormCalibration(current, "low-confidence", [], warnings)
 
     window = months[-3:]
@@ -328,5 +330,5 @@ def calibrated_norm(journal_rows, model):
         / Decimal(len(window))
         for component in COMPONENTS
     }
-    outliers = _deviation_months(window, facts, mean, Decimal("0.25"))
+    outliers = _deviations(window, facts, mean, Decimal("0.25"))
     return NormCalibration(mean, "calibrated", outliers, [])
