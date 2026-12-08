@@ -816,6 +816,27 @@ PROBLEM_RESOLUTION_EMPTY = "Основание обязательно: без н
 PROBLEM_CLOSED = "Запись закрыта: {id} - {status}."
 PROBLEM_NOT_FOUND = "Запись {rid} не найдена среди открытых - возможно, уже закрыта."
 
+NORM_STATUS_RU = {
+    "calibrated": "проверена по факту",
+    "low-confidence": "черновая, мало истории",
+}
+CLOSE_NOTHING = "Закрывать нечего: все законченные месяца уже закрыты."
+CLOSE_PLAN_TITLE = "План закрытия месяца:"
+CLOSE_PLAN_MONTH = "  {ym} - норма после закрытия: {status}"
+CLOSE_PLAN_LINE = "    {component}: факт {fact} ₽, норма минус факт {delta} ₽"
+CLOSE_DEVIATION_TITLE = "Месяца с большим отклонением факта от нормы:"
+CLOSE_DEVIATION = (
+    "  {ym} {component}: факт {fact} ₽, норма {norm} ₽. "
+    "Месяц входит в среднее; проверьте, не было ли разовых покупок."
+)
+CLOSE_NORM_TITLE = "Норма после закрытия:"
+CLOSE_NORM_LINE = "  {component}: {value} ₽/месяц"
+CLOSE_YES = "Да, записать закрытие"
+CLOSE_NO = "Нет, не записывать"
+CLOSE_CANCELLED = "Закрытие не записано."
+CLOSE_DONE = "Закрытие записано: {months}. Норма: {status}."
+DD_DECISION = "месяц {ym} закрыт; норма {status}"
+
 VIEW_CALENDAR_TYPE = {
     "REG": "расход",
     "INCOME": "доход",
