@@ -15,6 +15,7 @@ from datetime import date
 from pathlib import Path
 
 import cli
+import closing
 import confirm
 import dates
 import correct
@@ -98,6 +99,7 @@ ROOT_MENU = [
     (("журнал",), messages.MENU_JOURNAL, "журнал"),
     (("дашборд",), messages.MENU_DASHBOARD, "дашборд"),
     (("кредиты",), messages.MENU_CREDITS, "кредиты"),
+    (("закрытие",), messages.MENU_CLOSING, "закрытие"),
     (("справка", "help"), messages.MENU_HELP, "справка"),
 ]
 
@@ -154,6 +156,14 @@ DASHBOARD_MENU = [
     (("доклад",), messages.MENU_REPORT_ITEM, "доклад"),
 ]
 
+CLOSE_MENU = [
+    (("закрой", "закрыть"), messages.MENU_CLOSE_MONTH, "закрой"),
+]
+
+CLOSE_DISPATCH = {
+    "закрой": closing.run_close_month,
+}
+
 
 def ask_root_command():
     """Главное меню (контейнер, D-045 (меню - защита неуверенного)); None - выйти."""
@@ -205,6 +215,17 @@ def run_credits_menu():
     return CREDITS_DISPATCH[cmd](ROOT)
 
 
+def run_close_menu():
+    """Подменю 'Закрытие периода' (контейнер); 0/назад - в главное меню.
+    Выбранный пункт идет через run_command: там автоподготовка данных
+    и страж неизвестной команды, второй путь их бы обошел.
+    """
+    cmd = cli.run_menu(None, CLOSE_MENU, messages.MENU_BACK, ("назад",))
+    if cmd is None:
+        return 0
+    return run_command(cmd)
+
+
 def run_command(command):
     """Выполнить одну команду; вернуть код возврата (Б.10)."""
     if command in ("справка", "--help", "-h"):
@@ -216,6 +237,8 @@ def run_command(command):
         return run_journal_menu()
     if command == "кредиты":
         return run_credits_menu()
+    if command == "закрытие":
+        return run_close_menu()
     if command not in (
         "прогноз",
         "доклад",
@@ -232,6 +255,8 @@ def run_command(command):
         "обнови",
         "досрочка",
         "проблемы",
+        "закрой",
+        "закрыть",
         "дашборд",
     ):
         print(messages.USAGE)
@@ -263,6 +288,8 @@ def run_command(command):
         return prepay.run(ROOT)
     if command == "проблемы":
         return confirm.run_problems(ROOT)
+    if command in ("закрой", "закрыть"):
+        return closing.run_close_month(ROOT)
     return run_dashboard(command)
 
 

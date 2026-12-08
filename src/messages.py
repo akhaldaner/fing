@@ -837,6 +837,9 @@ CLOSE_CANCELLED = "Закрытие не записано."
 CLOSE_DONE = "Закрытие записано: {months}. Норма: {status}."
 DD_DECISION = "месяц {ym} закрыт; норма {status}"
 
+MENU_CLOSING = "Закрытие периода"
+MENU_CLOSE_MONTH = "Закрыть месяц: норма по факту жизни"
+
 VIEW_CALENDAR_TYPE = {
     "REG": "расход",
     "INCOME": "доход",
