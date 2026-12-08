@@ -108,17 +108,21 @@ def unresolved_rows(journal_rows, model):
 
     Молча распределять запрещено: неопознанное возвращается списком,
     вызывающий слой обязан показать его пользователю. RECLASS учитывается
-    (§9.7): EffCategory последнего RECLASS спасает строку.
+    (§9.7): EffCategory последнего RECLASS спасает строку. Цепочки
+    корректировок исключены (D-021 (цепочке корректировок)): отмененные
+    строки не входят в L_fact и полноту месяца не блокируют.
     """
     overrides = reclass_overrides(journal_rows)
+    excluded = correction_excluded_ids(journal_rows)
     found = []
     for row in journal_rows:
+        rid = (row.get("id") or "").strip()
+        if rid in excluded:
+            continue
         if (row.get("type") or "").strip().upper() not in ("REG", "STOCK", "RARE"):
             continue
-        if resolve_component(apply_reclass(row, overrides), model) is None:
-            rid = (row.get("id") or "").strip()
-            if rid:
-                found.append(rid)
+        if resolve_component(apply_reclass(row, overrides), model) is None and rid:
+            found.append(rid)
     return found
 
 

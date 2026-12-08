@@ -74,6 +74,8 @@ def _provisional_items(journal_rows, model, excluded, overrides):
         raw_type = (row.get("type") or "").strip().upper()
         if raw_type not in ("STOCK", "RARE"):
             continue
+        if is_rare_service(row, model):
+            continue  # §10.4.2: услуга учитывается отдельно, в месяце оплаты.
         if not is_provisional(row) or (row.get("id") or "") in excluded:
             continue
         parsed = parse_period(row.get("period", ""))
@@ -219,6 +221,40 @@ def last_day_confirmed(journal_rows, year, month):
     return False
 
 
+def _row_touches_month(row, model, year, month):
+    """Якорь операции для стража полноты месяца.
+
+    STOCK/RARE относятся ко всем месяцам покрытия (§6.3), известная
+    RARE-service - только к месяцу оплаты (§10.4.2). Без валидного
+    периода отношение к будущему неизвестно: безопасная граница -
+    месяц даты покупки.
+    """
+    raw_type = (row.get("type") or "").strip().upper()
+    when = date.fromisoformat((row.get("date") or "").strip())
+    if is_rare_service(row, model):
+        return (when.year, when.month) == (year, month)
+    if raw_type not in ("STOCK", "RARE"):
+        return (when.year, when.month) == (year, month)
+    parsed = parse_period(row.get("period", ""))
+    start_raw = (row.get("start") or "").strip()
+    if raw_type == "STOCK":
+        if parsed is None or parsed[0] != "d":
+            return (when.year, when.month) == (year, month)
+        cover_start = date.fromisoformat(start_raw) if start_raw else when
+        cover_end = cover_start + timedelta(days=parsed[1] - 1)
+        first = date(year, month, 1)
+        last = date(year, month, days_in_month(first))
+        return cover_start <= last and cover_end >= first
+    if parsed is None or parsed[0] != "m":
+        return (when.year, when.month) == (year, month)
+    if start_raw:
+        cover_start_year, cover_start_month = (int(x) for x in start_raw.split("-"))
+    else:
+        cover_start_year, cover_start_month = when.year, when.month
+    cover_end = add_months(cover_start_year, cover_start_month, parsed[1] - 1)
+    return (cover_start_year, cover_start_month) <= (year, month) <= cover_end
+
+
 def month_close_guard(journal_rows, open_layer_d, model, year, month, data_as_of):
     """Страж полноты месяца (§6.6, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту)) -> (ok, reasons).
 
@@ -247,7 +283,7 @@ def month_close_guard(journal_rows, open_layer_d, model, year, month, data_as_of
         if row is None:
             continue
         when = date.fromisoformat((row.get("date") or "").strip())
-        if (when.year, when.month) == (year, month):
+        if _row_touches_month(row, model, year, month):
             unresolved.append(f"{rid} ({when.isoformat()})")
     if unresolved:
         reasons.append(
@@ -334,7 +370,9 @@ def calibrated_norm(journal_rows, model):
     return NormCalibration(mean, "calibrated", outliers, [])
 
 
-MonthClosure = namedtuple("MonthClosure", ["ym", "fact", "delta", "status"])
+MonthClosure = namedtuple(
+    "MonthClosure", ["ym", "fact", "delta", "status", "deviations"]
+)
 ClosePlan = namedtuple("ClosePlan", ["closures", "stop", "months", "calibration"])
 
 
@@ -366,8 +404,13 @@ def close_plan(journal_rows, open_layer_d, model, data_as_of):
     цепочки остатков. Возвращает ClosePlan; запись MODEL и решений
     делает команда закрытия.
     """
-    months, _garbage = full_months_list(model)
+    months, garbage = full_months_list(model)
     calibration = calibrated_norm(journal_rows, model)
+    if garbage:
+        reason = messages.GUARD_COMPLETED_MONTHS_GARBAGE.format(
+            items=", ".join(garbage)
+        )
+        return ClosePlan([], [reason], months, calibration)
     gap = _missing_month(months)
     if gap is not None:
         return ClosePlan(
@@ -392,7 +435,7 @@ def close_plan(journal_rows, open_layer_d, model, data_as_of):
     closed = list(months)
     closures = []
     stop = []
-    norm = calibration.l_norm
+    norm = l_norm_from_model(model)
     working = dict(model)
     while True:
         month_end = date(y, m, days_in_month(date(y, m, 1)))
@@ -410,7 +453,8 @@ def close_plan(journal_rows, open_layer_d, model, data_as_of):
         closed.append(ym)
         working["lnorm_completed_full_months"] = ",".join(closed)
         calibration = calibrated_norm(journal_rows, working)
-        closures.append(MonthClosure(ym, fact, delta, calibration.status))
+        deviations = calibration.outliers + calibration.warnings
+        closures.append(MonthClosure(ym, fact, delta, calibration.status, deviations))
         norm = calibration.l_norm
         y, m = add_months(y, m, 1)
     return ClosePlan(closures, stop, closed, calibration)

@@ -496,6 +496,148 @@ class ProvisionalRareWithPeriodTest(unittest.TestCase):
         self.assertEqual(marks_feb, ["COMP_CARE"])
         self.assertEqual(marks_mar, ["COMP_CARE"])
 
+    def test_provisional_rare_service_300_0_0(self):
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-1",
+                    day="2027-01-15",
+                    type_="RARE",
+                    category="syndoctor",
+                    eff="Здоровье",
+                    amount="300.00",
+                    period="3m",
+                    comment="прием [provisional-period]",
+                ),
+            ]
+        )
+        jan, _marks_jan = rollover.month_fact(journal, MODEL, 2027, 1)
+        feb, _marks_feb = rollover.month_fact(journal, MODEL, 2027, 2)
+        mar, _marks_mar = rollover.month_fact(journal, MODEL, 2027, 3)
+        got = (
+            jan["COMP_HEALTH"],
+            feb["COMP_HEALTH"],
+            mar["COMP_HEALTH"],
+        )
+        self.assertEqual(got, (Decimal("300.00"), ZERO, ZERO))
+
+
+class ClosePlanDeltaTest(unittest.TestCase):
+    """§13: первая дельта очереди от нормы MODEL до закрытия."""
+
+    def test_first_delta_uses_stored_norm(self):
+        """Старая норма 1000, факты 100/200/300, текущий факт 500.
+        Пересчитанная норма 200 дала бы -300; по §13 первая дельта
+        должна быть 1000 - 500 = 500."""
+        model = dict(MODEL)
+        model["l_norm_food"] = "1000"
+        model["lnorm_completed_full_months"] = "2027-01,2027-02,2027-03"
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-JAN",
+                    day="2027-01-31",
+                    amount="100.00",
+                    balance="900.00",
+                ),
+                jline(
+                    id_="SYN-FEB",
+                    day="2027-02-28",
+                    amount="200.00",
+                    balance="700.00",
+                ),
+                jline(
+                    id_="SYN-MAR",
+                    day="2027-03-31",
+                    amount="300.00",
+                    balance="400.00",
+                ),
+                jline(
+                    id_="SYN-APR",
+                    day="2027-04-30",
+                    amount="500.00",
+                    balance="0.00",
+                ),
+            ]
+        )
+        plan = rollover.close_plan(journal, [], model, date(2027, 5, 2))
+        self.assertEqual(plan.stop, [])
+        self.assertEqual(len(plan.closures), 1)
+        closure = plan.closures[0]
+        self.assertEqual(closure.ym, "2027-04")
+        self.assertEqual(closure.delta["COMP_FOOD"], Decimal("500.00"))
+
+
+class ClosePlanGarbageMonthsTest(unittest.TestCase):
+    """Мусор в списке полных месяцев останавливает закрытие."""
+
+    def test_invalid_completed_month_refuses(self):
+        """§6.6: LnormCompletedFullMonths - авторитетный список; мусорную
+        ячейку нельзя молча удалять вместе с записью."""
+        model = dict(MODEL)
+        model["lnorm_completed_full_months"] = "2026-11,NOT-A-MONTH,2026-12"
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-JAN-END",
+                    day="2027-01-31",
+                    amount="50.00",
+                    balance="950.00",
+                )
+            ]
+        )
+        plan = rollover.close_plan(journal, [], model, date(2027, 2, 2))
+        self.assertEqual(plan.closures, [])
+        self.assertTrue(plan.stop)
+        self.assertIn("NOT-A-MONTH", " ".join(plan.stop))
+
+
+class ClosePlanDeviationTest(unittest.TestCase):
+    """Отклонения каждого закрытого месяца сохраняются в плане."""
+
+    def test_first_closure_keeps_warning_after_second_closure(self):
+        """Норма еды 100; январь 200 дал предупреждение, февраль 100 - нет.
+        После февраля итоговая калибровка по еде чистая, но январское
+        предупреждение не должно исчезать из январского закрытия."""
+        model = dict(MODEL)
+        model["l_norm_food"] = "100"
+        model["l_norm_household"] = "0"
+        model["l_norm_health"] = "0"
+        model["l_norm_care"] = "0"
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-JAN",
+                    day="2027-01-31",
+                    amount="200.00",
+                    balance="800.00",
+                ),
+                jline(
+                    id_="SYN-FEB",
+                    day="2027-02-28",
+                    amount="100.00",
+                    balance="700.00",
+                ),
+            ]
+        )
+        plan = rollover.close_plan(journal, [], model, date(2027, 3, 2))
+        self.assertEqual(plan.stop, [])
+        self.assertEqual(
+            [closure.ym for closure in plan.closures],
+            ["2027-01", "2027-02"],
+        )
+        self.assertEqual(plan.calibration.warnings, [])
+        self.assertIn("deviations", plan.closures[0]._fields)
+        january_deviations = [
+            (dev.month, dev.component, dev.fact, dev.norm)
+            for dev in plan.closures[0].deviations
+        ]
+        self.assertEqual(
+            january_deviations,
+            [("2027-01", "COMP_FOOD", Decimal("200.00"), Decimal("100.00"))],
+        )
+        self.assertEqual(plan.closures[1].deviations, [])
+
 
 class MonthCloseGuardTest(unittest.TestCase):
     """В.1.2: страж полноты месяца (§6.6, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту)).
@@ -584,6 +726,88 @@ class MonthCloseGuardTest(unittest.TestCase):
         )
         self.assertFalse(ok)
 
+    def test_cancelled_unresolved_rows_do_not_block(self):
+        """D-021 (цепочке корректировок): отмененная исходная строка и
+        строка отмены исключены из L_fact - месяц не блокируют."""
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-BAD",
+                    day="2027-01-10",
+                    category="неизвестно",
+                    eff="неизвестно",
+                    amount="100.00",
+                ),
+                jline(
+                    id_="SYN-CANCEL",
+                    day="2027-01-10",
+                    sign="+",
+                    category="неизвестно",
+                    eff="неизвестно",
+                    amount="100.00",
+                    ref="SYN-BAD",
+                    comment="отмена ошибочной записи",
+                ),
+                jline(
+                    id_="SYN-END",
+                    day="2027-01-31",
+                    amount="50.00",
+                    balance="950.00",
+                ),
+            ]
+        )
+        ok, reasons = rollover.month_close_guard(
+            journal, [], MODEL, 2027, 1, date(2027, 2, 2)
+        )
+        self.assertTrue(ok, reasons)
+        self.assertEqual(reasons, [])
+
+    def test_active_unknown_row_still_blocks(self):
+        """Исключение цепочек корректировок не снимает блок с действующей
+        неопознанной строки."""
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-BAD",
+                    day="2027-01-10",
+                    category="неизвестно",
+                    eff="неизвестно",
+                    amount="100.00",
+                ),
+                jline(
+                    id_="SYN-CANCEL",
+                    day="2027-01-10",
+                    sign="+",
+                    category="неизвестно",
+                    eff="неизвестно",
+                    amount="100.00",
+                    ref="SYN-BAD",
+                    comment="отмена ошибочной записи",
+                ),
+                jline(
+                    id_="SYN-ACTIVE",
+                    day="2027-01-11",
+                    category="неизвестно",
+                    eff="неизвестно",
+                    amount="20.00",
+                ),
+                jline(
+                    id_="SYN-END",
+                    day="2027-01-31",
+                    amount="50.00",
+                    balance="950.00",
+                ),
+            ]
+        )
+        ok, reasons = rollover.month_close_guard(
+            journal, [], MODEL, 2027, 1, date(2027, 2, 2)
+        )
+        self.assertFalse(ok)
+        joined = " ".join(reasons)
+        self.assertIn("SYN-ACTIVE", joined)
+        self.assertNotIn("SYN-BAD", joined)
+        self.assertNotIn("SYN-CANCEL", joined)
+
     def test_unresolved_refuses_with_address(self):
         journal = parse_journal(
             [
@@ -603,6 +827,48 @@ class MonthCloseGuardTest(unittest.TestCase):
         joined = " ".join(reasons)
         self.assertIn("SYN-1", joined)
         self.assertIn("2027-01-10", joined)
+
+    def test_unresolved_rare_blocks_only_covered_months(self):
+        """§6.6: RARE относится ко всем месяцам покрытия,
+        а не только к месяцу даты покупки."""
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-UNKNOWN",
+                    day="2027-01-20",
+                    type_="RARE",
+                    category="неизвестно",
+                    eff="неизвестно",
+                    amount="900.00",
+                    period="3m",
+                ),
+                jline(
+                    id_="SYN-FEB-END",
+                    day="2027-02-28",
+                    amount="50.00",
+                    balance="900.00",
+                ),
+                jline(
+                    id_="SYN-APR-END",
+                    day="2027-04-30",
+                    amount="50.00",
+                    balance="850.00",
+                ),
+            ]
+        )
+
+        feb_ok, feb_reasons = rollover.month_close_guard(
+            journal, [], MODEL, 2027, 2, date(2027, 3, 2)
+        )
+        self.assertFalse(feb_ok)
+        joined = " ".join(feb_reasons)
+        self.assertIn("SYN-UNKNOWN", joined)
+        self.assertIn("2027-01-20", joined)
+
+        apr_ok, apr_reasons = rollover.month_close_guard(
+            journal, [], MODEL, 2027, 4, date(2027, 5, 2)
+        )
+        self.assertTrue(apr_ok, apr_reasons)
 
     def test_open_high_refuses_with_id(self):
         journal = parse_journal(

@@ -82,7 +82,7 @@ class CloseMonthCommandTest(unittest.TestCase):
         with mock.patch.object(
             closing.cli, "choose", return_value=answer
         ), mock.patch.object(
-            confirm, "convert_and_validate", return_value=0
+            closing.publication, "publish", return_value=0
         ), contextlib.redirect_stdout(
             out
         ):

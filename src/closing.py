@@ -16,6 +16,7 @@ import convert_user
 import dates
 import debt
 import messages
+import publication
 import rollover
 import storage
 from dashboard import fmt, money
@@ -54,18 +55,17 @@ def _show_plan(plan):
                     delta=fmt(money(closure.delta[component])),
                 )
             )
-    deviations = plan.calibration.outliers + plan.calibration.warnings
-    if deviations:
-        print(messages.CLOSE_DEVIATION_TITLE)
-        for dev in deviations:
-            print(
-                messages.CLOSE_DEVIATION.format(
-                    ym=dev.month,
-                    component=consumption.LABELS[dev.component],
-                    fact=fmt(money(dev.fact)),
-                    norm=fmt(money(dev.norm)),
+        if closure.deviations:
+            print(messages.CLOSE_DEVIATION_TITLE)
+            for dev in closure.deviations:
+                print(
+                    messages.CLOSE_DEVIATION.format(
+                        ym=dev.month,
+                        component=consumption.LABELS[dev.component],
+                        fact=fmt(money(dev.fact)),
+                        norm=fmt(money(dev.norm)),
+                    )
                 )
-            )
     print(messages.CLOSE_NORM_TITLE)
     for component in consumption.COMPONENTS:
         print(
@@ -161,4 +161,4 @@ def run_close_month(root):
             status=_status_ru(plan.calibration.status),
         )
     )
-    return confirm.convert_and_validate(root)
+    return publication.publish(root)
