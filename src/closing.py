@@ -55,6 +55,15 @@ def _show_plan(plan):
                     delta=fmt(money(closure.delta[component])),
                 )
             )
+        if closure.marks:
+            print(messages.CLOSE_PROVISIONAL_TITLE)
+            for component in closure.marks:
+                print(
+                    messages.CLOSE_PROVISIONAL_LINE.format(
+                        component=consumption.LABELS[component],
+                        mark=messages.LOW_CONFIDENCE,
+                    )
+                )
         if closure.deviations:
             print(messages.CLOSE_DEVIATION_TITLE)
             for dev in closure.deviations:

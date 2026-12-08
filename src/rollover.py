@@ -371,7 +371,7 @@ def calibrated_norm(journal_rows, model):
 
 
 MonthClosure = namedtuple(
-    "MonthClosure", ["ym", "fact", "delta", "status", "deviations"]
+    "MonthClosure", ["ym", "fact", "delta", "status", "deviations", "marks"]
 )
 ClosePlan = namedtuple("ClosePlan", ["closures", "stop", "months", "calibration"])
 
@@ -448,13 +448,15 @@ def close_plan(journal_rows, open_layer_d, model, data_as_of):
             stop = reasons
             break
         ym = f"{y:04d}-{m:02d}"
-        fact, _marks = month_fact(journal_rows, model, y, m)
+        fact, marks = month_fact(journal_rows, model, y, m)
         delta = {c: norm[c] - fact[c] for c in COMPONENTS}
         closed.append(ym)
         working["lnorm_completed_full_months"] = ",".join(closed)
         calibration = calibrated_norm(journal_rows, working)
         deviations = calibration.outliers + calibration.warnings
-        closures.append(MonthClosure(ym, fact, delta, calibration.status, deviations))
+        closures.append(
+            MonthClosure(ym, fact, delta, calibration.status, deviations, marks)
+        )
         norm = calibration.l_norm
         y, m = add_months(y, m, 1)
     return ClosePlan(closures, stop, closed, calibration)

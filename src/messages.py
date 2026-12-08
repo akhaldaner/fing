@@ -829,6 +829,8 @@ CLOSE_NOTHING = "Закрывать нечего: все законченные 
 CLOSE_PLAN_TITLE = "План закрытия месяца:"
 CLOSE_PLAN_MONTH = "  {ym} - норма после закрытия: {status}"
 CLOSE_PLAN_LINE = "    {component}: факт {fact} ₽, норма минус факт {delta} ₽"
+CLOSE_PROVISIONAL_TITLE = "Срок потребления предположительный:"
+CLOSE_PROVISIONAL_LINE = "  {component}: {mark}"
 CLOSE_DEVIATION_TITLE = "Месяца с большим отклонением факта от нормы:"
 CLOSE_DEVIATION = (
     "  {ym} {component}: факт {fact} ₽, норма {norm} ₽. "

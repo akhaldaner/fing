@@ -639,6 +639,63 @@ class ClosePlanDeviationTest(unittest.TestCase):
         self.assertEqual(plan.closures[1].deviations, [])
 
 
+class ClosePlanProvisionalMarksTest(unittest.TestCase):
+    """D-065 (provisional входит в L_fact): план сохраняет пометки компонентов."""
+
+    def test_calibrated_closure_keeps_provisional_marks(self):
+        """Общий статус calibrated не отменяет low-confidence компонента."""
+        model = dict(MODEL)
+        model["lnorm_completed_full_months"] = "2027-01,2027-02,2027-03"
+        journal = parse_journal(
+            [
+                jline(
+                    id_="SYN-JAN",
+                    day="2027-01-31",
+                    amount="100.00",
+                    balance="2900.00",
+                ),
+                jline(
+                    id_="SYN-FEB",
+                    day="2027-02-28",
+                    amount="100.00",
+                    balance="2800.00",
+                ),
+                jline(
+                    id_="SYN-MAR",
+                    day="2027-03-31",
+                    amount="100.00",
+                    balance="2700.00",
+                ),
+                jline(
+                    id_="SYN-PROVISIONAL",
+                    day="2027-04-01",
+                    type_="STOCK",
+                    category="synfood",
+                    eff="Еда",
+                    amount="3000.00",
+                    period="30d",
+                    start="2027-04-01",
+                    comment="закупка [provisional-period]",
+                ),
+                jline(
+                    id_="SYN-APR-END",
+                    day="2027-04-30",
+                    amount="0.00",
+                    balance="900.00",
+                ),
+            ]
+        )
+
+        plan = rollover.close_plan(journal, [], model, date(2027, 5, 2))
+
+        self.assertEqual(plan.stop, [])
+        self.assertEqual(len(plan.closures), 1)
+        closure = plan.closures[0]
+        self.assertEqual(closure.ym, "2027-04")
+        self.assertEqual(closure.status, "calibrated")
+        self.assertEqual(closure.marks, ["COMP_FOOD"])
+
+
 class MonthCloseGuardTest(unittest.TestCase):
     """В.1.2: страж полноты месяца (§6.6, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту)).
 

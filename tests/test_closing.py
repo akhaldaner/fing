@@ -139,6 +139,26 @@ class CloseMonthCommandTest(unittest.TestCase):
         self.assertTrue(unchanged)
         self.assertIn("Закрывать нечего", out)
 
+    def test_provisional_component_has_low_confidence_in_plan(self):
+        """D-065 (provisional входит в L_fact): оценочный компонент помечен в отчете."""
+        text = source().replace(
+            "| A-20261110-01|2026-11-10|-|REG|syn|Еда|100.00| | |800.00| | | |",
+            (
+                "| A-20261110-01|2026-11-10|-|STOCK|syn|Еда|3000.00|30d|"
+                "2026-11-10|800.00| | |закупка [provisional-period]|"
+            ),
+        )
+
+        code, out, _unchanged = self._run(text)
+
+        self.assertEqual(code, 0)
+        self.assertTrue(
+            any(
+                "Еда" in line and "low-confidence" in line for line in out.splitlines()
+            ),
+            out,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
