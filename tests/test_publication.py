@@ -155,7 +155,7 @@ class PublishContractTest(unittest.TestCase):
         output = stream.getvalue()
         success_text = getattr(messages, "PUBLISH_OK", "публикация успешна")
         self.assertEqual(result, 1)
-        self.assertIn(messages.ARITH_FAIL, output)
+        self.assertIn(messages.ARITH_FAIL_AFTER_WRITE, output)
         self.assertNotIn(success_text, output)
 
 

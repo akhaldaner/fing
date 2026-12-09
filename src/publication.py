@@ -40,7 +40,7 @@ def publish(root):
     open_d = confirm.read_open_d(root)
     ctx = dashboard.gather(model, journal, calendar_rows, credits_rows, open_d)
     if not ctx["passed"]:
-        print(messages.ARITH_FAIL)
+        print(messages.ARITH_FAIL_AFTER_WRITE)
         return 1
     print(messages.PUBLISH_OK)
     return 0

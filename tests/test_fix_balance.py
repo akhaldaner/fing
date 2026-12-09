@@ -1,14 +1,18 @@
 """Г.8: команда «поправь» - точечная правка остатка кредита."""
 
 import io
+import sys
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-import confirm
-import update
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+import confirm  # noqa: E402  (импорт ниже sys.path - норма для тестов)
+import update  # noqa: E402  (импорт ниже sys.path - норма для тестов)
 
 DATA = """## 2. CREDITS
 
@@ -41,14 +45,21 @@ class FixBalanceTest(unittest.TestCase):
         out = io.StringIO()
         with mock.patch("builtins.input", side_effect=inputs), mock.patch.object(
             confirm, "convert_and_validate", return_value=0
-        ), redirect_stdout(out):
+        ), mock.patch(
+            "publication.publish", return_value=0
+        ) as publish, redirect_stdout(
+            out
+        ):
             code = update._run_fix_balance(self.root)
+        self.publish = publish
         text = (self.root / "data" / "user_data.md").read_text(encoding="utf-8")
         return code, out.getvalue(), text
 
     def test_happy_path(self):
+        """D-073 (публикация после любой пишущей команды): правка остатка публикует данные."""
         code, out, text = self._run(["1", "1234,5"])
         self.assertEqual(code, 0)
+        self.publish.assert_called_once_with(self.root)
         self.assertIn("| 1 в очереди | 1234.50 |", text)
         self.assertIn("DebtFreshness | STALE", text)
         self.assertIn("Принято", out)
@@ -73,3 +84,29 @@ class FixBalanceTest(unittest.TestCase):
         code, out, text = self._run(["1", "много", "77"])
         self.assertIn("| 1 в очереди | 77.00 |", text)
         self.assertIn("Введите сумму остатка по банку", out)
+
+
+class UpdatePublishSeamTest(unittest.TestCase):
+    """D-073 (публикация после любой пишущей команды): обновление делегирует публикацию."""
+
+    def test_publish_writes_and_delegates(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "user_data.md"
+            src.write_text("старая строка\n", encoding="utf-8")
+
+            with mock.patch(
+                "publication.publish", return_value=0
+            ) as publish, redirect_stdout(io.StringIO()):
+                rc = update._publish(root, src, ["новая строка"])
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(
+                src.read_text(encoding="utf-8"),
+                "новая строка\n",
+            )
+            publish.assert_called_once_with(root)
+
+
+if __name__ == "__main__":
+    unittest.main()

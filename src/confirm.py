@@ -240,8 +240,18 @@ def ask_cash_check(balance):
     }
 
 
+def _publish(root):
+    """Опубликовать свежие данные после записи (D-073 (публикация после любой пишущей команды))."""
+    # Отложенный импорт - разрыв цикла: publication импортирует confirm
+    # напрямую и через dashboard. Единственное разрешенное место такого
+    # импорта; второй случай требует выноса примитивов, а не обертки.
+    import publication
+
+    return publication.publish(root)
+
+
 def run(root):
-    """Дописать CONF-строку за сегодня, затем конвертировать и проверить."""
+    """Дописать CONF-строку за сегодня, затем опубликовать свежие данные."""
     src = root / "data" / SOURCE_NAME
     if not src.exists():
         print(messages.SOURCE_NOT_FOUND)
@@ -296,8 +306,8 @@ def run(root):
         )
     )
 
-    # цепочка: исходник -> convert_user.py -> validate.py
-    return convert_and_validate(root)
+    # финальный шаг - общая публикация: конвертация, валидация, свежий прогноз
+    return _publish(root)
 
 
 def read_open_d(root):
@@ -442,4 +452,4 @@ def run_problems(root):
         return 1
     storage.write_atomic(src, updated)
     print(messages.PROBLEM_CLOSED.format(id=rid, status=status))
-    return convert_and_validate(root)
+    return _publish(root)

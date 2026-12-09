@@ -145,12 +145,13 @@ class PrepayGateTest(unittest.TestCase):
             prepay.dashboard, "max_prepay_possible", return_value=Decimal("20000")
         ), mock.patch.object(
             prepay.entry, "ask_amount", return_value=Decimal(amount)
-        ), mock.patch.object(
-            prepay.confirm, "convert_and_validate", return_value=0
-        ), contextlib.redirect_stdout(
+        ), mock.patch(
+            "publication.publish", return_value=0
+        ) as publish, contextlib.redirect_stdout(
             out
         ):
             code = prepay.run(self.root)
+        self.publish = publish
         return code, out.getvalue(), self.src.read_bytes() == before
 
     def test_refuses_unconfirmed_and_keeps_file(self):
@@ -167,6 +168,7 @@ class PrepayGateTest(unittest.TestCase):
         self.assertIn("2 в очереди", out)
 
     def test_writes_when_all_confirmed(self):
+        """D-073 (публикация после любой пишущей команды): досрочка публикует данные."""
         lines = (
             JOURNAL
             + CREDITS
@@ -181,6 +183,7 @@ class PrepayGateTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertFalse(unchanged)
         self.assertIn("STALE", self.src.read_text(encoding="utf-8"))
+        self.publish.assert_called_once_with(self.root)
 
 
 class FirstSnapshotTest(unittest.TestCase):
@@ -213,8 +216,8 @@ class FirstSnapshotTest(unittest.TestCase):
         src.write_text("\n".join(lines) + "\n", encoding="utf-8")
         with mock.patch(
             "builtins.input", side_effect=["", "8000", "", "5000", "", "1"]
-        ), mock.patch.object(
-            update.confirm, "convert_and_validate", return_value=0
+        ), mock.patch(
+            "publication.publish", return_value=0
         ), contextlib.redirect_stdout(
             io.StringIO()
         ):

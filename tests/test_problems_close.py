@@ -81,8 +81,8 @@ class RunProblemsTest(unittest.TestCase):
         self.src.write_text("\n".join(lines) + "\n", encoding="utf-8")
         before = self.src.read_bytes()
         out = io.StringIO()
-        with mock.patch("builtins.input", side_effect=inputs), mock.patch.object(
-            confirm, "convert_and_validate", return_value=0
+        with mock.patch("builtins.input", side_effect=inputs), mock.patch(
+            "publication.publish", return_value=0
         ), contextlib.redirect_stdout(out):
             code = confirm.run_problems(self.root)
         return code, out.getvalue(), self.src.read_bytes() == before

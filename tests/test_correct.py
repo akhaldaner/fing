@@ -3,6 +3,7 @@
 import contextlib
 import io
 import sys
+import tempfile
 import unittest
 from decimal import Decimal
 from pathlib import Path
@@ -239,9 +240,11 @@ class CorrectionGuardsTest(unittest.TestCase):
         rev_line = correct.reverse_line(confirm.fields(orig_line), "SYN-C1")
         rows = [orig_line, rev_line]
         src = MagicMock()
-        with patch.object(correct, "_load", return_value=(src, (rows, rows))), \
-                patch.object(correct, "_publish", return_value=0), \
-                patch("builtins.input", return_value="SYN-001"):
+        with patch.object(
+            correct, "_load", return_value=(src, (rows, rows))
+        ), patch.object(correct, "_publish", return_value=0), patch(
+            "builtins.input", return_value="SYN-001"
+        ):
             rc = correct.run_fix(ROOT)
         self.assertEqual(rc, 1)
 
@@ -261,12 +264,52 @@ class CorrectionGuardsTest(unittest.TestCase):
         rev_line = correct.reverse_line(confirm.fields(orig_line), "SYN-C1")
         rows = [orig_line, rev_line]
         src = MagicMock()
-        with patch.object(correct, "_load", return_value=(src, (rows, rows))), \
-                patch.object(correct, "_publish", return_value=0), \
-                patch.object(correct.cli, "choose", return_value=0), \
-                patch("builtins.input", return_value="SYN-001"):
+        with patch.object(
+            correct, "_load", return_value=(src, (rows, rows))
+        ), patch.object(correct, "_publish", return_value=0), patch.object(
+            correct.cli, "choose", return_value=0
+        ), patch(
+            "builtins.input", return_value="SYN-001"
+        ):
             rc = correct.run_reclass(ROOT)
         self.assertEqual(rc, 1)
+
+
+class PublishSeamTest(unittest.TestCase):
+    """D-073 (публикация после любой пишущей команды): исправление делегирует публикацию."""
+
+    def test_publish_delegates_to_publication(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "user_data.md"
+            src.write_text(
+                "## 1. JOURNAL\n"
+                "| A-20270110-01 | 2027-01-10 | - | REG | synfood | Еда "
+                "| 1500.00 |  |  | 10000.00 |  |  | покупка |\n"
+                "## 2. CREDITS\n",
+                encoding="utf-8",
+            )
+            lines = src.read_text(encoding="utf-8").splitlines()
+            rows = confirm.journal_rows(lines)
+            new_line = entry.build_line(
+                row_id="A-20270110-02",
+                day="2027-01-10",
+                sign="+",
+                op_type="REG",
+                category="synfood",
+                eff_category="Еда",
+                amount=Decimal("1500.00"),
+                ref="A-20270110-01",
+                comment="отмена ошибочной записи",
+            )
+
+            with patch.object(confirm, "convert_and_validate", return_value=0), patch(
+                "publication.publish", return_value=0
+            ) as publish, contextlib.redirect_stdout(io.StringIO()):
+                rc = correct._publish(root, src, lines, rows, [new_line])
+
+        self.assertEqual(rc, 0)
+        publish.assert_called_once_with(root)
 
 
 if __name__ == "__main__":

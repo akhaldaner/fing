@@ -4,8 +4,8 @@
 фактического списания живет только здесь (§9.4); факт потом закрывает план
 через 'исполнено' (Б.4). Строка дописывается в блок ## 3. файла
 data/user_data.md; удаление допустимо только пока событие не исполнено
-(CONSUMED - доказательство с JournalRef, страж). Публикация - цепочка
-convert -> validate (confirm); руками файл не правим (D-005 (user_data.md правит CLI)).
+(CONSUMED - доказательство с JournalRef, страж). Публикация после записи
+общая; руками файл не правим (D-005 (user_data.md правит CLI)).
 
 Чистые функции (D-008 (чистые функции)): resolve_calendar_type, resolve_lifecycle,
 resolve_flag, build_calendar_line, is_deletable, calendar_rows -
@@ -24,6 +24,7 @@ import confirm
 import debt
 import entry
 import messages
+import publication
 import storage
 from dates import data_as_of_date
 
@@ -556,6 +557,11 @@ def ask_flag(typ, lifecycle):
     return cli.choose(menu, default=0)
 
 
+def _publish(root):
+    """Опубликовать свежие данные после записи."""
+    return publication.publish(root)
+
+
 def run_plan(root):
     """Дописать событие в CALENDAR, затем convert -> validate."""
     src = root / "data" / SOURCE_NAME
@@ -626,7 +632,7 @@ def run_plan(root):
     storage.write_atomic(src, lines)
     print(messages.PLAN_ADDED)
     print(f"  {new_line.strip()}")
-    return confirm.convert_and_validate(root)
+    return _publish(root)
 
 
 PLAN_DELETE_CONFIRM_MENU = [
@@ -675,7 +681,7 @@ def run_delete(root):
     storage.write_atomic(src, lines)
     print(messages.PLAN_DELETED)
     print(f"  {victim.strip()}")
-    return confirm.convert_and_validate(root)
+    return _publish(root)
 
 
 def ask_edit_date():
@@ -815,7 +821,7 @@ def run_edit(root):
     storage.write_atomic(src, lines)
     print(messages.EDIT_DONE)
     print("  " + build_calendar_line(*current).strip())
-    return confirm.convert_and_validate(root)
+    return _publish(root)
 
 
 def resolve_fact_amount(raw, plan_amount):
@@ -973,4 +979,4 @@ def run_consume(root):
     print(f"  {consumed.strip()}")
     if is_debt:
         print(messages.DEBT_NOW_STALE)
-    return confirm.convert_and_validate(root)
+    return _publish(root)

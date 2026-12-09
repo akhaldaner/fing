@@ -6,7 +6,7 @@
 для закупки дополнительно спрашиваются период (21d/12m) и дата начала.
 ESSENT/ONEOFF - свободный текст; INFO: Amount=0, баланс не меняется,
 новое значение бонусного счета - в колонку Cashback (§9.2).
-Строка дописывается в data/user_data.md, затем convert -> validate.
+Строка дописывается в data/user_data.md, затем данные публикуются.
 
 Фаза А.1: сборка строки вынесена в чистые функции build_line / next_balance /
 parse_econ_date - их покрывают тесты tests/test_entry.py. Поведение CLI
@@ -21,6 +21,7 @@ import cli
 import confirm
 import consumption
 import messages
+import publication
 import storage
 
 SOURCE_NAME = "user_data.md"
@@ -239,7 +240,7 @@ def ask_comment():
 
 
 def append_and_publish(root, src, lines, rows, new_line):
-    """Дописать строку в исходник и прогнать цепочку convert -> validate.
+    """Дописать строку в исходник и опубликовать свежие данные.
 
     Сегодняшний CONF ('операций не было') реальная запись заменяет (Б.10):
     новая операция опровергает подтверждение их отсутствия. Цепочка балансов
@@ -256,7 +257,7 @@ def append_and_publish(root, src, lines, rows, new_line):
     storage.write_atomic(src, lines)
     print(messages.ENTRY_ADDED)
     print(f"  {new_line.strip()}")
-    return confirm.convert_and_validate(root)
+    return publication.publish(root)
 
 
 def run(root):

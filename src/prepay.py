@@ -19,6 +19,7 @@ import dashboard
 import debt
 import entry
 import messages
+import publication
 import storage
 
 SOURCE_NAME = "user_data.md"
@@ -186,4 +187,4 @@ def run(root):
     print(messages.PREPAY_ADDED)
     print(f"  {fact.strip()}")
     print(messages.DEBT_NOW_STALE)
-    return confirm.convert_and_validate(root)
+    return publication.publish(root)

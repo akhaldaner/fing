@@ -7,8 +7,8 @@
 - перекласс: RECLASS - Sign пустой, Amount 0.00, новый EffCategory,
   пустой Balance; последний RECLASS на строку побеждает (§9.7).
 
-Исправлять можно только исходные операции (Ref пуст). Публикация - та же
-цепочка convert -> validate, что у 'записи'. Сборка строк - чистые
+Исправлять можно только исходные операции (Ref пуст). Публикация общая
+с 'записью'. Сборка строк - чистые
 функции (reverse_line/corrected_line/reclass_line), диалог - на краях.
 """
 
@@ -21,6 +21,7 @@ import confirm
 import consumption
 import entry
 import messages
+import publication
 import storage
 
 SOURCE_NAME = "user_data.md"
@@ -138,14 +139,14 @@ def has_correction(rows, rid):
 
 
 def _publish(root, src, lines, rows, new_lines):
-    """Дописать строки после последней записи журнала, затем convert+validate."""
+    """Дописать строки после последней записи журнала, затем опубликовать."""
     anchor = lines.index(rows[-1]) + 1
     for offset, new_line in enumerate(new_lines):
         lines.insert(anchor + offset, new_line)
     storage.write_atomic(src, lines)
     for new_line in new_lines:
         print(f"  {new_line.strip()}")
-    return confirm.convert_and_validate(root)
+    return publication.publish(root)
 
 
 def _load(root):

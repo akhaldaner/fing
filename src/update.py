@@ -15,6 +15,7 @@ import confirm
 import debt
 import messages
 import plan
+import publication
 import storage
 from dashboard import fmt, money
 
@@ -109,6 +110,12 @@ def _apply_updates(lines, updates):
     return result
 
 
+def _publish(root, src, lines):
+    """Записать исходник неделимо, затем опубликовать свежие данные."""
+    storage.write_atomic(src, lines)
+    return publication.publish(root)
+
+
 def _review_updates(updates):
     """экран сверки: показать введенное и дать исправить до записи.
 
@@ -201,8 +208,7 @@ def _run_update(root):
         # первый снимок тоже подтверждает остатки по кредитам (§8.3):
         # без §4.5 досрочка осталась бы разрешена без per-loan payoff
         lines2 = debt.payoff_confirmations_edit(lines2, snap)
-        storage.write_atomic(src, lines2)
-        return confirm.convert_and_validate(root)
+        return _publish(root, src, lines2)
 
     estimate = debt.estimate_interest(lines, prev_as_of, snap)
     interest = _ask_money(
@@ -356,8 +362,7 @@ def _run_update(root):
             )
         )
 
-    storage.write_atomic(src, lines2)
-    return confirm.convert_and_validate(root)
+    return _publish(root, src, lines2)
 
 
 def _run_fix_balance(root):
@@ -399,7 +404,7 @@ def _run_fix_balance(root):
     lines = debt.set_freshness(lines, "STALE")
     storage.write_atomic(src, lines)
     print(messages.UPDATE_ACCEPTED.format(value=fmt(money(new_balance))))
-    return confirm.convert_and_validate(root)
+    return publication.publish(root)
 
 
 def run_fix_balance(root):

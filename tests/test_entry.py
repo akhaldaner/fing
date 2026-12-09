@@ -2,6 +2,7 @@
 
 import io
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from datetime import date
@@ -225,6 +226,42 @@ class AskCategoryTest(unittest.TestCase):
 
     def test_zero_cancels(self):
         self.assertIsNone(self._ask(["0"]))
+
+
+class AppendAndPublishSeamTest(unittest.TestCase):
+    """D-073 (публикация после любой пишущей команды): запись делегирует публикацию."""
+
+    def test_append_and_publish_delegates_to_publication(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "user_data.md"
+            src.write_text(
+                "## 1. JOURNAL\n"
+                "| A-20270110-01 | 2027-01-10 | - | REG | synfood | Еда "
+                "| 1500.00 |  |  | 98500.00 |  |  | факт |\n"
+                "## 2. CREDITS\n",
+                encoding="utf-8",
+            )
+            lines = src.read_text(encoding="utf-8").splitlines()
+            rows = confirm.journal_rows(lines)
+            new_line = entry.build_line(
+                row_id="A-20270110-02",
+                day="2027-01-10",
+                sign="-",
+                op_type="REG",
+                category="synfood",
+                eff_category="Еда",
+                amount=Decimal("100.00"),
+                balance="98400.00",
+            )
+
+            with mock.patch("confirm.convert_and_validate", return_value=0), mock.patch(
+                "publication.publish", return_value=0
+            ) as publish, redirect_stdout(io.StringIO()):
+                rc = entry.append_and_publish(root, src, lines, rows, new_line)
+
+        self.assertEqual(rc, 0)
+        publish.assert_called_once_with(root)
 
 
 if __name__ == "__main__":

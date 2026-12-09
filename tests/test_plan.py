@@ -4,6 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 from datetime import date
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -596,6 +597,18 @@ class BuildPlanLineTest(unittest.TestCase):
             "2026-12-01", "Зарплата", "36457.00", "INCOME", "CONFIRMED"
         )
         self.assertIn("| 36457.00 |", line)
+
+
+class PlanPublishSeamTest(unittest.TestCase):
+    """D-073 (публикация после любой пишущей команды): план делегирует публикацию."""
+
+    def test_publish_delegates(self):
+        root = object()
+        with mock.patch("publication.publish", return_value=0) as publish:
+            rc = plan._publish(root)
+
+        self.assertEqual(rc, 0)
+        publish.assert_called_once_with(root)
 
 
 if __name__ == "__main__":
