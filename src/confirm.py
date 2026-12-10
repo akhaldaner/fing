@@ -15,6 +15,8 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 import cli
+import convert_user
+import dates
 import messages
 import source_tables
 import storage
@@ -208,11 +210,40 @@ def open_d_records(lines):
     return records
 
 
-def ask_cash_check(balance):
+DEFAULT_CASH_ROUNDING = Decimal("1.00")
+DEFAULT_CASH_SOFT_MAX = Decimal("15.00")
+DEFAULT_CASH_MEDIUM_MAX = Decimal("50.00")
+
+
+def _cash_thresholds(model):
+    """Пороги полос §9.6 из MODEL; пустой или мусорный ключ - дефолт."""
+    model = model or {}
+
+    def pick(key, default):
+        raw = (model.get(key) or "").strip()
+        if not raw:
+            return default
+        try:
+            return Decimal(raw.replace(",", ".").replace(" ", ""))
+        except InvalidOperation:
+            return default
+
+    return {
+        "rounding": pick("discrepancy_rounding", DEFAULT_CASH_ROUNDING),
+        "soft_max": pick("discrepancy_soft_max", DEFAULT_CASH_SOFT_MAX),
+        "medium_max": pick("discrepancy_medium_max", DEFAULT_CASH_MEDIUM_MAX),
+    }
+
+
+def ask_cash_check(balance, model=None):
     """Сверка кассы с банком (D-055 (сверка кассы с банком)): спросить
-    остаток по банку и сравнить с вычисленным. Enter - пропуск;
-    расхождение больше 10 ₽ - вернуть находку слоя D, иначе None.
-    Печатает результат; не пишет файл - райтер у вызывающей команды."""
+    остаток по банку и сравнить с вычисленным. Enter - пропуск.
+    Полосы §9.6 по порогам MODEL: не больше rounding - округление;
+    не больше soft_max - мягкое, без записи; не больше medium_max - находка
+    MEDIUM; выше - HIGH, открытая HIGH замораживает P1. Печатает результат;
+    не пишет файл - райтер у вызывающей команды.
+    """
+    thresholds = _cash_thresholds(model)
     raw = input(messages.BANK_BALANCE_PROMPT).strip()
     if not raw:
         return None
@@ -222,23 +253,32 @@ def ask_cash_check(balance):
         return None
     calc = Decimal(balance)
     diff = bank - calc
-    if abs(diff) <= Decimal("10.00"):
-        print(messages.BANK_MATCH)
-        return None
     shown = diff.copy_abs().quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if abs(diff) <= thresholds["rounding"]:
+        print(
+            messages.BANK_ROUNDING.format(diff=shown, rounding=thresholds["rounding"])
+        )
+        return None
+    if abs(diff) <= thresholds["soft_max"]:
+        print(
+            messages.BANK_SOFT.format(
+                diff=shown,
+                rounding=thresholds["rounding"],
+                soft=thresholds["soft_max"],
+            )
+        )
+        return None
     print(messages.BANK_MISMATCH.format(calc=balance, bank=bank, diff=shown))
+    severity = "MEDIUM" if abs(diff) <= thresholds["medium_max"] else "HIGH"
     return {
         "Opened": date.today().isoformat(),
         "Event": (
             f"cash-check; computed={balance}; bank={bank}; " f"difference={shown}"
         ),
         "Class": "CASH",
-        "Severity": "MEDIUM",
+        "Severity": severity,
         "Status": "OPEN",
-        "Action": (
-            "проверить последние записи: [исправь] при опечатке, "
-            "[запись] при забытом расходе"
-        ),
+        "Action": messages.BANK_ACTION,
         "Due": "",
         "Resolution": "",
     }
@@ -261,12 +301,24 @@ def run(root):
         print(messages.SOURCE_NOT_FOUND)
         return 1
 
-    lines = src.read_text(encoding="utf-8").splitlines()
+    text = src.read_text(encoding="utf-8")
+    lines = text.splitlines()
     rows = journal_rows(lines)
+    if not rows:
+        print(messages.JOURNAL_EMPTY)
+        return 1
     today = date.today()
 
-    last = fields(rows[-1])
-    last_date = date.fromisoformat(last[1])  # колонка Date - вторая
+    balance_rows = [
+        {"id": fields(r)[0], "date": fields(r)[1], "balance": fields(r)[9]}
+        for r in rows
+    ]
+    latest = dates.latest_balance_row(balance_rows)
+    if latest is None:
+        print(messages.JOURNAL_EMPTY)
+        return 1
+    balance = latest["balance"]
+    last_date = date.fromisoformat(latest["date"])
     if last_date >= today:
         print(messages.NOTHING_TO_CONFIRM)
         return 1
@@ -276,19 +328,15 @@ def run(root):
         print(messages.ALREADY_CONFIRMED.format(row_id=row_id))
         return 1
 
-    # последний непустой баланс - как dates.latest_balance_row (R-DEF-01)
-    balance = ""
-    for r in rows:
-        b = fields(r)[9]  # колонка Balance - десятая
-        if b:
-            balance = b
+    journal, _cal, _cred, params, rollforward, _open_d = convert_user.parse_user_data(
+        text
+    )
+    model = convert_user.build_model_json(params, rollforward)
 
-    # сверка кассы с банком (D-055 (сверка кассы с банком)): необязательный контроль арифметики
-    # журнала. Enter - пропуск; расхождение > 10 ₽ - находка в слое D.
+    # сверка кассы с банком (D-055 (сверка кассы с банком)): необязательный контроль
+    # арифметики журнала. Enter - пропуск; полосы §9.6 - из MODEL.
     # Общая функция: тот же контроль после «записи» (D-055 (сверка кассы с банком)).
-    d_record = None
-    if balance:
-        d_record = ask_cash_check(balance)
+    d_record = ask_cash_check(balance, model)
     from_day = (last_date + timedelta(days=1)).isoformat()
     today_s = today.isoformat()
     new_line = (
