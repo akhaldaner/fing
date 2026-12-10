@@ -93,6 +93,9 @@ KNOWN_MODEL_KEYS = {
         "prepay_day",
         "min_meaningful_prepay",
         "min_cash_required",
+        # D-075 (накопление мягких расхождений): счетчик сверки кассы.
+        "discrepancy_soft_month",
+        "discrepancy_soft_accumulated",
     ),
     SECTION_ROLLFORWARD: (
         "DebtPreviousBalance",

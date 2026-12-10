@@ -352,9 +352,9 @@ def run(root):
         # Валидация находки - автоподготовкой следующей команды (Г.1.9).
         cells = confirm.fields(new_line)
         if len(cells) > 9 and cells[9]:
-            d_record = confirm.ask_cash_check(cells[9], model)
-            if d_record is not None:
+            d_record, soft_delta = confirm.ask_cash_check(cells[9], model)
+            if d_record is not None or soft_delta is not None:
                 lines2 = src.read_text(encoding="utf-8").splitlines()
-                lines2 = confirm.add_d_record(lines2, d_record)
+                lines2 = confirm.apply_cash_result(lines2, d_record, soft_delta, model)
                 storage.write_atomic(src, lines2)
     return code

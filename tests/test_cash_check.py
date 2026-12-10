@@ -1,10 +1,12 @@
 """Сверка кассы с банком (§9.6): полосы по MODEL, формулировки, границы."""
 
 import contextlib
+from decimal import Decimal
 import io
 import sys
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -21,7 +23,7 @@ def check(balance, bank, model=None):
     with mock.patch("builtins.input", return_value=bank), contextlib.redirect_stdout(
         out
     ):
-        record = confirm.ask_cash_check(balance, **kwargs)
+        record, _delta = confirm.ask_cash_check(balance, **kwargs)
     return record, out.getvalue()
 
 
@@ -111,6 +113,96 @@ class ConfirmRunEmptyJournalTest(unittest.TestCase):
                 code = confirm.run(root)
         self.assertEqual(code, 1)
         self.assertIn("Журнал пуст", out.getvalue())
+
+
+class SoftAccumulationTest(unittest.TestCase):
+    """Накопление мягких расхождений: счетчик в MODEL, эскалация, обнуление."""
+
+    def _today_month(self):
+        return date.today().strftime("%Y-%m")
+
+    def _prev_month(self):
+        first = date.today().replace(day=1)
+        return (first - timedelta(days=1)).strftime("%Y-%m")
+
+    def test_crossing_soft_limit_escalates(self):
+        model = {
+            "discrepancy_soft_month": self._today_month(),
+            "discrepancy_soft_accumulated": "12.00",
+        }
+        out = io.StringIO()
+        with mock.patch(
+            "builtins.input", return_value="1005.00"
+        ), contextlib.redirect_stdout(out):
+            record, delta = confirm.ask_cash_check("1000.00", model)
+        self.assertIsNotNone(record)
+        self.assertEqual(record["Severity"], "MEDIUM")
+        self.assertIn("accumulated=17.00", record["Event"])
+        self.assertEqual(delta, Decimal("-12.00"))
+
+    def test_soft_after_escalation_adds_only(self):
+        model = {
+            "discrepancy_soft_month": self._today_month(),
+            "discrepancy_soft_accumulated": "0.00",
+        }
+        out = io.StringIO()
+        with mock.patch(
+            "builtins.input", return_value="1005.00"
+        ), contextlib.redirect_stdout(out):
+            record, delta = confirm.ask_cash_check("1000.00", model)
+        self.assertIsNone(record)
+        self.assertEqual(delta, Decimal("5.00"))
+
+    def test_month_rollover_resets_counter(self):
+        model = {
+            "discrepancy_soft_month": self._prev_month(),
+            "discrepancy_soft_accumulated": "12.00",
+        }
+        out = io.StringIO()
+        with mock.patch(
+            "builtins.input", return_value="1003.00"
+        ), contextlib.redirect_stdout(out):
+            record, delta = confirm.ask_cash_check("1000.00", model)
+        self.assertIsNone(record)
+        self.assertEqual(delta, Decimal("3.00"))
+
+
+class CashWriteAtomicityTest(unittest.TestCase):
+    """Сбой записи не оставляет ни находку, ни приращение счетчика."""
+
+    def test_failed_write_leaves_file_untouched(self):
+        today = date.today()
+        prev = (today - timedelta(days=2)).isoformat()
+        text = "\n".join(
+            [
+                "## 1. JOURNAL",
+                "| ID|Date|Sign|Type|Category|EffCategory|Amount|Period|Start|Balance|Cashback|Ref|Comment|",
+                "| ---|---|---|---|---|---|---|---|---|---|---|---|---|",
+                f"| A-{prev.replace('-', '')}-01|{prev}|-|REG|food|Еда|100.00| | |1000.00| | | |",
+                "",
+                "## 4. MODEL",
+                "",
+                "### 4.1. Параметры",
+                "| Parameter|Value|",
+                "| ---|---|",
+                "| Currency|RUB|",
+                "",
+                "=== END USER DATA ===",
+                "",
+            ]
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "data").mkdir()
+            src = root / "data" / "user_data.md"
+            src.write_text(text, encoding="utf-8")
+            before = src.read_bytes()
+            with mock.patch("builtins.input", return_value="1012.00"), mock.patch(
+                "confirm.storage.write_atomic", side_effect=OSError("disk full")
+            ):
+                with self.assertRaises(OSError):
+                    confirm.run(root)
+            self.assertEqual(src.read_bytes(), before)
 
 
 if __name__ == "__main__":

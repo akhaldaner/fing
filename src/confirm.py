@@ -236,21 +236,24 @@ def _cash_thresholds(model):
 
 
 def ask_cash_check(balance, model=None):
-    """Сверка кассы с банком (D-055 (сверка кассы с банком)): спросить
-    остаток по банку и сравнить с вычисленным. Enter - пропуск.
-    Полосы §9.6 по порогам MODEL: не больше rounding - округление;
-    не больше soft_max - мягкое, без записи; не больше medium_max - находка
-    MEDIUM; выше - HIGH, открытая HIGH замораживает P1. Печатает результат;
-    не пишет файл - райтер у вызывающей команды.
+    """Сверка кассы с банком: спросить остаток по банку и сравнить
+    с вычисленным. Enter - пропуск. Полосы §9.6 по порогам MODEL.
+    Мягкое расхождение копится в счетчике
+    (D-075 (накопление мягких расхождений)): пересечение soft_max
+    за месяц наблюдения - MEDIUM-запись с накопленной суммой, счетчик
+    обнуляется. Возвращает (находка, приращение): находка - запись
+    слоя D или None; приращение - Decimal с поправкой к счетчику
+    (None, если счетчик не трогаем). Печатает результат; файла не
+    касается: запись - одним write_atomic у вызывающей команды.
     """
     thresholds = _cash_thresholds(model)
     raw = input(messages.BANK_BALANCE_PROMPT).strip()
     if not raw:
-        return None
+        return None, None
     bank = _parse_money(raw)
     if bank is None:
         print(messages.NOT_A_NUMBER.format(raw=raw))
-        return None
+        return None, None
     calc = Decimal(balance)
     diff = bank - calc
     shown = diff.copy_abs().quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -258,23 +261,33 @@ def ask_cash_check(balance, model=None):
         print(
             messages.BANK_ROUNDING.format(diff=shown, rounding=thresholds["rounding"])
         )
-        return None
+        return None, None
     if abs(diff) <= thresholds["soft_max"]:
+        total = _soft_counter_state(model) + shown
+        if total > thresholds["soft_max"]:
+            print(messages.BANK_MISMATCH.format(calc=balance, bank=bank, diff=shown))
+            record = _cash_record(balance, bank, shown, "MEDIUM")
+            record[
+                "Event"
+            ] += f"; accumulated={total}; soft_limit={thresholds['soft_max']}"
+            return record, _counter_delta(model, Decimal("0.00"))
         print(
             messages.BANK_SOFT.format(
-                diff=shown,
-                rounding=thresholds["rounding"],
-                soft=thresholds["soft_max"],
+                diff=shown, rounding=thresholds["rounding"], soft=thresholds["soft_max"]
             )
         )
-        return None
+        return None, _counter_delta(model, total)
     print(messages.BANK_MISMATCH.format(calc=balance, bank=bank, diff=shown))
-    severity = "MEDIUM" if abs(diff) <= thresholds["medium_max"] else "HIGH"
+    if abs(diff) <= thresholds["medium_max"]:
+        return _cash_record(balance, bank, shown, "MEDIUM"), None
+    return _cash_record(balance, bank, shown, "HIGH"), None
+
+
+def _cash_record(balance, bank, shown, severity):
+    """Находка сверки кассы: запись слоя D по §9.6."""
     return {
         "Opened": date.today().isoformat(),
-        "Event": (
-            f"cash-check; computed={balance}; bank={bank}; " f"difference={shown}"
-        ),
+        "Event": f"cash-check; computed={balance}; bank={bank}; difference={shown}",
         "Class": "CASH",
         "Severity": severity,
         "Status": "OPEN",
@@ -282,6 +295,51 @@ def ask_cash_check(balance, model=None):
         "Due": "",
         "Resolution": "",
     }
+
+
+def _soft_counter_state(model):
+    """Счетчик мягких расхождений из MODEL: сумма за месяц наблюдения.
+    Ключа нет или месяц не совпадает с текущим - сумма нулевая."""
+    model = model or {}
+    month = (model.get("discrepancy_soft_month") or "").strip()
+    raw = (model.get("discrepancy_soft_accumulated") or "").strip()
+    total = Decimal("0.00")
+    if month == date.today().strftime("%Y-%m") and raw:
+        try:
+            total = Decimal(raw.replace(",", ".").replace(" ", ""))
+        except InvalidOperation:
+            total = Decimal("0.00")
+    return total
+
+
+def _counter_delta(model, new_value):
+    """Поправка к счетчику, приводящая его к new_value: новое минус текущее."""
+    return new_value - _soft_counter_state(model)
+
+
+def apply_cash_result(lines, d_record, soft_delta, model):
+    """Применить результат сверки к строкам исходника одной правкой:
+    находка - в слой D, приращение - в счетчик MODEL. Чистая функция;
+    вызывающая команда пишет результат одним storage.write_atomic."""
+    if d_record is not None:
+        lines = add_d_record(lines, d_record)
+    if soft_delta is not None:
+        accumulated = (_soft_counter_state(model) + soft_delta).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        lines = source_tables.update_fields(
+            lines,
+            source_tables.SECTION_PARAMETERS,
+            "discrepancy_soft_month",
+            {"Value": date.today().strftime("%Y-%m")},
+        )
+        lines = source_tables.update_fields(
+            lines,
+            source_tables.SECTION_PARAMETERS,
+            "discrepancy_soft_accumulated",
+            {"Value": str(accumulated)},
+        )
+    return lines
 
 
 def _publish(root):
@@ -336,7 +394,7 @@ def run(root):
     # сверка кассы с банком (D-055 (сверка кассы с банком)): необязательный контроль
     # арифметики журнала. Enter - пропуск; полосы §9.6 - из MODEL.
     # Общая функция: тот же контроль после «записи» (D-055 (сверка кассы с банком)).
-    d_record = ask_cash_check(balance, model)
+    d_record, soft_delta = ask_cash_check(balance, model)
     from_day = (last_date + timedelta(days=1)).isoformat()
     today_s = today.isoformat()
     new_line = (
@@ -346,8 +404,7 @@ def run(root):
     )
 
     lines.insert(lines.index(rows[-1]) + 1, new_line)
-    if d_record is not None:
-        lines = add_d_record(lines, d_record)
+    lines = apply_cash_result(lines, d_record, soft_delta, model)
     storage.write_atomic(src, lines)
     print(messages.CONFIRMED_ADDED)
     print(
