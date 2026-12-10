@@ -162,6 +162,7 @@ def run_close_month(root):
                 ),
                 "Effect": effect,
             },
+            notify=print,
         )
     storage.write_atomic(src, lines)
     print(

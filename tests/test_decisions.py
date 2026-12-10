@@ -62,10 +62,15 @@ class DecisionWriterReaderTest(unittest.TestCase):
         )
         self.assertEqual(confirm.decision_records(got), [])
 
-    def test_missing_section_unchanged(self):
+    def test_missing_section_creates_canonically(self):
+        """Подблока нет - каноническое создание D-074 (создание подблоков
+        MODEL): запись обязана быть сделана, не потеряна."""
         lines = [l for l in LINES if not l.startswith("### 4.3")]
-        self.assertEqual(confirm.add_decision(lines, {"Area": "L_norm"}), lines)
-        self.assertEqual(confirm.decision_records(lines), [])
+        result = confirm.add_decision(lines, {"Area": "L_norm"})
+        records = confirm.decision_records(result)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["ID"], f"DD-{1:03d}")
+        self.assertEqual(records[0]["Area"], "L_norm")
 
     def test_input_unchanged(self):
         snapshot = LINES[:]

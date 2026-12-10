@@ -31,7 +31,10 @@ class ClosingUsesPublicationTest(unittest.TestCase):
     @mock.patch("closing._show_plan")
     @mock.patch("closing.cli.choose", return_value=True)
     @mock.patch("closing.debt.apply_edits", side_effect=lambda lines, edits: lines)
-    @mock.patch("closing.confirm.add_decision", side_effect=lambda lines, record: lines)
+    @mock.patch(
+        "closing.confirm.add_decision",
+        side_effect=lambda lines, record, notify=None: lines,
+    )
     @mock.patch("closing.storage.write_atomic", return_value=Path("backup"))
     def test_close_month_publishes_after_write(
         self,

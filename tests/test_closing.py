@@ -28,7 +28,7 @@ JOURNAL_ROWS = [
 ]
 
 
-def source(months="2026-09,2026-10", high=False):
+def source(months="2026-09,2026-10", high=False, decisions=True):
     lines = [
         "## 1. JOURNAL",
         "| ID|Date|Sign|Type|Category|EffCategory|Amount|Period|Start|Balance|Cashback|Ref|Comment|",
@@ -56,11 +56,14 @@ def source(months="2026-09,2026-10", high=False):
     ]
     if high:
         lines.append("| D-001|2026-12-01|расхождение|CASH|HIGH|OPEN|проверить|||")
+    if decisions:
+        lines += [
+            "",
+            "### 4.3. Решения модели",
+            "| ID|Area|Decision|Effect|",
+            "| ---|---|---|---|",
+        ]
     lines += [
-        "",
-        "### 4.3. Решения модели",
-        "| ID|Area|Decision|Effect|",
-        "| ---|---|---|---|",
         "",
         "=== END USER DATA ===",
     ]
@@ -112,6 +115,17 @@ class CloseMonthCommandTest(unittest.TestCase):
         )
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0]["Area"], "L_norm")
+        self.assertIn("2026-11", records[0]["Decision"])
+
+    def test_missing_decisions_section_keeps_delta(self):
+        """Файл без §4.3 легален (R-DATA-02): дельта обязана быть записана."""
+        code, out, _unchanged = self._run(source(decisions=False))
+        self.assertEqual(code, 0)
+        self.assertIn("Создан раздел", out)
+        records = confirm.decision_records(
+            self.src.read_text(encoding="utf-8").splitlines()
+        )
+        self.assertEqual(len(records), 1)
         self.assertIn("2026-11", records[0]["Decision"])
 
     def test_open_high_writes_nothing(self):

@@ -16,6 +16,7 @@ from pathlib import Path
 
 import cli
 import messages
+import source_tables
 import storage
 
 SOURCE_NAME = "user_data.md"
@@ -117,13 +118,16 @@ def add_d_record(lines, record):
     return _append_model_row(lines, "### 4.2", "D-", record)
 
 
-def add_decision(lines, record):
+def add_decision(lines, record, notify=None):
     """Писарь решений модели (### 4.3): дописать запись, номер присвоить самой.
     Решения модели не блокируют P1 (§9.5); в открытый слой не пишутся.
-    record - словарь {имя столбца: значение}; ID генерируется по шапке.
-    Подблока нет - исходник возвращается без изменений.
+    record - словарь {имя столбца: значение}; ID генерируется писарем.
+    Подблока нет - каноническое создание у единого писаря MODEL;
+    создание объявляется через notify один раз.
     """
-    return _append_model_row(lines, "### 4.3", "DD-", record)
+    return source_tables.append_record(
+        lines, source_tables.SECTION_DECISIONS, record, notify=notify
+    )
 
 
 def decision_records(lines):
