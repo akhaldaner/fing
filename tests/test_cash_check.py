@@ -219,5 +219,53 @@ class SoftCounterModelKeysTest(unittest.TestCase):
         self.assertEqual(model["discrepancy_soft_accumulated"], "12.00")
 
 
+class OpenLayerCreationLiveTest(unittest.TestCase):
+    """D-074 (создание подблоков MODEL): находка сверки кассы при
+    отсутствии §4.2 создает подблок канонически вместо молчаливой потери."""
+
+    def test_missing_open_layer_creates_section_with_record(self):
+        today = date.today()
+        prev = (today - timedelta(days=2)).isoformat()
+        text = "\n".join(
+            [
+                "## 1. JOURNAL",
+                "| ID|Date|Sign|Type|Category|EffCategory|Amount|Period|Start|Balance|Cashback|Ref|Comment|",
+                "| ---|---|---|---|---|---|---|---|---|---|---|---|---|",
+                f"| A-{prev.replace('-', '')}-01|{prev}|-|REG|food|Еда|100.00| | |1000.00| | | |",
+                "",
+                "## 4. MODEL",
+                "",
+                "### 4.1. Параметры",
+                "| Parameter|Value|",
+                "| ---|---|",
+                "| Currency|RUB|",
+                "| DebtAsOfDate|" + prev + "|",
+                "| L_norm|300.00|",
+                "| L_norm_food|150.00|",
+                "| L_norm_household|80.00|",
+                "| L_norm_health|40.00|",
+                "| L_norm_care|30.00|",
+                "",
+                "=== END USER DATA ===",
+                "",
+            ]
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "data").mkdir()
+            src = root / "data" / "user_data.md"
+            src.write_text(text, encoding="utf-8")
+            out = io.StringIO()
+            with mock.patch("builtins.input", return_value="1040.00"), mock.patch(
+                "confirm._publish", return_value=0
+            ), contextlib.redirect_stdout(out):
+                code = confirm.run(root)
+            self.assertEqual(code, 0)
+            result = src.read_text(encoding="utf-8")
+            self.assertIn("### 4.2", result)
+            self.assertIn("cash-check", result)
+            self.assertIn("Создан раздел", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

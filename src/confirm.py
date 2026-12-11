@@ -111,13 +111,13 @@ def _append_model_row(lines, section, prefix, record):
     return result
 
 
-def add_d_record(lines, record):
-    """Писарь слоя D (### 4.2): дописать запись, номер присвоить самой.
-    Столбцы берутся из шапки таблицы - формат договор спеки.
-    record - словарь {имя столбца: значение}; аудит-след кладется
-    целиком в одну ячейку (через '; ', без вертикальных черт).
-    """
-    return _append_model_row(lines, "### 4.2", "D-", record)
+def add_d_record(lines, record, notify=None):
+    """Дописать находку в слой D. Подблока нет - каноническое создание
+    у единого писаря (D-074 (создание подблоков MODEL)); создание
+    объявляется через notify один раз."""
+    return source_tables.append_record(
+        lines, source_tables.SECTION_OPEN_LAYER, record, notify=notify
+    )
 
 
 def add_decision(lines, record, notify=None):
@@ -322,7 +322,7 @@ def apply_cash_result(lines, d_record, soft_delta, model):
     находка - в слой D, приращение - в счетчик MODEL. Чистая функция;
     вызывающая команда пишет результат одним storage.write_atomic."""
     if d_record is not None:
-        lines = add_d_record(lines, d_record)
+        lines = add_d_record(lines, d_record, notify=print)
     if soft_delta is not None:
         accumulated = (_soft_counter_state(model) + soft_delta).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
