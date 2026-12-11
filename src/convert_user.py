@@ -83,6 +83,9 @@ PARAM_MAP = {
     "L_norm_health": "l_norm_health",
     "L_norm_care": "l_norm_care",
     "LnormCompletedFullMonths": "lnorm_completed_full_months",
+    # D-075 (накопление мягких расхождений): счетчик сверки кассы.
+    "discrepancy_soft_month": "discrepancy_soft_month",
+    "discrepancy_soft_accumulated": "discrepancy_soft_accumulated",
 }
 
 

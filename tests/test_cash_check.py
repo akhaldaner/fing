@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 import confirm  # noqa: E402
+import convert_user  # noqa: E402
 
 
 def check(balance, bank, model=None):
@@ -203,6 +204,19 @@ class CashWriteAtomicityTest(unittest.TestCase):
                 with self.assertRaises(OSError):
                     confirm.run(root)
             self.assertEqual(src.read_bytes(), before)
+
+
+class SoftCounterModelKeysTest(unittest.TestCase):
+    """D-075 (накопление мягких расхождений): ключи счетчика доезжают до model.json."""
+
+    def test_build_model_passes_counter_keys(self):
+        params = {
+            "discrepancy_soft_month": "2026-12",
+            "discrepancy_soft_accumulated": "12.00",
+        }
+        model = convert_user.build_model_json(params, {})
+        self.assertEqual(model["discrepancy_soft_month"], "2026-12")
+        self.assertEqual(model["discrepancy_soft_accumulated"], "12.00")
 
 
 if __name__ == "__main__":
