@@ -36,6 +36,7 @@ secrets.json
 
 # Личные данные и журнал — НЕ коммитить никогда
 data/*
+data_rehearsal*/
 !data/.gitkeep
 ЖУРНАЛ.md
 ПАКТ.md
