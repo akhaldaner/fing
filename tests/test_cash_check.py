@@ -68,6 +68,11 @@ class BandsTest(unittest.TestCase):
         self.assertIsNone(record)
         self.assertIn("округлен", out)
 
+    def test_soft_band_with_subkopeck_balance(self):
+        record, out = check("1000.006", "1001.01")
+        self.assertIsNone(record)
+        self.assertIn("Мягкое расхождение", out)
+
     def test_medium_band_is_medium_without_freeze(self):
         record, _out = check("1000.00", "1040.00")
         self.assertIsNotNone(record)
