@@ -15,7 +15,7 @@ parse_econ_date - их покрывают тесты tests/test_entry.py. Пов
 
 import json
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 import cli
 import confirm
@@ -169,6 +169,9 @@ def ask_amount(prompt):
     raw = input(prompt).strip().replace(",", ".")
     try:
         amount = Decimal(raw)
+        if not amount.is_finite():
+            raise InvalidOperation
+        amount = amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except InvalidOperation:
         print(messages.NOT_A_NUMBER.format(raw=raw))
         return None

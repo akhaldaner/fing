@@ -103,6 +103,26 @@ class NextBalanceTest(unittest.TestCase):
         )
 
 
+class AskAmountQuantizeTest(unittest.TestCase):
+    """Граница ввода: сумма квантуется до копеек (ROUND_HALF_UP)."""
+
+    def test_subkopeck_input_quantized_half_up(self):
+        with mock.patch("builtins.input", return_value="0.77777"):
+            got = entry.ask_amount("Сумма: ")
+        self.assertEqual(got, Decimal("0.78"))
+
+    def test_rounding_to_zero_refused(self):
+        with mock.patch("builtins.input", return_value="0.004"):
+            got = entry.ask_amount("Сумма: ")
+        self.assertIsNone(got)
+
+    def test_non_finite_amount_refused(self):
+        for raw in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(raw=raw), mock.patch("builtins.input", return_value=raw):
+                got = entry.ask_amount("Сумма: ")
+            self.assertIsNone(got)
+
+
 class ParseEconDateTest(unittest.TestCase):
     """Валидация экономической даты (подключится в А.2)."""
 

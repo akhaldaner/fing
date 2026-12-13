@@ -247,6 +247,9 @@ def ask_cash_check(balance, model=None):
     касается: запись - одним write_atomic у вызывающей команды.
     """
     thresholds = _cash_thresholds(model)
+    calc = Decimal(str(balance)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    shown_calc = f"{calc:,.2f}".replace(",", " ")
+    print(messages.BANK_CHECK_CONTEXT.format(calc=shown_calc))
     raw = input(messages.BANK_BALANCE_PROMPT).strip()
     if not raw:
         return None, None
@@ -254,7 +257,6 @@ def ask_cash_check(balance, model=None):
     if bank is None:
         print(messages.NOT_A_NUMBER.format(raw=raw))
         return None, None
-    calc = Decimal(balance)
     diff = bank - calc
     shown = diff.copy_abs().quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     if abs(diff) <= thresholds["rounding"]:

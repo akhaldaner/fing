@@ -45,8 +45,8 @@ class TableTest(unittest.TestCase):
         )
         self.assertEqual(len(lines), 4)  # шапка, разделитель, 2 записи
         money_col = lines[0].index("Сумма")
-        self.assertEqual(lines[2][money_col:money_col + 10], "1 234.50 ₽")
-        self.assertEqual(lines[3][money_col:money_col + 10], " −350.00 ₽")
+        self.assertEqual(lines[2][money_col : money_col + 10], "1 234.50 ₽")
+        self.assertEqual(lines[3][money_col : money_col + 10], " −350.00 ₽")
         self.assertTrue(lines[2].startswith("01.12.2026"))
 
     def test_narrow_window_card_mode(self):
@@ -147,6 +147,40 @@ class ViewsTest(unittest.TestCase):
         self.assertTrue(any("открыт" in line for line in lines))
 
 
+class RareNeutralLabelTest(unittest.TestCase):
+    """RARE в просмотре - нейтральная подпись, не утверждение о сервисе."""
+
+    def test_calendar_rare_label_is_neutral(self):
+        row = {
+            "date": "2026-12-05",
+            "event": "Химчистка",
+            "amount": "100",
+            "type": "RARE",
+            "lifecycle": "PLANNED",
+            "flag": "",
+            "comment": "",
+        }
+        lines = view.calendar_view([row], width=200)
+        joined = "\n".join(lines)
+        self.assertIn("редкое", joined)
+        self.assertNotIn("сервис", joined)
+
+    def test_journal_rare_label_is_neutral(self):
+        row = {
+            "date": "2026-12-05",
+            "type": "RARE",
+            "category": "Химчистка",
+            "sign": "-",
+            "amount": "100",
+            "balance": "",
+            "comment": "",
+        }
+        lines = view.journal_view([row], width=200)
+        joined = "\n".join(lines)
+        self.assertIn("редкое", joined)
+        self.assertNotIn("сервис", joined)
+
+
 class VocabularyGuardTest(unittest.TestCase):
     def test_view_covers_allowed_values(self):
         self.assertTrue(
@@ -188,19 +222,34 @@ class JournalServiceRowsTest(unittest.TestCase):
     def test_balance_confirmation_hidden_and_counted(self):
         rows = [
             {
-                "id": "SYN-1", "date": "2026-12-01", "sign": "-",
-                "type": "REG", "category": "synfood", "eff_category": "Еда",
-                "amount": "100.00", "period": "", "start": "",
-                "balance": "1 000.00", "cashback": "-", "ref": "",
+                "id": "SYN-1",
+                "date": "2026-12-01",
+                "sign": "-",
+                "type": "REG",
+                "category": "synfood",
+                "eff_category": "Еда",
+                "amount": "100.00",
+                "period": "",
+                "start": "",
+                "balance": "1 000.00",
+                "cashback": "-",
+                "ref": "",
                 "comment": "",
             },
             {
-                "id": "SYN-2", "date": "2026-12-01", "sign": "+",
-                "type": "INFO", "category": "balance_confirmation",
-                "eff_category": "", "amount": "0.00", "period": "",
-                "start": "", "balance": "1 000.00", "cashback": "-",
-                "ref": "", "comment": "NO_TRANSACTIONS_FROM=2026-12-01 "
-                "TO=2026-12-01",
+                "id": "SYN-2",
+                "date": "2026-12-01",
+                "sign": "+",
+                "type": "INFO",
+                "category": "balance_confirmation",
+                "eff_category": "",
+                "amount": "0.00",
+                "period": "",
+                "start": "",
+                "balance": "1 000.00",
+                "cashback": "-",
+                "ref": "",
+                "comment": "NO_TRANSACTIONS_FROM=2026-12-01 " "TO=2026-12-01",
             },
         ]
         lines = view.journal_view(rows, width=200)

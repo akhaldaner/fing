@@ -28,6 +28,27 @@ def check(balance, bank, model=None):
     return record, out.getvalue()
 
 
+class PromptContextTest(unittest.TestCase):
+    """До вопроса о банке показан расчетный остаток и смысл сверки."""
+
+    def test_cash_check_shows_computed_before_prompt(self):
+        out = io.StringIO()
+        seen = {}
+
+        def fake_input(_prompt):
+            seen["before"] = out.getvalue()
+            return ""
+
+        with mock.patch(
+            "builtins.input", side_effect=fake_input
+        ), contextlib.redirect_stdout(out):
+            confirm.ask_cash_check("1234.56")
+
+        before = seen["before"]
+        self.assertIn("расчетный остаток", before.lower())
+        self.assertRegex(before, r"1\s*234\.56")
+
+
 class BandsTest(unittest.TestCase):
     """Полосы §9.6; дефолты: rounding=1.00, soft=15.00, medium=50.00."""
 

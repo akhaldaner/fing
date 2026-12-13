@@ -297,6 +297,7 @@ MODEL_SECTION_CREATED = (
     "Создан раздел {heading} в user_data.md: добавлена таблица для записей программы."
 )
 BANK_BALANCE_PROMPT = "Остаток по банку сейчас [Enter - пропустить]: "
+BANK_CHECK_CONTEXT = "Сверка кассы: расчетный остаток {calc} ₽."
 BANK_ROUNDING = (
     "В пределах округления: расхождение {diff} ₽ не больше порога "
     "{rounding} ₽. Остаток подтвержден банком."
@@ -877,7 +878,7 @@ VIEW_CALENDAR_TYPE = {
     "DEBT": "кредит",
     "ONEOFF": "разовое",
     "STOCK": "закупка впрок",
-    "RARE": "сервис",
+    "RARE": "редкое потребление",
 }
 VIEW_JOURNAL_TYPE = {
     "REG": "расход",
@@ -886,7 +887,7 @@ VIEW_JOURNAL_TYPE = {
     "DEBT": "кредит",
     "ONEOFF": "разовое",
     "STOCK": "закупка впрок",
-    "RARE": "сервис",
+    "RARE": "редкое потребление",
     "INFO": "кэшбэк",
     "RECLASS": "перекласс",
 }
