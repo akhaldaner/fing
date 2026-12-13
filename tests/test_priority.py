@@ -140,3 +140,20 @@ class ApplyPayoffTest(unittest.TestCase):
         snapshot = CREDITS[:]
         debt.apply_payoff(CREDITS, Decimal("1000.00"))
         self.assertEqual(CREDITS, snapshot)
+
+    def test_apply_payoff_rounds_half_up(self):
+        """R-ARITH-02: страж правила, не воспроизведение боя.
+
+        Фикстура вне боевого формата: трехзнаковый остаток ни один путь
+        CLI не производит, входы всегда двузначные.
+        """
+        lines = "\n".join(
+            [
+                "## 2. CREDITS",
+                "| No | Balance | Payment | Rate | NextPaymentDate | EndDate | PrepayEffect | Status | Comment |",
+                "|---|---|---|---|---|---|---|---|---|",
+                "| кредит А | 100.015 | 10.00 | 12% | 2026-12-05 | 2028-01-01 | - | ACTIVE | x |",
+            ]
+        ).splitlines()
+        result, log = debt.apply_payoff(lines, Decimal("0.01"))
+        self.assertIn("| кредит А | 100.01 |", "\n".join(result))

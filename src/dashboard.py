@@ -18,7 +18,7 @@ TWOPLACES = Decimal("0.01")
 
 
 def money(value):
-    """Округление ТОЛЬКО для вывода: 2 знака, ROUND_HALF_UP (§6.9).
+    """Округление на границах ввода/вывода: 2 знака, ROUND_HALF_UP (§6.9).
 
     Возвращает Decimal: сумма остается суммой и проверяется вычислениями.
     Для печати оборачивается в fmt()."""
@@ -596,9 +596,7 @@ def quick_dashboard(ctx, model):
         prepay_status = messages.PREPAY_NO
     print(f"{messages.PREPAY_STATUS}: {prepay_status}")
     print(f"{messages.PREPAY_CORE_LIMIT}: {fmt(money(max_prepay))} ₽")
-    advice = blocker_advice(
-        gate, ctx["h_emergency"], ctx["horizon"], ctx["open_d"]
-    )
+    advice = blocker_advice(gate, ctx["h_emergency"], ctx["horizon"], ctx["open_d"])
     if advice:
         shown = advice
     elif max_prepay <= 0:
@@ -728,9 +726,7 @@ def full_report(ctx, model, problems=None):
     )
     print(f"  {messages.PREPAY_STATUS}: {prepay_status}")
     print(f"  {messages.PREPAY_CORE_LIMIT}: {fmt(money(max_prepay))} ₽")
-    advice = blocker_advice(
-        gate, ctx["h_emergency"], ctx["horizon"], ctx["open_d"]
-    )
+    advice = blocker_advice(gate, ctx["h_emergency"], ctx["horizon"], ctx["open_d"])
     if advice:
         print(f"  {messages.PREPAY_BLOCKER}: {advice}")
 

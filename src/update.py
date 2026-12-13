@@ -399,7 +399,7 @@ def _run_fix_balance(root):
         no=credit.no, balance=fmt(money(Decimal(credit.balance)))
     )
     value = _ask_money(prompt, messages.UPDATE_BALANCE_BAD)
-    new_balance = value.quantize(Decimal("0.01"))
+    new_balance = money(value)
     lines = debt.update_credit(lines, credit.no, balance=str(new_balance))
     lines = debt.set_freshness(lines, "STALE")
     storage.write_atomic(src, lines)

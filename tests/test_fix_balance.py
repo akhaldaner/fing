@@ -64,6 +64,12 @@ class FixBalanceTest(unittest.TestCase):
         self.assertIn("DebtFreshness | STALE", text)
         self.assertIn("Принято", out)
 
+    def test_fix_balance_rounds_half_up(self):
+        """R-ARITH-02: граница .505 квантуется вверх, а не к четному."""
+        code, out, text = self._run(["1", "1234.505"])
+        self.assertEqual(code, 0)
+        self.assertIn("| 1 в очереди | 1234.51 |", text)
+
     def test_cancel_by_word(self):
         code, out, text = self._run(["выход"])
         self.assertEqual(code, 0)
