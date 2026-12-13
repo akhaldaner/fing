@@ -227,7 +227,7 @@ HELP_TEXT = """FING - личный финансовый сервис.
 
 Запуск:
 
-  python3 src/fing.py           главное меню (или ./service.sh)
+  python3 src/fing.py           главное меню
   python3 src/fing.py [команда]   одна команда, без меню
 
 Главное меню (домены):
