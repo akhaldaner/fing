@@ -220,6 +220,47 @@ def update_fields(lines, section, key, changes):
     return new_lines
 
 
+def update_record(lines, section, key, changes):
+    """Точечно заменить ячейки существующей записи таблицы MODEL.
+
+    Ключ - значение первой колонки канонической шапки. Отсутствующая
+    запись - отказ до записи: операция не создает строки. Входной список
+    не меняется; нетронутые строки сохраняются байт-в-байт.
+    """
+    new_lines, start, end, _created = _resolve(lines, section, OP_UPDATE)
+    new_lines = list(new_lines)
+    columns = CANONICAL_COLUMNS[section]
+    key_column = columns[0]
+    if key_column in changes:
+        raise KeyRenameError(
+            f"{section}: колонка '{key_column}' задает идентичность строки и неизменяема"
+        )
+    for column in changes:
+        if column not in columns:
+            raise ColumnNotFoundError(f"{section}: неизвестная колонка '{column}'")
+
+    matches = []
+    for i in range(start + 1, end):
+        cells = [cell.strip() for cell in new_lines[i].split("|")]
+        if len(cells) > 2 and cells[1] == key:
+            matches.append(i)
+    if not matches:
+        raise RecordNotFoundError(f"{section}: запись '{key}' не найдена")
+    if len(matches) > 1:
+        numbers = ", ".join(str(i + 1) for i in matches)
+        raise DuplicateIdError(
+            f"{section}: ключ '{key}' встречается в строках {numbers}"
+        )
+
+    target = matches[0]
+    cells = [cell.strip() for cell in new_lines[target].split("|")]
+    row = cells[1:-1]
+    for column, value in changes.items():
+        row[columns.index(column)] = value
+    new_lines[target] = "| " + " | ".join(row) + " |"
+    return new_lines
+
+
 class KeyRenameError(ModelTableError):
     """Ключевая колонка неизменяема: переименование строки запрещено."""
 
@@ -230,6 +271,10 @@ class UnknownKeyError(ModelTableError):
 
 class ColumnNotFoundError(ModelTableError):
     """Колонка вне канонической шапки подблока."""
+
+
+class RecordNotFoundError(ModelTableError):
+    """Запись с ключом не найдена: точечное обновление не создает строки."""
 
 
 OP_UPDATE = "update"

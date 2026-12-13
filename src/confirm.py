@@ -463,9 +463,9 @@ def open_high_ids(open_d):
 
 def resolve_d_record(lines, rid, status, resolution):
     """Закрыть запись открытого слоя D (§9.5): Status и Resolution
-    переписываются по шапке таблицы, строка остается в файле - история
-    не стирается (D-039 (журнал не удаляется)). Читатели открытого слоя
-    фильтруют по статусу, поэтому закрытая запись из него уходит.
+    обновляет писарь, строка остается в файле - история не стирается
+    (D-039 (журнал не удаляется)). Читатели открытого слоя фильтруют
+    по статусу, поэтому закрытая запись из него уходит.
     None - запись не найдена среди открытых, статус недопустим или
     основание пустое: отказ до записи.
     """
@@ -477,33 +477,15 @@ def resolve_d_record(lines, rid, status, resolution):
     open_ids = {r.get("ID", "").strip() for r in open_d_records(lines)}
     if rid not in open_ids:
         return None
-    header = None
-    in_section = False
-    result = lines[:]
-    for i, line in enumerate(lines):
-        if line.startswith("### "):
-            in_section = line.startswith("### 4.2")
-            header = None
-            continue
-        if line.startswith("## "):
-            in_section = False
-            continue
-        if not in_section or not line.lstrip().startswith("|"):
-            continue
-        cells = fields(line)
-        if not cells or _is_separator(cells):
-            continue
-        if header is None:
-            header = cells
-            continue
-        record = dict(zip(header, cells))
-        if record.get("ID", "").strip() != rid:
-            continue
-        record["Status"] = status
-        record["Resolution"] = text
-        result[i] = "| " + " | ".join(record.get(n, "") for n in header) + " |"
-        return result
-    return None
+    try:
+        return source_tables.update_record(
+            lines,
+            source_tables.SECTION_OPEN_LAYER,
+            rid,
+            {"Status": status, "Resolution": text},
+        )
+    except source_tables.RecordNotFoundError:
+        return None
 
 
 def run_problems(root):

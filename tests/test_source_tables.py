@@ -446,5 +446,105 @@ class CreationPolicyRefusalTest(unittest.TestCase):
             )
 
 
+class UpdateRecordTest(unittest.TestCase):
+    """Точечное обновление строки по ключу: меняются только заявленные ячейки."""
+
+    def setUp(self):
+        self.lines = [
+            "## 4. MODEL",
+            "",
+            "### 4.2. Слой D - открытые проблемы",
+            "| ID|Opened|Event|Class|Severity|Status|Action|Due|Resolution|",
+            "| ---|---|---|---|---|---|---|---|---|",
+            "| D-001|2026-12-01|расхождение кассы|CASH|HIGH|OPEN|проверить|||",
+            "| D-002|2026-12-02|мелочь|CASH|MEDIUM|IN_PROGRESS|в работе|||",
+            "",
+            "=== END USER DATA ===",
+        ]
+
+    def test_updates_only_declared_cells(self):
+        result = source_tables.update_record(
+            self.lines,
+            source_tables.SECTION_OPEN_LAYER,
+            "D-001",
+            {"Status": "RESOLVED", "Resolution": "сверено"},
+        )
+        row = next(line for line in result if line.startswith("| D-001"))
+        cells = confirm.fields(row)
+        self.assertEqual(cells[5], "RESOLVED")
+        self.assertEqual(cells[8], "сверено")
+        self.assertEqual(cells[2], "расхождение кассы")
+        untouched = next(line for line in result if line.startswith("| D-002"))
+        self.assertEqual(untouched, self.lines[6])
+
+    def test_input_unchanged(self):
+        snapshot = self.lines[:]
+        source_tables.update_record(
+            self.lines,
+            source_tables.SECTION_OPEN_LAYER,
+            "D-001",
+            {"Status": "RESOLVED"},
+        )
+        self.assertEqual(self.lines, snapshot)
+
+    def test_refuses_missing_section(self):
+        lines = ["## 4. MODEL", "", "=== END USER DATA ==="]
+        with self.assertRaises(source_tables.SectionNotFoundError):
+            source_tables.update_record(
+                lines,
+                source_tables.SECTION_OPEN_LAYER,
+                "D-001",
+                {"Status": "RESOLVED"},
+            )
+
+    def test_refuses_bad_header(self):
+        lines = self.lines[:]
+        lines[3] = lines[3].replace("Action", "Act")
+        with self.assertRaises(source_tables.HeaderMismatchError):
+            source_tables.update_record(
+                lines,
+                source_tables.SECTION_OPEN_LAYER,
+                "D-001",
+                {"Status": "RESOLVED"},
+            )
+
+    def test_refuses_unknown_column(self):
+        with self.assertRaises(source_tables.ColumnNotFoundError):
+            source_tables.update_record(
+                self.lines,
+                source_tables.SECTION_OPEN_LAYER,
+                "D-001",
+                {"Status": "RESOLVED", "Comment": "лишнее"},
+            )
+
+    def test_refuses_key_rename(self):
+        with self.assertRaises(source_tables.KeyRenameError):
+            source_tables.update_record(
+                self.lines,
+                source_tables.SECTION_OPEN_LAYER,
+                "D-001",
+                {"ID": "D-003"},
+            )
+
+    def test_refuses_missing_record(self):
+        with self.assertRaises(source_tables.RecordNotFoundError):
+            source_tables.update_record(
+                self.lines,
+                source_tables.SECTION_OPEN_LAYER,
+                "D-003",
+                {"Status": "RESOLVED"},
+            )
+
+    def test_refuses_duplicate_key(self):
+        lines = self.lines[:6] + [self.lines[5]] + self.lines[6:]
+        with self.assertRaises(source_tables.DuplicateIdError):
+            source_tables.update_record(
+                lines,
+                source_tables.SECTION_OPEN_LAYER,
+                "D-001",
+                {"Status": "RESOLVED"},
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
