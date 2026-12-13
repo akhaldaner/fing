@@ -407,6 +407,22 @@ class ResolveFactAmountTest(unittest.TestCase):
         """Г.1.5: дробь тоньше копейки квантуется ROUND_HALF_UP."""
         self.assertEqual(plan.resolve_fact_amount("0,77777", "1.00"), ("0.78", None))
 
+    def test_subkopeck_fact_amount_refused(self):
+        """0.004 квантуется в ноль: нулевая строка журнала не создается."""
+        self.assertEqual(
+            plan.resolve_fact_amount("0.004", "100.00"), ("", "nonpositive")
+        )
+
+    def test_non_finite_fact_amount_refused(self):
+        """Не-конечные значения доходят до отказа, а не до обвала."""
+        for raw in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(raw=raw):
+                self.assertEqual(plan.resolve_fact_amount(raw, "100.00"), ("", "bad"))
+
+    def test_overprecision_amount_refused(self):
+        """1e30 не квантуется при prec=28: квантование обязано жить в try."""
+        self.assertEqual(plan.resolve_fact_amount("1e30", "100.00"), ("", "bad"))
+
 
 class MarkFactAmountTest(unittest.TestCase):
     """Г.1.5: пометка о фактической сумме в комментарии календарной строки."""

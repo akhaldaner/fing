@@ -837,13 +837,16 @@ def resolve_fact_amount(raw, plan_amount):
         return plan_amount, None
     try:
         amount = Decimal(raw)
+        if not amount.is_finite():
+            raise InvalidOperation
+        # Г.1.5: ниже копейки сумме в журнале жить негде; ROUND_HALF_UP совпадает
+        # с правилом округления на выводе - расхождений между записью и показом нет.
+        amount = amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except InvalidOperation:
         return "", "bad"
     if amount <= 0:
         return "", "nonpositive"
-    # Г.1.5: ниже копейки сумме в журнале жить негде; ROUND_HALF_UP совпадает
-    # с правилом округления на выводе - расхождений между записью и показом нет.
-    return str(amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)), None
+    return str(amount), None
 
 
 def mark_fact_amount(comment, amount):
