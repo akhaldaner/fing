@@ -10,7 +10,7 @@ import re
 from collections import namedtuple
 import calendar
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import confirm
 
 FRESHNESS_PARAM = "DebtFreshness"
@@ -588,7 +588,7 @@ def apply_payoff(lines, amount):
         balance = _money(cells[1])
         paid = min(balance, remaining)
         new_balance = balance - paid
-        cells[1] = str(new_balance.quantize(Decimal("0.01")))
+        cells[1] = str(new_balance.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
         result[i] = "| " + " | ".join(cells) + " |"
         log.append((name, paid, new_balance))
         remaining -= paid
