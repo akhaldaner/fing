@@ -39,6 +39,17 @@ MODEL = {
     "min_cash_required": "0",
 }
 JOURNAL = [{"id": "SYN-1", "date": "2026-12-01", "balance": "50000.00", "cashback": ""}]
+# Активный кредит без даты следующего платежа: долговой блок на экране есть,
+# горизонт не сдвигается (next_debt_date пропускает пустую дату).
+CREDIT = [
+    {
+        "no": "1",
+        "status": "ACTIVE",
+        "payment": "1000.00",
+        "balance": "5000.00",
+        "next_payment_date": "",
+    }
+]
 SIX_MONTHS = "2026-06,2026-07,2026-08,2026-09,2026-10,2026-11"
 
 
@@ -163,7 +174,9 @@ class GatherWiringTest(unittest.TestCase):
     """Сквозной прогон: обрезанный календарь морозит досрочку в выводе."""
 
     def _dashboard(self, calendar_rows, open_d=(), model=None):
-        ctx = dashboard.gather(model or MODEL, JOURNAL, calendar_rows, [], list(open_d))
+        ctx = dashboard.gather(
+            model or MODEL, JOURNAL, calendar_rows, CREDIT, list(open_d)
+        )
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             dashboard.quick_dashboard(ctx, MODEL)

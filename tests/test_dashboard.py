@@ -1,8 +1,11 @@
 """Тесты Фазы А для src/dashboard.py: сценарий §17-30 (семантика Cashback §9.2)."""
 
+import io
 import sys
 import unittest
+from contextlib import redirect_stdout
 from datetime import date
+from types import SimpleNamespace
 from decimal import Decimal
 from pathlib import Path
 
@@ -201,10 +204,10 @@ class PillowStatusTest(unittest.TestCase):
 class BlockerAdviceTest(unittest.TestCase):
     """Б.7: блокер досрочки человеческим языком, с ближайшим шагом."""
 
-    def test_hg05_has_date_and_step(self):
-        advice = dashboard.blocker_advice("HG-05", date(2027, 2, 12))
-        self.assertIn("12.02.2027", advice)
-        self.assertIn("баланс", advice)
+    def test_hg05_advice_lives_in_worst_day_line(self):
+        """HG-05: причина печатается строкой худшего дня, не каталогом
+        советов (условность 7.3.1, 16.12)."""
+        self.assertIsNone(dashboard.blocker_advice("HG-05", date(2027, 2, 12)))
 
     def test_no_gate_no_advice(self):
         self.assertIsNone(dashboard.blocker_advice(None, date(2027, 2, 12)))
@@ -333,6 +336,207 @@ class DeadCodeGuardTest(unittest.TestCase):
         src = Path(__file__).resolve().parent.parent / "src" / "dashboard.py"
         text = src.read_text(encoding="utf-8")
         self.assertNotIn("_first_payment_dates", text)
+
+
+class ForecastOutputTest(unittest.TestCase):
+    """Волна вывода прогноза (условности 7.3.1, утверждены 16.12).
+
+    Пользовательский слой: статус, причина, шаг - связным текстом;
+    долговой блок только при наличии долгов; футер без дублей.
+    """
+
+    def _model(self, **over):
+        model = {
+            "pil_safe": "0",
+            "pil_critical": "0",
+            "debt_freshness": "FRESH",
+            "balance_scope": "CONFIRMED",
+            "min_meaningful_prepay": "5000",
+        }
+        model.update(over)
+        return model
+
+    def _ctx(self, **over):
+        ctx = {
+            "as_of": date(2027, 1, 15),
+            "start": date(2027, 1, 16),
+            "available": Decimal("45070.58"),
+            "h_forecast": date(2027, 1, 31),
+            "horizon": SimpleNamespace(
+                incomplete=False,
+                h_forecast=date(2027, 1, 31),
+                h_required=date(2027, 1, 31),
+            ),
+            "open_d": [],
+            "worksheet": [{"date": "2027-01-16", "day_min": Decimal("45070.58")}],
+            "worst_row": {"date": "2027-01-30"},
+            "h_emergency": date(2027, 1, 30),
+            "pillow_worst": Decimal("45070.58"),
+            "current_floor": Decimal("45070.58"),
+            "income_date": date(2027, 1, 30),
+            "em_active": False,
+            "caps": [],
+            "sim": {"passed": True},
+            "overdue_risks": [],
+            "month_norms": {(2027, 1): Decimal("1532.55")},
+            "cashback": Decimal("0"),
+            "cashback_date": "",
+            "by_date": {},
+            "need_fn": lambda day: Decimal("0"),
+            "next_regular": Decimal("0"),
+            "debt_total": Decimal("0"),
+            "target_floor": Decimal("0"),
+            "queue": "",
+            "passed": True,
+            "has_debts": False,
+        }
+        ctx.update(over)
+        return ctx
+
+    def _run(self, ctx, model):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            dashboard.quick_dashboard(ctx, model)
+        return buf.getvalue()
+
+    def _frozen_ctx(self, **over):
+        """HG-05: аварийный режим, долги есть, лимит посчитан."""
+        base = {
+            "pillow_worst": Decimal("-316.09"),
+            "em_active": True,
+            "caps": [
+                {
+                    "start": date(2027, 1, 16),
+                    "end": date(2027, 1, 30),
+                    "daily_cap_floor": 1258,
+                }
+            ],
+            "has_debts": True,
+            "next_regular": Decimal("100"),
+        }
+        base.update(over)
+        return self._ctx(**base)
+
+    def test_no_debts_hides_debt_block(self):
+        out = self._run(self._ctx(), self._model())
+        self.assertNotIn("Досрочное погашение", out)
+        self.assertNotIn("Данные о долгах", out)
+
+    def test_frozen_hg05_status_reason_action_sequence(self):
+        out = self._run(self._frozen_ctx(), self._model())
+        self.assertIn("Досрочное погашение долга заморожено.", out)
+        self.assertIn(
+            "По норме трат 1 532.55 ₽/день касса уходит в минус "
+            "30.01.2027, до −316.09 ₽",
+            out,
+        )
+        self.assertIn(
+            "Чтобы выровнять баланс, соблюдайте рассчитанный лимит трат "
+            "на каждый день до поступления дохода.",
+            out,
+        )
+        # статус -> причина -> действие, именно в этом порядке
+        self.assertLess(out.index("заморожено"), out.index("По норме трат"))
+        self.assertLess(out.index("По норме трат"), out.index("Чтобы выровнять"))
+
+    def test_frozen_hides_tautology_lines(self):
+        out = self._run(self._frozen_ctx(), self._model())
+        self.assertNotIn("Максимум для досрочного погашения", out)
+        self.assertNotIn("Что мешает досрочному погашению", out)
+        self.assertNotIn("Данные о долгах", out)
+
+    def test_emergency_limit_and_total_texts(self):
+        out = self._run(self._frozen_ctx(), self._model())
+        self.assertIn("Не больше 1 258 ₽/день до 30.01.2027.", out)
+        self.assertIn("Доступно до дохода ≈ 18 870 ₽ на 15 дней.", out)
+        self.assertIn(
+            "Лимит рассчитан только на повседневные траты. Обязательные "
+            "платежи до дохода уже зарезервированы и будут оплачены в срок.",
+            out,
+        )
+
+    def test_footer_norm_suppressed_when_in_worst_line(self):
+        out = self._run(self._frozen_ctx(), self._model())
+        self.assertNotIn("Норма дня с запасом", out)
+        self.assertIn("Дней до конца месяца 16.", out)
+
+    def test_footer_norm_current_month_only(self):
+        ctx = self._ctx(
+            month_norms={
+                (2026, 12): Decimal("1400"),
+                (2027, 1): Decimal("1532.55"),
+            }
+        )
+        out = self._run(ctx, self._model())
+        self.assertIn("Норма дня с запасом: 1 532.55 ₽/день.", out)
+        self.assertNotIn("1 400.00", out)
+        self.assertIn("Дней до конца месяца 16.", out)
+
+    def test_bonus_line_without_date_and_not_rubles(self):
+        ctx = self._ctx(cashback=Decimal("683.63"), cashback_date="2027-01-15")
+        out = self._run(ctx, self._model())
+        self.assertIn("Бонусный счет 683.63", out)
+        self.assertNotIn("Не рубли", out)
+        self.assertNotIn("на 15.01.2027", out)
+
+    def test_prepay_available_single_line(self):
+        ctx = self._ctx(
+            has_debts=True,
+            next_regular=Decimal("1000"),
+            current_floor=Decimal("20000"),
+            pillow_worst=Decimal("20000"),
+        )
+        out = self._run(ctx, self._model())
+        self.assertIn("Для досрочного погашения долга доступно 19 000.00 ₽", out)
+        self.assertNotIn("Максимум для досрочного погашения", out)
+
+    def test_prepay_no_free_money(self):
+        ctx = self._ctx(
+            has_debts=True,
+            current_floor=Decimal("0"),
+            pillow_worst=Decimal("0"),
+        )
+        out = self._run(ctx, self._model())
+        self.assertIn("Для досрочного погашения долга сейчас нет свободных денег.", out)
+
+    def test_prepay_small_max_mentioned(self):
+        ctx = self._ctx(
+            has_debts=True,
+            current_floor=Decimal("1200"),
+            pillow_worst=Decimal("1200"),
+        )
+        out = self._run(ctx, self._model())
+        self.assertIn(
+            "Для досрочного погашения долга свободных денег пока недостаточно "
+            "(максимум 1 200.00 ₽)",
+            out,
+        )
+
+    def test_stale_debt_gate_one_line_with_step(self):
+        ctx = self._ctx(has_debts=True, next_regular=Decimal("100"))
+        out = self._run(ctx, self._model(debt_freshness="STALE"))
+        self.assertIn(
+            "Досрочное погашение долга заморожено: данные о долгах устарели. "
+            "Обновите остатки командой 'обнови'.",
+            out,
+        )
+
+    def test_envelope_days_word_and_shortage_no_note(self):
+        ctx = self._ctx(
+            available=Decimal("1000"),
+            income_date=date(2027, 1, 17),
+            by_date={
+                "2027-01-16": [
+                    {"date": "2027-01-16", "amount": "-3500", "type": "ESSENT"}
+                ]
+            },
+            need_fn=lambda day: Decimal("600"),
+        )
+        out = self._run(ctx, self._model())
+        self.assertIn("Деньги до дохода 17.01.2027 (2 дней)", out)
+        self.assertIn("На жизнь (2 дней)", out)
+        self.assertNotIn("закроет доход", out)
+        self.assertRegex(out, r"  Не хватает\s+3 700\.00 ₽")
 
 
 if __name__ == "__main__":
