@@ -361,8 +361,9 @@ def resolve_row_choice(raw, count):
     """Чистое ядро (D-008 (чистые функции)): номер строки из списка count штук.
 
     Возвращает номер (1..count); None - не распознано, переспрос;
-    -1 - 'выход', команда отменяется без изменений (D-038 (переспрос поведением))."""
-    if raw.strip().casefold() == "выход":
+    -1 - слово из единого словаря (cli.is_back), команда отменяется без изменений (D-038 (переспрос поведением)).
+    """
+    if cli.is_back(raw):
         return -1
     try:
         choice = int(raw.strip())
@@ -376,7 +377,7 @@ def resolve_row_choice(raw, count):
 def choose_calendar_row(base_rows, prompt, cancelled):
     """Грязный помощник (D-008 (чистые функции)): поиск → список → выбор номера строки.
 
-    Возвращает выбранную строку; None - отмена ('выход'), отмена уже
+    Возвращает выбранную строку; None - отмена (слово из единого словаря), отмена уже
     озвучена сообщением cancelled. Одинаков для всех команд календаря."""
     while True:
         query = input(messages.SEARCH_PROMPT).strip()
@@ -638,14 +639,14 @@ def run_plan(root):
 PLAN_DELETE_CONFIRM_MENU = [
     (("нет", "оставить"), messages.PLAN_DELETE_OPT_KEEP, "no"),
     (("да", "удалить"), messages.PLAN_DELETE_OPT_DELETE, "yes"),
-    (("выход",), messages.MENU_EXIT, "exit"),
+    ((), messages.MENU_EXIT, "exit"),
 ]
 
 
 def run_delete(root):
     """Удалить неисполненное событие календаря (CONSUMED не предлагаются).
     Только после явного подтверждения с показом строки; Enter = 'Нет' -
-    шаг назад к выбору строки; 'выход' - отмена команды (D-041 (не выбрасывает пользователя)).
+    шаг назад к выбору строки; слово из единого словаря - отмена команды (D-041 (не выбрасывает пользователя)).
     """
     src = root / "data" / SOURCE_NAME
     if not src.exists():
@@ -669,7 +670,7 @@ def run_delete(root):
         print(f"  {victim.strip()}")
         print(messages.PLAN_DELETE_ASK)
         answer = cli.choose(PLAN_DELETE_CONFIRM_MENU, default=0)
-        if answer == "exit":
+        if answer in (None, "exit"):
             print(messages.PLAN_DELETE_CANCELLED)
             return 1
         if answer == "yes":
@@ -863,7 +864,7 @@ def mark_fact_amount(comment, amount):
 def resolve_fact_menu(raw):
     """Развилка источника суммы факта (Г.1.5, чистая функция).
 
-    '1'/'да' - как в плане, '2'/'нет' - ввести вручную, '0'/'выход' - отмена.
+    '1'/'да' - как в плане, '2'/'нет' - ввести вручную, '0' или слово из единого словаря - отмена.
     Слова в любом регистре - единый язык развилок CLI. Неизвестно - None.
     """
     raw = raw.strip().casefold()
@@ -871,7 +872,7 @@ def resolve_fact_menu(raw):
         return "plan"
     if raw in {"2", "нет"}:
         return "ask"
-    if raw in {"0", "выход"}:
+    if raw == "0" or cli.is_back(raw):
         return "cancel"
     return None
 
@@ -891,7 +892,7 @@ def ask_fact_amount(plan_amount):
             continue
         if raw.casefold() == "назад":
             return "__back__"
-        if raw.casefold() == "выход":
+        if cli.is_back(raw):
             return None
         value, problem = resolve_fact_amount(raw, plan_amount)
         if problem is None:
@@ -939,7 +940,7 @@ def run_consume(root):
     last_balance = entry.last_balance(journal)
 
     # Г.1.5: любое 'исполнено' спрашивает фактическую сумму: развилка
-    # 'как в плане?', при 'нет' - ввод с переспросом и путями 'назад'/'выход'.
+    # 'как в плане?', при 'нет' - ввод с переспросом и путями из единого словаря.
     # §8.1: факт платежа по кредиту устаряет весь портфель - MODEL в STALE.
     is_debt = cells[3].upper() == "DEBT"
     # Диалог говорит на языке модуля (как журнал); знак - свойство типа:

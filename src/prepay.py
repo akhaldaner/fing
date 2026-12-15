@@ -14,6 +14,7 @@ import json
 from datetime import date
 from decimal import Decimal
 
+import cli
 import confirm
 import dashboard
 import debt
@@ -83,7 +84,7 @@ def ask_over_max(amount, safe_max):
         raw = input(messages.PREPAY_CONFIRM_PROMPT).strip().lower()
         if raw in ("да", "д", "yes", "y"):
             return True
-        if raw in ("нет", "н", "no", "n", "выход", "0"):
+        if raw == "0" or cli.is_back(raw) or raw in ("нет", "н", "no", "n"):
             return False
         print(messages.PREPAY_CONFIRM_BAD)
 

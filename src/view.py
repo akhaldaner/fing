@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
+import cli
 import messages
 from schema import (
     CALENDAR_FILE_NAME,
@@ -241,11 +242,11 @@ def read_table(root, file_name):
 
 def ask_range(default_label, empty_result, today):
     """Диалог диапазона. -> (start, end) или empty_result при пустом вводе;
-    None при слове 'выход'. Нераспознанный ввод - переспрос, без потери места."""
+    None при слове из единого словаря (cli.is_back). Нераспознанный ввод - переспрос, без потери места."""
     while True:
         raw = input(messages.VIEW_RANGE_PROMPT.format(default=default_label))
         raw = raw.strip().lower()
-        if raw == "выход":
+        if cli.is_back(raw):
             return None
         if raw == "":
             return empty_result

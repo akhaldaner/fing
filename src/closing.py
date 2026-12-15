@@ -141,7 +141,6 @@ def run_close_month(root):
             (("да", "yes"), messages.CLOSE_YES, True),
             (("нет", "no"), messages.CLOSE_NO, False),
         ),
-        extra_exit=("назад", "выход"),
         exit_label=messages.MENU_BACK,
     )
     if not answer:

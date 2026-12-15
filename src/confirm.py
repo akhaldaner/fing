@@ -519,9 +519,7 @@ def run_problems(root):
         )
         for i, r in enumerate(records, start=1)
     )
-    rid = cli.choose(
-        options, extra_exit=("назад", "выход"), exit_label=messages.MENU_BACK
-    )
+    rid = cli.choose(options, exit_label=messages.MENU_BACK)
     if rid is None:
         return 1
     print(messages.PROBLEM_OUTCOME_TITLE.format(id=rid))
@@ -531,7 +529,6 @@ def run_problems(root):
             (("риск", "принят"), messages.PROBLEM_RISK_ACCEPTED, "RISK_ACCEPTED"),
             (("не требуется", "без действий"), messages.PROBLEM_NO_ACTION, "NO_ACTION"),
         ),
-        extra_exit=("назад", "выход"),
         exit_label=messages.MENU_BACK,
     )
     if status is None:

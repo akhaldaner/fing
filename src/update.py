@@ -11,6 +11,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+import cli
 import confirm
 import debt
 import messages
@@ -385,7 +386,7 @@ def _run_fix_balance(root):
         )
     while True:
         raw = input(messages.EDIT_BALANCE_PICK).strip().lower()
-        if raw in ("выход", "q", ""):
+        if not raw or cli.is_back(raw):
             return 0
         try:
             num = int(raw)

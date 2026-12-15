@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+import tempfile
 from pathlib import Path
 from datetime import date
 from unittest import mock
@@ -147,6 +148,87 @@ class IsDeletableTest(unittest.TestCase):
     def test_cancelled_deletable(self):
         cells = ["2027-01-10", "ЖКХ", "3500.00", "ESSENT", "CANCELLED", "", "", ""]
         self.assertTrue(plan.is_deletable(cells))
+
+
+class RunDeleteCancelTest(unittest.TestCase):
+    """D-041 (не выбрасывает пользователя): слово из единого словаря
+    отменяет команду целиком. Старая проверка == "exit" пропускала None:
+    цикл возвращал к выбору строки, мок ввода умирал StopIteration.
+    """
+
+    def _root(self, lines):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "data").mkdir()
+        (root / "data" / plan.SOURCE_NAME).write_text(
+            "\n".join(lines) + "\n", encoding="utf-8"
+        )
+        return root
+
+    def test_canon_word_cancels_command(self):
+        root = self._root(
+            [
+                "## 3. CALENDAR",
+                "| Date | Event | Amount | Type | Lifecycle | Flag | JournalRef | Comment |",
+                "|---|---|---|---|---|---|---|---|",
+                "| 2027-01-15 | домашний интернет | 500.00 | ESSENT | PLANNED | | | |",
+            ]
+        )
+        # Enter - полный список без поиска; "1" - выбор строки;
+        # "отмена" - слово канона на подтверждении удаления.
+        with mock.patch("builtins.input", side_effect=["", "1", "отмена"]):
+            code = plan.run_delete(root)
+        self.assertEqual(code, 1)
+
+
+class RunPlanDupCancelTest(unittest.TestCase):
+    """Страж разрыва None-пути развилки дубля дохода (run_plan).
+    Слово из единого словаря на развилке 'другой/дубль' обязано прервать
+    команду до rename-промпта и до записи: код 1, файл нетронут.
+    Шаги визарда глушатся заглушками: их диалоги держат свои стражи.
+    """
+
+    ROW = "| 2027-01-15 | зарплата | 80000.00 | INCOME | PLANNED | | | |"
+
+    def _root(self, lines):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "data").mkdir()
+        (root / "data" / plan.SOURCE_NAME).write_text(
+            "\n".join(lines) + "\n", encoding="utf-8"
+        )
+        return root
+
+    def test_canon_word_breaks_before_write(self):
+        root = self._root(
+            [
+                "## 3. CALENDAR",
+                "| Date | Event | Amount | Type | Lifecycle | Flag | JournalRef | Comment |",
+                "|---|---|---|---|---|---|---|---|",
+                self.ROW,
+            ]
+        )
+        src = root / "data" / plan.SOURCE_NAME
+        before = src.read_text(encoding="utf-8")
+        patches = [
+            mock.patch.object(plan, "ask_event", return_value="зарплата"),
+            mock.patch.object(plan, "ask_type", return_value="INCOME"),
+            mock.patch.object(plan, "data_as_of", return_value="2026-12-15"),
+            mock.patch.object(plan, "ask_date", return_value="2027-01-15"),
+            mock.patch("plan.entry.ask_amount", return_value="80000.00"),
+            mock.patch.object(plan, "ask_lifecycle", return_value="PLANNED"),
+            mock.patch.object(plan, "ask_flag", return_value=""),
+            mock.patch("plan.entry.ask_comment", return_value=""),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        with mock.patch("builtins.input", side_effect=["отмена"]):
+            code = plan.run_plan(root)
+        self.assertEqual(code, 1)
+        self.assertEqual(src.read_text(encoding="utf-8"), before)
 
 
 class CalendarRowsParserTest(unittest.TestCase):

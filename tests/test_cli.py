@@ -46,12 +46,12 @@ class RunMenuTest(unittest.TestCase):
         (("бета",), "Второй", "b"),
     ]
 
-    def _run(self, inputs, extra_exit=("выход",)):
+    def _run(self, inputs):
         """Прогнать меню на заготовленных ответах; вернуть его результат."""
         stream = io.StringIO()
         with mock.patch("builtins.input", side_effect=inputs):
             with redirect_stdout(stream):
-                return cli.run_menu(None, self.OPTS, "Выход", extra_exit)
+                return cli.run_menu(None, self.OPTS, "Выход")
 
     def test_digit_choice(self):
         self.assertEqual(self._run(["2"]), "b")
@@ -69,7 +69,7 @@ class RunMenuTest(unittest.TestCase):
         self.assertIsNone(self._run(["выход"]))
 
     def test_back_word_for_submenu(self):
-        self.assertIsNone(self._run(["назад"], extra_exit=("назад",)))
+        self.assertIsNone(self._run(["назад"]))
 
     def test_garbage_asks_again(self):
         # не слово и не цифра из списка → меню переспрашивает, не падает
@@ -91,12 +91,12 @@ class ChooseTest(unittest.TestCase):
         (("бета",), "Второй", "b"),
     ]
 
-    def _run(self, inputs, extra_exit=("назад", "выход"), exit_label=None):
+    def _run(self, inputs, exit_label=None):
         stream = io.StringIO()
         with mock.patch("builtins.input", side_effect=inputs):
             with redirect_stdout(stream):
                 return cli.choose(
-                    self.OPTS, extra_exit=extra_exit, exit_label=exit_label
+                    self.OPTS, exit_label=exit_label
                 )
 
     def test_digit_choice(self):
@@ -116,7 +116,7 @@ class ChooseTest(unittest.TestCase):
         with mock.patch("builtins.input", side_effect=["3"]):
             with redirect_stdout(stream):
                 result = cli.choose(
-                    self.OPTS, extra_exit=("назад",), exit_label="Назад"
+                    self.OPTS, exit_label="Назад"
                 )
         self.assertIsNone(result)
         self.assertIn("3. Назад", stream.getvalue())

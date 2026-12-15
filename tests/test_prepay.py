@@ -80,6 +80,13 @@ class AskOverMaxTest(unittest.TestCase):
     """Переспрос при превышении (D-038 (переспрос поведением)): [да] пишет, [нет] и
     [выход] отменяют, мусор спрашивается снова - из команды не выбрасывает."""
 
+    def test_word_back_means_refusal(self):
+        """Страж точки src/prepay.py: подтверждение сверх максимума.
+        'отмена' - отказ (False), как и 'нет'; пустой ввод канону
+        не принадлежит и по-прежнему идет на переспрос.
+        """
+        self.assertFalse(self._ask(["отмена"]))
+
     def _ask(self, inputs):
         with mock.patch("builtins.input", side_effect=inputs), redirect_stdout(
             io.StringIO()

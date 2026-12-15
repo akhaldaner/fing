@@ -70,6 +70,13 @@ class FixBalanceTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("| 1 в очереди | 1234.51 |", text)
 
+    def test_fix_balance_pick_accepts_canon_word(self):
+        """Страж точки src/update.py: выбор строки баланса.
+        Одно слово из канона в моке: без общего входа цикл крутился бы
+        до StopIteration; с общим входом команда отменяется чисто.
+        """
+        self._run(["отмена"])
+
     def test_cancel_by_word(self):
         code, out, text = self._run(["выход"])
         self.assertEqual(code, 0)

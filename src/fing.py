@@ -167,12 +167,12 @@ CLOSE_DISPATCH = {
 
 def ask_root_command():
     """Главное меню (контейнер, D-045 (меню - защита неуверенного)); None - выйти."""
-    return cli.run_menu(None, ROOT_MENU, messages.MENU_EXIT, ("выход", "exit", "q"))
+    return cli.run_menu(None, ROOT_MENU, messages.MENU_EXIT)
 
 
 def run_calendar_menu():
     """Подменю 'Календарь' (контейнер, D-045 (меню - защита неуверенного)); 0/назад - в главное меню."""
-    cmd = cli.run_menu(None, CALENDAR_MENU, messages.MENU_BACK, ("назад",))
+    cmd = cli.run_menu(None, CALENDAR_MENU, messages.MENU_BACK)
     if cmd is None:
         return 0
     return CALENDAR_DISPATCH[cmd](ROOT)
@@ -180,7 +180,7 @@ def run_calendar_menu():
 
 def run_journal_menu():
     """Подменю 'Журнал' (Г.1.6г): записи и исправления фактов."""
-    cmd = cli.run_menu(None, JOURNAL_MENU, messages.MENU_BACK, ("назад",))
+    cmd = cli.run_menu(None, JOURNAL_MENU, messages.MENU_BACK)
     if cmd is None:
         return 0
     return JOURNAL_DISPATCH[cmd](ROOT)
@@ -201,7 +201,7 @@ def run_dashboard(command):
 
 def run_dashboard_menu():
     """Подменю 'Дашборд' (Г.1.6г): прогноз и полный доклад."""
-    cmd = cli.run_menu(None, DASHBOARD_MENU, messages.MENU_BACK, ("назад",))
+    cmd = cli.run_menu(None, DASHBOARD_MENU, messages.MENU_BACK)
     if cmd is None:
         return 0
     return run_dashboard(cmd)
@@ -209,7 +209,7 @@ def run_dashboard_menu():
 
 def run_credits_menu():
     """Подменю 'Кредиты' (Г.1.6г): досрочное погашение, сверка с банком."""
-    cmd = cli.run_menu(None, CREDITS_MENU, messages.MENU_BACK, ("назад",))
+    cmd = cli.run_menu(None, CREDITS_MENU, messages.MENU_BACK)
     if cmd is None:
         return 0
     return CREDITS_DISPATCH[cmd](ROOT)
@@ -220,7 +220,7 @@ def run_close_menu():
     Выбранный пункт идет через run_command: там автоподготовка данных
     и страж неизвестной команды, второй путь их бы обошел.
     """
-    cmd = cli.run_menu(None, CLOSE_MENU, messages.MENU_BACK, ("назад",))
+    cmd = cli.run_menu(None, CLOSE_MENU, messages.MENU_BACK)
     if cmd is None:
         return 0
     return run_command(cmd)

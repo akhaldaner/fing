@@ -140,10 +140,9 @@ TYPE_MENU = [
 
 def ask_type():
     """Тип операции: цифра из меню или слово; None - отмена
-    (пустой Enter, 'назад'/'выход')."""
+    (пустой Enter или слово из единого словаря, cli.is_back)."""
     return cli.choose(
         TYPE_MENU,
-        extra_exit=("назад", "выход", "q", "exit"),
         exit_label=messages.MENU_BACK,
     )
 
@@ -154,7 +153,7 @@ def ask_category(model):
     а спрашивает снова. None - отмена: [выход] или 0."""
     while True:
         raw = input(messages.CATEGORY_PROMPT).strip()
-        if raw.lower() in ("выход", "0"):
+        if cli.is_back(raw) or raw.strip() == "0":
             return None
         component = consumption.resolve_component(
             {"category": raw, "eff_category": raw}, model

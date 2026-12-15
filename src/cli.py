@@ -34,13 +34,27 @@ def resolve_choice(raw, options, default=0):
     return None
 
 
-def choose(options, default=None, extra_exit=(), exit_label=None):
+BACK_WORDS = ("назад", "отмена", "выход", "q", "exit")
+
+
+def is_back(word):
+    """Словарь D-042 (единый словарь управления диалогами), дополнение 15.12:
+    вход толерантен, вывод каноничен.
+
+    Принимаются "назад", "отмена", наследный "выход", "q", "exit" - в любом
+    регистре и с пробелами; все они отменяют действие. Канонические подписи
+    печатаются вызывающими ("Назад"/"Отмена"). "0" - цифровой алиас меню,
+    решают вызывающие."""
+    return word.strip().lower() in BACK_WORDS
+
+
+def choose(options, default=None, exit_label=None):
     """Развилка с повтором вопроса: печатает варианты и спрашивает, пока
     выбор не будет из списка. Мусор - вопрос задается снова, без ругани.
 
     Возвращает значение варианта (3-й элемент кортежа) либо его индекс
     (короткие меню без значений). default - ответ на пустой ввод; None -
-    отмена: пустой ввод, пункт exit_label или слово из extra_exit.
+    отмена: пустой ввод или пункт exit_label.
     exit_label - подпись последнего пункта (номер = len(options) + 1);
     None - пункт выхода не печатается."""
     while True:
@@ -49,7 +63,7 @@ def choose(options, default=None, extra_exit=(), exit_label=None):
             print(f"  {len(options) + 1}. {exit_label}")
         raw = input(messages.COMMAND_PROMPT)
         word = raw.strip().lower()
-        if word in extra_exit:
+        if is_back(word):
             return None
         if not word and default is None:
             return None
@@ -61,15 +75,15 @@ def choose(options, default=None, extra_exit=(), exit_label=None):
             return option[2] if len(option) > 2 else idx
 
 
-def run_menu(title, options, exit_label, extra_exit=()):
+def run_menu(title, options, exit_label):
     """Универсальный контейнер меню (Г.1.6г, D-045 (меню - защита неуверенного)).
 
     title - подпись над списком (None - без подписи); options - кортежи
-    (алиасы, подпись, значение); exit_label - подпись нулевого пункта;
-    extra_exit - слова, означающие выход (корень: 'выход'; подменю: 'назад').
+    (алиасы, подпись, значение); exit_label - подпись нулевого пункта.
 
     Возвращает значение выбранного пункта; None - выход (пустой Enter, 0
-    или слово из extra_exit). Неизвестный ввод - меню показывается снова,
+    или слово из единого словаря, см. is_back). Неизвестный ввод - меню
+    показывается снова,
     без ругани (Б.10, D-031 (единый стиль развилок): развилка предполагает выбор, а не экзамен).
     """
     while True:
@@ -80,7 +94,7 @@ def run_menu(title, options, exit_label, extra_exit=()):
         print(f"  0. {exit_label}")
         raw = input(messages.COMMAND_PROMPT)
         word = raw.strip().lower()
-        if word in ("", "0", *extra_exit):
+        if not word or word == "0" or is_back(word):
             return None
         idx = resolve_choice(raw, options, default=None)
         if idx is not None:
