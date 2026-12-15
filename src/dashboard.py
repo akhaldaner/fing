@@ -38,6 +38,36 @@ def fmt_int(value):
     return f"{int(value):,}".replace(",", " ")
 
 
+def fmt_int_round(value):
+    """Целые рубли с округлением HALF_UP - для сумм и усреднений секции
+    бюджета (D-002 (округление только на выводе))."""
+    rounded = value.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return f"{int(rounded):,}".replace(",", " ")
+
+
+def _months_word(n):
+    """Склонение слова 'месяц' для подписи базы нормы."""
+    if n % 10 == 1 and n % 100 != 11:
+        return "месяц"
+    if 2 <= n % 10 <= 4 and (n % 100 < 10 or n % 100 >= 20):
+        return "месяца"
+    return "месяцев"
+
+
+def norm_pace(spent_mtd, norm_total, as_of):
+    """Весы бюджета: целые проценты потраченного от нормы и прошедших
+    дней месяца. None - норма месяца не задана."""
+    if norm_total <= 0:
+        return None
+    days = consumption.days_in_month(as_of)
+    unit = Decimal("1")
+    spent_pct = (spent_mtd / norm_total * 100).quantize(unit, rounding=ROUND_HALF_UP)
+    elapsed_pct = (Decimal(as_of.day) / days * 100).quantize(
+        unit, rounding=ROUND_HALF_UP
+    )
+    return spent_pct, elapsed_pct
+
+
 def latest_cashback(journal):
     """Последний зафиксированный снимок бонусного счета (§9.2, DS-16).
 
@@ -306,6 +336,7 @@ def gather(model, journal, calendar_rows, credits_rows, open_d):
         "l_norm": l_norm,
         "full_months": full_months,
         "month_norms": month_norms,
+        "month_norm_total": l_norm_total,
         "prepaid_items": prepaid_items,
         "buffer": buffer,
         "cashback": cashback,
@@ -455,8 +486,11 @@ def monthly_rollout(worksheet, target_floor):
 
 
 def print_next_section(ctx):
-    """Б.9: печать 'Что дальше' - месяцы до конца прогноза; обрезанный
-    горизонтом месяц помечен, 'Сверх подушки' - только положительное."""
+    """Б.9: печать 'Итог месяца' - месяцы до конца прогноза.
+
+    Дата последнего дня месяца - в заголовке блока; три строки результата.
+    Промежуточные агрегаты (доходы, обязательства, жизнь) не печатаются:
+    они остаются в расчете сигнала о норме бюджета (условность 7.3.1)."""
     print(f"\n=== {messages.SECTION_NEXT} ===")
     print(messages.NEXT_NOTE)
     first = date.fromisoformat(ctx["worksheet"][0]["date"])
@@ -467,17 +501,19 @@ def print_next_section(ctx):
         if m["truncated"]:
             marks.append(messages.MONTH_TRUNCATED.format(day=f"{m['last_day']:%d.%m}"))
         suffix = f" ({'; '.join(marks)})" if marks else ""
-        print(f"  {messages.MONTHS[m['month']].capitalize()}{suffix}:")
-        print(f"    {messages.NEXT_INCOME:26s} {fmt(money(m['income']))} ₽")
-        print(f"    {messages.NEXT_OBLIGATIONS:26s} {fmt(money(m['obligations']))} ₽")
-        print(f"    {messages.NEXT_LIVING:26s} {fmt(money(m['living']))} ₽")
-        print(
-            f"    "
-            f"{messages.NEXT_CLOSING.format(day=f'{m['last_day']:%d.%m}'):26s} "
-            f"{fmt(money(m['closing']))} ₽"
+        title = messages.MONTH_RESULT.format(
+            month=messages.MONTHS_GEN[m["month"]], day=f"{m['last_day']:%d.%m}"
         )
+        print(f"  {title}{suffix}:")
+        closing = messages.MONTH_CLOSING_LINE.format(amount=fmt(money(m["closing"])))
+        print(f"    {closing}")
+        floor = messages.MONTH_FLOOR_LINE.format(
+            amount=fmt_int_round(ctx["target_floor"])
+        )
+        print(f"    {floor}")
         if m["over"] > 0:
-            print(f"    {messages.NEXT_OVER:26s} {fmt(money(m['over']))} ₽")
+            over = messages.MONTH_OVER_LINE.format(amount=f"+{fmt(money(m['over']))}")
+            print(f"    {over}")
 
 
 def even_daily_cap(caps, start_day, income_date):
@@ -705,18 +741,79 @@ def full_report(ctx, model, problems=None):
     print_overdue_risks(ctx["overdue_risks"])
 
     print(f"\n=== {messages.SECTION_LIVING_NOW} ===")
-    print(f"  {messages.SPENT_MTD}: {fmt(money(ctx['spent_mtd']))} ₽")
-    days_left = consumption.days_in_month(ctx["as_of"]) - ctx["as_of"].day
-    per_day = ctx["total_left"] / days_left if days_left > 0 else Decimal("0")
-    print(
-        f"  {messages.REMAINING_NORM_R}: {fmt(money(ctx['total_left']))} ₽ "
-        f"{messages.LIVING_PER_DAY.format(amount=fmt(money(per_day)))}"
+    days_in_month = consumption.days_in_month(ctx["as_of"])
+    days_left = days_in_month - ctx["as_of"].day
+    key = (ctx["as_of"].year, ctx["as_of"].month)
+    norm_total = ctx["month_norm_total"]
+    pace = norm_pace(ctx["spent_mtd"], norm_total, ctx["as_of"])
+    if pace is not None:
+        spent_pct, elapsed_pct = pace
+        scale = messages.NORM_PACE.format(spent=spent_pct, elapsed=elapsed_pct)
+        print(f"  {scale}")
+        if spent_pct > elapsed_pct:
+            print(f"  {messages.PACE_OVER}")
+    if norm_total > 0:
+        norm_line = messages.NORM_MONTH_LINE.format(
+            month=messages.MONTHS_GEN[key[1]],
+            amount=fmt_int_round(norm_total),
+            n=ctx["full_months"],
+            months=_months_word(ctx["full_months"]),
+        )
+        print(f"  {norm_line}")
+    spent_line = messages.SPENT_LINE.format(amount=fmt_int_round(ctx["spent_mtd"]))
+    print(f"  {spent_line}")
+    cash_left = ctx["total_left"] - prepaid_now
+    remaining = messages.REMAINING_LINE.format(
+        amount=fmt_int_round(ctx["total_left"]),
+        prepaid=fmt_int_round(prepaid_now),
     )
-    norm_msg = (
-        messages.NORM_VERIFIED if ctx["full_months"] >= 3 else messages.NORM_LOW_DATA
-    ).format(n=ctx["full_months"])
-    print(f"  {norm_msg}")
-    print(f"  {messages.PREPAID_STOCK}: {fmt(money(prepaid_now))} ₽")
+    print(f"  {remaining}")
+    per_day = cash_left / days_left if days_left > 0 else Decimal("0")
+    living_left = messages.LIVING_LEFT_LINE.format(
+        amount=fmt_int_round(cash_left),
+        per_day=fmt_int_round(per_day),
+    )
+    print(f"  {living_left}")
+    # сигнал 'норма не укладывается в бюджет': на жизнь остается
+    # closing + living - подушка; при неполном календаре - пропуск
+    if not ctx["horizon"].incomplete and norm_total > 0:
+        for m in monthly_rollout(ctx["worksheet"], ctx["target_floor"]):
+            if (m["year"], m["month"]) != key:
+                continue
+            headroom = m["closing"] + m["living"] - ctx["target_floor"]
+            if headroom <= 0 or norm_total <= headroom:
+                break
+            unit = Decimal("1")
+            pct = ((norm_total / headroom - 1) * 100).quantize(
+                unit, rounding=ROUND_HALF_UP
+            )
+            print(f"  {messages.BUDGET_OVERFLOW}")
+            fact = messages.BUDGET_OVERFLOW_FACT.format(
+                available=fmt_int_round(headroom),
+                norm=fmt_int_round(norm_total),
+                pct=pct,
+            )
+            print(f"  {fact}")
+            norm_day = (norm_total / days_in_month).quantize(
+                unit, rounding=ROUND_HALF_UP
+            )
+            affordable_day = (headroom / days_in_month).quantize(
+                unit, rounding=ROUND_HALF_UP
+            )
+            action = messages.BUDGET_OVERFLOW_ACTION.format(
+                per_day=fmt_int_round(affordable_day),
+                norm_day=fmt_int_round(norm_day),
+            )
+            print(f"  {action}")
+            break
+    if ctx["em_active"] and ctx["sim"]["passed"]:
+        daily = even_daily_cap(ctx["caps"], ctx["start"], ctx["income_date"])
+        if daily > 0:
+            limit_line = messages.EMERGENCY_LIMIT_LINE.format(
+                amount=fmt_int(daily),
+                date=f"{ctx['income_date']:%d.%m.%Y}",
+            )
+            print(f"  {limit_line}")
 
     print_next_section(ctx)
 
@@ -727,7 +824,6 @@ def full_report(ctx, model, problems=None):
         print(f"  {messages.PAYOFF_QUEUE}: {ctx['queue']}")
         print_debt_block(ctx, model, gate, max_prepay)
 
-    print(f"\n=== {messages.SECTION_PROBLEMS} ===")
     # наполнение из слоя D (### 4.2): открытые записи по срочности;
     # структурный дефицит - первой строкой срочных (трофей 19.11)
     high = [
@@ -751,8 +847,10 @@ def full_report(ctx, model, problems=None):
             tail = f" - {action}" if action else ""
             print(f"    {head}{p.get('Event', '').strip()}{tail}")
 
-    show_problems(messages.HIGH_PROBLEMS, high)
-    show_problems(messages.MEDIUM_PROBLEMS, medium)
+    if high or medium:
+        print(f"\n=== {messages.SECTION_PROBLEMS} ===")
+        show_problems(messages.HIGH_PROBLEMS, high)
+        show_problems(messages.MEDIUM_PROBLEMS, medium)
 
     print_footer(ctx)
     if not ctx["passed"]:

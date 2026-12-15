@@ -389,6 +389,11 @@ class ForecastOutputTest(unittest.TestCase):
             "queue": "",
             "passed": True,
             "has_debts": False,
+            "spent_mtd": Decimal("0"),
+            "total_left": Decimal("0"),
+            "full_months": 3,
+            "prepaid_items": [],
+            "month_norm_total": Decimal("0"),
         }
         ctx.update(over)
         return ctx
@@ -537,6 +542,234 @@ class ForecastOutputTest(unittest.TestCase):
         self.assertIn("На жизнь (2 дней)", out)
         self.assertNotIn("закроет доход", out)
         self.assertRegex(out, r"  Не хватает\s+3 700\.00 ₽")
+
+
+class ReportOutputTest(unittest.TestCase):
+    """Доклад (full_report): секция 'Бюджет', итоги месяца, проблемы.
+
+    Весы первой строкой; предупреждения - только при перерасходе; сигнал
+    о норме вне бюджета - при положительном остатке и полном календаре;
+    'Итог месяца' без промежуточных агрегатов; пустые проблемы скрыты."""
+
+    def _model(self, **over):
+        model = {
+            "pil_safe": "0",
+            "pil_critical": "0",
+            "debt_freshness": "FRESH",
+            "balance_scope": "CONFIRMED",
+            "min_meaningful_prepay": "5000",
+        }
+        model.update(over)
+        return model
+
+    def _ctx(self, **over):
+        ctx = {
+            "as_of": date(2027, 1, 15),
+            "start": date(2027, 1, 16),
+            "available": Decimal("45070.58"),
+            "h_forecast": date(2027, 1, 31),
+            "horizon": SimpleNamespace(
+                incomplete=False,
+                h_forecast=date(2027, 1, 31),
+                h_required=date(2027, 1, 31),
+            ),
+            "open_d": [],
+            "worksheet": [self._wrow(date(2027, 1, 16), close="45070.58")],
+            "worst_row": {"date": "2027-01-30"},
+            "h_emergency": date(2027, 1, 30),
+            "pillow_worst": Decimal("45070.58"),
+            "current_floor": Decimal("45070.58"),
+            "income_date": date(2027, 1, 30),
+            "em_active": False,
+            "caps": [],
+            "sim": {"passed": True},
+            "overdue_risks": [],
+            "month_norms": {(2027, 1): Decimal("1532.55")},
+            "month_norm_total": Decimal("46577.44"),
+            "cashback": Decimal("0"),
+            "cashback_date": "",
+            "by_date": {},
+            "need_fn": lambda day: Decimal("0"),
+            "next_regular": Decimal("0"),
+            "debt_total": Decimal("0"),
+            "target_floor": Decimal("0"),
+            "queue": "",
+            "passed": True,
+            "has_debts": False,
+            "spent_mtd": Decimal("0"),
+            "total_left": Decimal("0"),
+            "full_months": 3,
+            "prepaid_items": [],
+        }
+        ctx.update(over)
+        return ctx
+
+    def _frozen_ctx(self, **over):
+        """HG-05: аварийный режим, долги есть, лимит посчитан."""
+        base = {
+            "pillow_worst": Decimal("-316.09"),
+            "em_active": True,
+            "caps": [
+                {
+                    "start": date(2027, 1, 16),
+                    "end": date(2027, 1, 30),
+                    "daily_cap_floor": 1258,
+                }
+            ],
+            "has_debts": True,
+            "next_regular": Decimal("100"),
+        }
+        base.update(over)
+        return self._ctx(**base)
+
+    def _run(self, ctx, model, problems=None):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            dashboard.full_report(ctx, model, problems)
+        return buf.getvalue()
+
+    def _wrow(self, d, early="0", reg="0", sched="0", deff="0", living="0", close="0"):
+        return {
+            "date": d.isoformat(),
+            "early_income": Decimal(early),
+            "regular_income": Decimal(reg),
+            "scheduled_outflows": Decimal(sched),
+            "deferred_outflows": Decimal(deff),
+            "living_need": Decimal(living),
+            "cash_close": Decimal(close),
+        }
+
+    def _budget_ctx(self, **over):
+        base = {
+            "as_of": date(2026, 12, 15),
+            "month_norms": {(2026, 12): Decimal("1532.55")},
+            "month_norm_total": Decimal("46577.44"),
+            "spent_mtd": Decimal("13784.99"),
+            "total_left": Decimal("32792.45"),
+            "worksheet": [self._wrow(date(2026, 12, 15), close="50000.00")],
+        }
+        base.update(over)
+        return self._ctx(**base)
+
+    def test_budget_section_order_and_texts(self):
+        out = self._run(self._budget_ctx(), self._model())
+        self.assertIn("Израсходовано 30% нормы за 48% месяца", out)
+        self.assertIn(
+            "Норма потребления декабря: 46 577 ₽ "
+            "(по фактическим расходам за 3 месяца)",
+            out,
+        )
+        self.assertIn("Потрачено: 13 785 ₽", out)
+        self.assertIn("Осталось: 32 792 ₽, из них оплачено впрок: 0 ₽", out)
+        self.assertIn("На жизнь до конца месяца: ≈ 32 792 ₽ (≈ 2 050 ₽ в день)", out)
+        self.assertNotIn("Если так пойдет дальше", out)
+        self.assertNotIn("не укладывается в бюджет", out)
+        self.assertLess(out.index("Израсходовано"), out.index("Норма потребления"))
+        self.assertLess(out.index("Норма потребления"), out.index("Потрачено:"))
+        self.assertLess(out.index("Потрачено:"), out.index("Осталось:"))
+        self.assertLess(out.index("Осталось:"), out.index("На жизнь до конца"))
+
+    def test_pace_over_warning(self):
+        ctx = self._budget_ctx(spent_mtd=Decimal("33000"))
+        out = self._run(ctx, self._model())
+        self.assertIn("Израсходовано 71% нормы за 48% месяца", out)
+        self.assertIn(
+            "Внимание: если так пойдет дальше, денег не хватит " "до конца месяца.",
+            out,
+        )
+
+    def test_norm_overflow_signal(self):
+        ws = [self._wrow(date(2026, 12, 15), close="45070.58")]
+        out = self._run(self._budget_ctx(worksheet=ws), self._model())
+        self.assertIn("Внимание: норма не укладывается в бюджет.", out)
+        self.assertIn(
+            "После обязательных платежей и подушки на жизнь остается "
+            "45 071 ₽, а норма - 46 577 ₽ (на 3% больше).",
+            out,
+        )
+        self.assertIn(
+            "Чтобы закрыть обязательства, нужно снизить траты "
+            "до ≈ 1 454 ₽ в день вместо 1 502 ₽.",
+            out,
+        )
+
+    def test_overflow_skipped_when_headroom_not_positive(self):
+        ws = [self._wrow(date(2026, 12, 15), close="-1000")]
+        out = self._run(self._budget_ctx(worksheet=ws), self._model())
+        self.assertNotIn("не укладывается в бюджет", out)
+
+    def test_overflow_skipped_when_horizon_incomplete(self):
+        ctx = self._budget_ctx(
+            worksheet=[self._wrow(date(2026, 12, 15), close="45070.58")],
+            horizon=SimpleNamespace(
+                incomplete=True,
+                h_forecast=date(2026, 12, 15),
+                h_required=date(2027, 1, 31),
+            ),
+        )
+        out = self._run(ctx, self._model())
+        self.assertNotIn("не укладывается в бюджет", out)
+
+    def test_month_result_block(self):
+        ws = [
+            self._wrow(
+                date(2026, 12, 15),
+                reg="36457",
+                sched="-26188.27",
+                living="500",
+                close="45070.58",
+            ),
+            self._wrow(date(2026, 12, 31), close="33210.58"),
+            self._wrow(date(2027, 1, 15), close="53167.26"),
+        ]
+        out = self._run(self._budget_ctx(worksheet=ws), self._model())
+        self.assertIn("=== Итог месяца ===", out)
+        self.assertIn("Итог декабря (31.12)", out)
+        self.assertIn("Останется на счете: 33 210.58 ₽", out)
+        self.assertIn("Подушка безопасности: 0 ₽", out)
+        self.assertIn("Сверх подушки безопасности: +33 210.58 ₽", out)
+        self.assertIn("Итог января (15.01)", out)
+        self.assertIn("конец прогноза 15.01", out)
+        self.assertNotIn("Доходы:", out)
+        self.assertNotIn("Обязательные платежи:", out)
+        self.assertNotIn("Жизнь:", out)
+        self.assertNotIn("Остаток на", out)
+
+    def test_problems_hidden_when_empty_and_shown_with_content(self):
+        out = self._run(self._budget_ctx(), self._model(), problems=None)
+        self.assertNotIn("=== Проблемы ===", out)
+        problems = [
+            {
+                "ID": "P-1",
+                "Severity": "HIGH",
+                "Event": "просрочен платеж",
+                "Action": "оплатить",
+            }
+        ]
+        out = self._run(self._budget_ctx(), self._model(), problems=problems)
+        self.assertIn("=== Проблемы ===", out)
+        self.assertIn("P-1: просрочен платеж - оплатить", out)
+
+    def test_living_prepaid_subtracted_from_daily(self):
+        item = {
+            "kind": "STOCK",
+            "amount": Decimal("9300"),
+            "period": Decimal("31"),
+            "cover_start": date(2026, 12, 16),
+            "cover_end": date(2027, 1, 15),
+        }
+        ctx = self._budget_ctx(start=date(2026, 12, 16), prepaid_items=[item])
+        out = self._run(ctx, self._model())
+        self.assertIn("Осталось: 32 792 ₽, из них оплачено впрок: 9 300 ₽", out)
+        self.assertIn("На жизнь до конца месяца: ≈ 23 492 ₽ (≈ 1 468 ₽ в день)", out)
+
+    def test_emergency_limit_line_in_budget_section(self):
+        out = self._run(self._frozen_ctx(), self._model())
+        self.assertIn(
+            "Действует лимит трат 1 258 ₽/день до 30.01.2027 - "
+            "он строже нормы. Ориентируйтесь на лимит.",
+            out,
+        )
 
 
 if __name__ == "__main__":
