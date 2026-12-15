@@ -201,8 +201,9 @@ def ask_cashback():
 def ask_period():
     """Спросить период потребления; None - формат неверен.
 
-    Возвращает (текст, единица, число): ('21d', 'd', 21).
-    Единица 'd' - STOCK (покрытие в днях), 'm' - RARE (в месяцах).
+    Возвращает (текст, единица, число): ('21d', 'd', 21). Текст канонический
+    (латиница), даже если ввод был кириллицей. Единица 'd' - STOCK (покрытие
+    в днях), 'm' - RARE (в месяцах).
     """
     raw = input(messages.PERIOD_PROMPT).strip().lower()
     parsed = consumption.parse_period(raw)
@@ -210,7 +211,7 @@ def ask_period():
         print(messages.PERIOD_INVALID.format(raw=raw))
         return None
     unit, n = parsed
-    return raw, unit, n
+    return f"{n}{unit}", unit, n
 
 
 def ask_start(unit, today):

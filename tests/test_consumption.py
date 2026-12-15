@@ -207,7 +207,8 @@ class RareCoverageTest(unittest.TestCase):
         Точное равенство недостижимо: Decimal считает с 28 значащими
         цифрами, 1000/31 - бесконечная дробь, микроостаток накапливается
         при суммировании. Это не ошибка ядра - округление только на
-        выводе (D-002 (округление только на выводе)), накопление остатков гасит допуск §10.7."""
+        выводе (D-002 (округление только на выводе)), накопление остатков гасит допуск §10.7.
+        """
         for month in (1, 2, 3):
             with self.subTest(month=month):
                 diff = abs(
@@ -301,6 +302,27 @@ class FullMonthsCountFormatTest(unittest.TestCase):
     def test_dedup_and_format(self):
         model = {"lnorm_completed_full_months": "2026-11, 2026-11, junk, 2026-10"}
         self.assertEqual(consumption.full_months_count(model), 2)
+
+
+class ParsePeriodCyrillicTest(unittest.TestCase):
+    """Ввод кириллицей: толерантный вход, канонический выход единицы.
+    Хранение в журнале остается латиницей (формат §9 заморожен),
+    кириллица принимается только на границе ввода."""
+
+    def test_cyrillic_day(self):
+        self.assertEqual(consumption.parse_period("21д"), ("d", 21))
+
+    def test_cyrillic_month(self):
+        self.assertEqual(consumption.parse_period("3м"), ("m", 3))
+
+    def test_latin_untouched(self):
+        self.assertEqual(consumption.parse_period("21d"), ("d", 21))
+        self.assertEqual(consumption.parse_period("12m"), ("m", 12))
+
+    def test_garbage_still_none(self):
+        self.assertIsNone(consumption.parse_period("21"))
+        self.assertIsNone(consumption.parse_period("д"))
+        self.assertIsNone(consumption.parse_period(""))
 
 
 if __name__ == "__main__":

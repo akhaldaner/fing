@@ -41,10 +41,15 @@ PROVISIONAL_TAG = "[provisional-period]"
 
 
 def parse_period(raw):
-    """'21d' -> ('d', 21); '12m' -> ('m', 12); мусор -> None."""
+    """'21d'/'21д' -> ('d', 21); '12m'/'12м' -> ('m', 12); мусор -> None.
+
+    Вход толерантен к раскладке, выход каноничен (§9): единица всегда
+    латиница, кириллица живет только на границе ввода.
+    """
     raw = (raw or "").strip().lower()
-    if len(raw) >= 2 and raw[-1] in "dm" and raw[:-1].isdigit():
-        return raw[-1], int(raw[:-1])
+    units = {"d": "d", "m": "m", "д": "d", "м": "m"}
+    if len(raw) >= 2 and raw[-1] in units and raw[:-1].isdigit():
+        return units[raw[-1]], int(raw[:-1])
     return None
 
 
