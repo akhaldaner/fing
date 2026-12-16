@@ -755,7 +755,7 @@ class ReportOutputTest(unittest.TestCase):
         self.assertIn("=== Итог месяца ===", out)
         self.assertIn("Итог декабря (31.12)", out)
         self.assertIn("Останется на счете: 33 210.58 ₽", out)
-        self.assertIn("Целевая подушка: 0 ₽", out)
+        self.assertIn("Целевая подушка безопасности: 0 ₽", out)
         self.assertIn("Сверх подушки безопасности: +33 210.58 ₽", out)
         self.assertIn("Итог января (15.01)", out)
         self.assertIn("конец прогноза 15.01", out)

@@ -698,7 +698,7 @@ PILLOW_GAP_NO_LIFE = (
 )
 MONTH_RESULT = "Итог {month} ({day})"
 MONTH_CLOSING_LINE = "Останется на счете: {amount} ₽"
-MONTH_FLOOR_LINE = "Целевая подушка: {amount} ₽"
+MONTH_FLOOR_LINE = "Целевая подушка безопасности: {amount} ₽"
 MONTH_OVER_LINE = "Сверх подушки безопасности: {amount} ₽"
 NEXT_REGULAR_R = "Регулярные платежи в месяц"
 
