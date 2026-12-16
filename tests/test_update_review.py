@@ -1,4 +1,4 @@
-"""Тесты экрана сверки 'обнови' (Г.1.7).
+"""Тесты экрана сверки 'обнови' [Г.1.7].
 
 Урок боя: интерактивный код тестируем с рождения - ввод подставляем
 через mock, вывод перехватываем в StringIO.
@@ -27,7 +27,7 @@ def _credit(no, next_date="2027-01-16"):
 
 
 def _run(updates, inputs):
-    """прогнать _review_updates с подставленным вводом; вернуть (result, out)."""
+    """прогнать _review_updates с подставленным вводом; вернуть [result, out]."""
     buf = io.StringIO()
     with mock.patch("builtins.input", side_effect=inputs), redirect_stdout(buf):
         result = update._review_updates(updates)

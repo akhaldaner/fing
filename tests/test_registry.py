@@ -1,4 +1,4 @@
-"""Единый реестр компонентов потребления (волна 'Единое наименование')."""
+"""Единый реестр компонентов потребления [волна 'Единое наименование']."""
 
 import sys
 import unittest
@@ -24,7 +24,7 @@ class ComponentsRegistryTest(unittest.TestCase):
         self.assertEqual(len(alias_keys), len(set(alias_keys)))
 
     def test_order_is_alias_contract(self):
-        """Порядок компонентов - часть контракта алиасов (R-ALIAS-01)."""
+        """Порядок компонентов - часть контракта алиасов [R-ALIAS-01]."""
         self.assertEqual(
             tuple(consumption.COMPONENTS),
             ("COMP_FOOD", "COMP_HOUSEHOLD", "COMP_HEALTH", "COMP_CARE"),

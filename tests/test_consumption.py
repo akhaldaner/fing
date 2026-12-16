@@ -81,8 +81,8 @@ class ProvisionalTest(unittest.TestCase):
         self.assertEqual(items, [])
 
     def test_fixture_provisional_excluded_stock_kept(self):
-        """Фикстура: SYN-006 (provisional) исключен, SYN-003 (обычный STOCK)
-        и SYN-005 (RARE) на месте."""
+        """Фикстура: SYN-006 [provisional] исключен, SYN-003 [обычный STOCK]
+        и SYN-005 [RARE] на месте."""
         text = (ROOT / "tests" / "fixtures" / "user_data.md").read_text(
             encoding="utf-8"
         )
@@ -102,9 +102,9 @@ class ComponentIsolationTest(unittest.TestCase):
     """§17-3: prepaid одного компонента не покрывает другой."""
 
     def test_food_prepaid_does_not_cover_household(self):
-        """Апрель (30 дней): норма еды 100 ₽/день, хозяйства 50 ₽/день.
+        """Апрель [30 дней]: норма еды 100 ₽/день, хозяйства 50 ₽/день.
         Едовый STOCK тает ровно на 100 ₽/день → потребность по еде 0,
-        по хозяйству - полная (50 ₽)."""
+        по хозяйству - полная [50 ₽]."""
         journal = [
             jrow(
                 "STOCK",
@@ -183,7 +183,7 @@ class RareCoverageTest(unittest.TestCase):
         )
 
     def test_cover_months_and_zero_after(self):
-        """§17-60: покрытие (2027,1)…(2027,3); в апреле prepaid = 0."""
+        """§17-60: покрытие [2027,1]…[2027,3]; в апреле prepaid = 0."""
         item = self.items[0]
         self.assertEqual(item["cover_start_month"], (2027, 1))
         self.assertEqual(item["cover_end_month"], (2027, 3))
@@ -207,7 +207,7 @@ class RareCoverageTest(unittest.TestCase):
         Точное равенство недостижимо: Decimal считает с 28 значащими
         цифрами, 1000/31 - бесконечная дробь, микроостаток накапливается
         при суммировании. Это не ошибка ядра - округление только на
-        выводе (D-002 (округление только на выводе)), накопление остатков гасит допуск §10.7.
+        выводе [D-002 (округление только на выводе)], накопление остатков гасит допуск §10.7.
         """
         for month in (1, 2, 3):
             with self.subTest(month=month):
@@ -226,7 +226,7 @@ class ReclassLFactTest(unittest.TestCase):
     def test_reclass_moves_reg_to_new_component(self):
         """REG 100 ₽ была 'Едой'; RECLASS → 'Хозяйство': consumed по еде 0,
         по хозяйству 100. Суммарно потребление 100 - RECLASS сам денег
-        не добавляет (банк не меняется)."""
+        не добавляет [банк не меняется]."""
         journal = [
             dict(jrow("REG", "synfood", "Еда", "100.00", day="2027-01-10"), id="SYN-1"),
             dict(
@@ -268,7 +268,7 @@ class ReclassLFactTest(unittest.TestCase):
 
     def test_reclass_moves_prepaid_drawdown(self):
         """RECLASS на STOCK: едовая закупка становится хозяйственной -
-        таяние идет уже по новому компоненту (EffCategory для L_fact, §9.7)."""
+        таяние идет уже по новому компоненту [EffCategory для L_fact, §9.7]."""
         journal = [
             dict(
                 jrow(
@@ -297,7 +297,7 @@ class ReclassLFactTest(unittest.TestCase):
 
 
 class FullMonthsCountFormatTest(unittest.TestCase):
-    """Дубли и мусор в LnormCompletedFullMonths (история 24.11.2026)."""
+    """Дубли и мусор в LnormCompletedFullMonths [история 24.11.2026]."""
 
     def test_dedup_and_format(self):
         model = {"lnorm_completed_full_months": "2026-11, 2026-11, junk, 2026-10"}
@@ -306,7 +306,7 @@ class FullMonthsCountFormatTest(unittest.TestCase):
 
 class ParsePeriodCyrillicTest(unittest.TestCase):
     """Ввод кириллицей: толерантный вход, канонический выход единицы.
-    Хранение в журнале остается латиницей (формат §9 заморожен),
+    Хранение в журнале остается латиницей [формат §9 заморожен],
     кириллица принимается только на границе ввода."""
 
     def test_cyrillic_day(self):

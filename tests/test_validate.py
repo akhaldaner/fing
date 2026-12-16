@@ -1,4 +1,4 @@
-"""Тесты Фазы А.4 для src/validate.py: исправления §9.7 (§17-20, §17-36)."""
+"""Тесты Фазы А.4 для src/validate.py: исправления §9.7 [§17-20, §17-36]."""
 
 import sys
 import unittest
@@ -22,7 +22,7 @@ def jrow(
     dt="2027-01-10",
 ):
     """Строка журнала-минимум: поля для correction_errors и проверок
-    календаря Фазы Б (дата по умолчанию совпадает с crow)."""
+    календаря Фазы Б [дата по умолчанию совпадает с crow]."""
     return {
         "id": rid,
         "date": dt,
@@ -40,7 +40,7 @@ class ReclassRulesTest(unittest.TestCase):
     Balance не меняется. Формат строки по §9.7."""
 
     def test_valid_reclass_passes(self):
-        """Канонический RECLASS (пример §9.7): пустой Sign, Amount 0.00,
+        """Канонический RECLASS [пример §9.7]: пустой Sign, Amount 0.00,
         пустой Balance, EffCategory и Ref на месте - без ошибок."""
         rows = [
             jrow("SYN-001"),
@@ -57,7 +57,7 @@ class ReclassRulesTest(unittest.TestCase):
         self.assertEqual(validate.correction_errors(rows, ids), [])
 
     def test_reclass_sign_must_be_empty(self):
-        """Sign у RECLASS заполнен - ошибка (пример §9.7: пустой)."""
+        """Sign у RECLASS заполнен - ошибка [пример §9.7: пустой]."""
         rows = [
             jrow("SYN-001"),
             jrow(
@@ -130,7 +130,7 @@ class CorrectionRefTest(unittest.TestCase):
 
     def test_correction_must_not_fix_balance(self):
         """Корректировка с непустым Balance - ошибка: исправления не
-        фиксируют остаток, цепочка закрывается CONF (§9.7, D-021 (цепочке корректировок))."""
+        фиксируют остаток, цепочка закрывается CONF [§9.7, D-021 (цепочке корректировок)]."""
         rows = [
             jrow("SYN-001"),
             jrow("SYN-C1", sign="+", amount="100.00", ref="SYN-001", balance="9900.00"),
@@ -200,7 +200,7 @@ class CalendarFactConflictsTest(unittest.TestCase):
 
 
 class OverdueCalendarTest(unittest.TestCase):
-    """D-020 (просроченные планы): просроченный план (дата ≤ DataAsOfDate) обязан быть закрыт."""
+    """D-020 (просроченные планы): просроченный план [дата ≤ DataAsOfDate] обязан быть закрыт."""
 
     def setUp(self):
         self.as_of = date(2027, 1, 5)  # ForecastStartDay = 2027-01-06
@@ -213,7 +213,7 @@ class OverdueCalendarTest(unittest.TestCase):
         self.assertIn("уже должен был случиться", problems[0])
 
     def test_date_equal_data_as_of_warns(self):
-        """Граница входит: дата = DataAsOfDate - уже вне прогноза (≤)."""
+        """Граница входит: дата = DataAsOfDate - уже вне прогноза [≤]."""
         problems = validate.overdue_calendar_warnings(
             [crow(dt="2027-01-05")], self.as_of
         )
@@ -241,7 +241,7 @@ class OverdueCalendarTest(unittest.TestCase):
 
 
 class LifecycleAllowedTest(unittest.TestCase):
-    """§17-40: Lifecycle=UNKNOWN - валидация календаря падает (VAL-CAL-01)."""
+    """§17-40: Lifecycle=UNKNOWN - валидация календаря падает [VAL-CAL-01]."""
 
     def test_unknown_lifecycle_is_error(self):
         validate.ERRORS.clear()
@@ -256,7 +256,7 @@ class LifecycleAllowedTest(unittest.TestCase):
 
 
 class CalendarDuplicateTest(unittest.TestCase):
-    """Дубль PLANNED/CONFIRMED-события (включая INCOME) - ошибка валидации."""
+    """Дубль PLANNED/CONFIRMED-события [включая INCOME] - ошибка валидации."""
 
     def test_income_duplicate_is_error(self):
         validate.ERRORS.clear()
@@ -285,7 +285,7 @@ class CalendarDuplicateTest(unittest.TestCase):
 
 
 class EarlyConfirmedFlagTest(unittest.TestCase):
-    """Флаг EARLY_CONFIRMED живет только в открытом плане (баг в бою 13.11.2026)."""
+    """Флаг EARLY_CONFIRMED живет только в открытом плане [баг в бою 13.11.2026]."""
 
     def test_consumed_with_flag_is_clean(self):
         validate.ERRORS.clear()
@@ -313,7 +313,7 @@ class EarlyConfirmedFlagTest(unittest.TestCase):
 
 class SingleDefinitionTest(unittest.TestCase):
     """Двойное определение молча перекрывает прежнее: повторный def -
-    ловушка при правках (история 24.11.2026)."""
+    ловушка при правках [история 24.11.2026]."""
 
     def test_calendar_fact_conflicts_defined_once(self):
         src = Path(__file__).resolve().parent.parent / "src" / "validate.py"
@@ -323,7 +323,7 @@ class SingleDefinitionTest(unittest.TestCase):
 
 
 class ModelRequiredLNormTest(unittest.TestCase):
-    """VAL-MODEL-01: L_norm и компоненты обязательны в MODEL (история 24.11.2026)."""
+    """VAL-MODEL-01: L_norm и компоненты обязательны в MODEL [история 24.11.2026]."""
 
     def test_l_norm_keys_required(self):
         validate.ERRORS.clear()

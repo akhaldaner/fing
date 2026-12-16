@@ -1,8 +1,8 @@
-"""Страж оформления публичных документов (ПАКТ, условность 16.12).
+"""Страж оформления публичных документов [ПАКТ, условность 16.12].
 
 Механические правила: без буквы ё, без кавычек « », терминология
 аудитории - только 'пользователь'. Область: README, ROADMAP, DECISIONS.
-FING_CORE заморожена - вне области до разморозки (7.4). Безличность и
+FING_CORE заморожена - вне области до разморозки [7.4]. Безличность и
 нейтральность лексики страж не проверяет: только механику.
 """
 
@@ -22,7 +22,7 @@ class DocStyleGuardTest(unittest.TestCase):
         return (ROOT / name).read_text(encoding="utf-8").splitlines()
 
     def test_no_yo_in_public_docs(self):
-        """Буква ё запрещена в публичных документах (ПАКТ)."""
+        """Буква ё запрещена в публичных документах [ПАКТ]."""
         offenders = []
         for name in DOCS:
             for lineno, line in enumerate(self._lines(name), 1):
@@ -40,7 +40,7 @@ class DocStyleGuardTest(unittest.TestCase):
         self.assertEqual(offenders, [])
 
     def test_no_em_dash_in_public_docs(self):
-        """Длинное тире запрещено; канон - короткое дефис (ПАКТ, 16.12)."""
+        """Длинное тире запрещено; канон - короткое дефис [ПАКТ, 16.12]."""
         offenders = []
         for name in DOCS:
             for lineno, line in enumerate(self._lines(name), 1):

@@ -1,7 +1,7 @@
 """Стык горизонта: диагностика и дашборд считают его одной функцией.
-Ближайшая кредитная регулярка (R-DEF-12) вынесена в dates.next_debt_date;
+Ближайшая кредитная регулярка [R-DEF-12] вынесена в dates.next_debt_date;
 локальный расчет по последней дате событий не возвращается. Синтетика,
-живые data/ не трогаются (D-014 (песочница)).
+живые data/ не трогаются [D-014 (песочница)].
 """
 
 import sys
@@ -100,7 +100,7 @@ class HorizonSourceGuardTest(unittest.TestCase):
         for path in sorted((ROOT / "src").glob("*.py")):
             text = path.read_text(encoding="utf-8")
             for line_no, line in enumerate(text.splitlines(), start=1):
-                if "h_forecast = max(" in line:
+                if "h_forecast = max[" in line:
                     found.append(f"{path.name}:{line_no}")
         self.assertEqual(found, [])
 

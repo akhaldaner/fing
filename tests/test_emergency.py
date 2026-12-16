@@ -68,7 +68,7 @@ class EmergencyActiveTest(unittest.TestCase):
     """§17-13 и §11: триггеры активации аварийного режима."""
 
     def test_negative_pillow_activates(self):
-        """Projected_Pillow_Worst < 0 → режим активен (§17-13)."""
+        """Projected_Pillow_Worst < 0 → режим активен [§17-13]."""
         self.assertTrue(
             emergency.emergency_active(Decimal("-1"), Decimal("10"), Decimal("10"))
         )
@@ -86,7 +86,7 @@ class EmergencyActiveTest(unittest.TestCase):
         )
 
     def test_all_positive_stays_inactive(self):
-        """Все показатели в плюсе → режим НЕ активен (негативный тест)."""
+        """Все показатели в плюсе → режим НЕ активен [негативный тест]."""
         self.assertFalse(
             emergency.emergency_active(Decimal("100"), Decimal("10"), Decimal("10"))
         )
@@ -96,8 +96,8 @@ class SegmentsTest(unittest.TestCase):
     """§11.2 и §17-75: событийные дни - однодневные сегменты, склейка запрещена."""
 
     def test_adjacent_event_days_not_glued(self):
-        """События в D2 и D3 (соседние дни!) → два отдельных сегмента
-        [D2,D2] и [D3,D3], а не один [D2,D3] (§17-75)."""
+        """События в D2 и D3 [соседние дни!] → два отдельных сегмента
+        [D2,D2] и [D3,D3], а не один [D2,D3] [§17-75]."""
         by_date = forecast.group_by_date(
             [ev(D2, "ESSENT", "-100"), ev(D3, "INCOME", "500")]
         )
@@ -118,7 +118,7 @@ class CapsTest(unittest.TestCase):
 
     def test_cap_is_budget_per_day(self):
         """Бюджет 100 ₽ на 3 дня, потребность 50 ₽/день → cap = 100/3
-        (бюджет жестче нормы), статус OK, резерв NET."""
+        [бюджет жестче нормы], статус OK, резерв NET."""
         records = make_records()
         self.assertEqual(len(records), 1)
         rec = records[0]
@@ -128,7 +128,7 @@ class CapsTest(unittest.TestCase):
         self.assertEqual(rec["reserve_basis"], "NET")
 
     def test_structural_gap_zero_cap(self):
-        """§17-15: min_cash_required (150) > AvailableCash (100) → budget < 0:
+        """§17-15: min_cash_required [150] > AvailableCash [100] → budget < 0:
         лимит 0, траты 0, статус STRUCTURAL_GAP."""
         records = make_records(min_cash_required="150")
         rec = records[0]
@@ -145,7 +145,7 @@ class CapsTest(unittest.TestCase):
 
 
 class SolvencyTest(unittest.TestCase):
-    """§11.3.1: траты min(потребность, cap) не уводят кассу в минус."""
+    """§11.3.1: траты min[потребность, cap] не уводят кассу в минус."""
 
     def test_solvency_passes(self):
         """3 дня по cap 100/3 из 100 ₽ → к концу ~0, но не ниже: passed."""
@@ -165,7 +165,7 @@ class SolvencyTest(unittest.TestCase):
 
     def test_solvency_fails_on_real_minus(self):
         """Cap 100/день, потребность 1000/день из 100 ₽: day_min уходит
-        ниже -tolerance → passed=False (реальный минус, не остаток)."""
+        ниже -tolerance → passed=False [реальный минус, не остаток]."""
         records = [
             {
                 "segment_id": 1,

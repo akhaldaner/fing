@@ -1,5 +1,5 @@
 """Тесты Фазы В для src/rollover.py: факт месяца §6.2, §6.4, §17-2/5/6,
-цепочки смены периода (§9.7), пустой вход, оценочный RARE с периодом."""
+цепочки смены периода [§9.7], пустой вход, оценочный RARE с периодом."""
 
 import sys
 import unittest
@@ -60,7 +60,7 @@ def jline(
     ref="-",
     comment="",
 ):
-    """Строка журнала в настоящем формате user_data.md (13 ячеек)."""
+    """Строка журнала в настоящем формате user_data.md [13 ячеек]."""
     cells = (
         id_,
         day,
@@ -96,7 +96,7 @@ def parse_journal(lines):
 
 
 class FormatGuardTest(unittest.TestCase):
-    """Страж формата: конструктор строк зеркалит парсер (13 ячеек)."""
+    """Страж формата: конструктор строк зеркалит парсер [13 ячеек]."""
 
     def test_roundtrip_through_parser(self):
         journal = parse_journal(
@@ -130,7 +130,7 @@ class FormatGuardTest(unittest.TestCase):
         self.assertEqual(journal[1]["period"], "30d")
 
     def test_cell_count_mismatch_fails(self):
-        """Строка с 12 ячейками отвергается парсером (контракт §9.1)."""
+        """Строка с 12 ячейками отвергается парсером [контракт §9.1]."""
         bad = (
             "| SYN-1 | 2027-01-01 | - | REG | synfood | Еда | 100.00 "
             "| | | 1000.00 | - | - |"
@@ -180,7 +180,7 @@ class RegFactTest(unittest.TestCase):
         self.assertEqual(marks, [])
 
     def test_correction_nettos_in_fact(self):
-        """§9.7/§17-20: отмена (Sign '+') гасит исходную строку в факте."""
+        """§9.7/§17-20: отмена [Sign '+'] гасит исходную строку в факте."""
         journal = parse_journal(
             [
                 jline(id_="SYN-1", day="2027-01-10", amount="100.00"),
@@ -282,7 +282,7 @@ class RareFactTest(unittest.TestCase):
 
 class ProvisionalFactTest(unittest.TestCase):
     """§17-5/6: provisional входит в L_fact с указанным или дефолтным
-    периодом и пометкой low-confidence (§6.4)."""
+    периодом и пометкой low-confidence [§6.4]."""
 
     def test_provisional_stock_without_period_uses_default(self):
         """Еда без периода: дефолт 21 день. 2100 ₽ с 01.01: таяние
@@ -391,8 +391,8 @@ class ReclassFactTest(unittest.TestCase):
 
 class CorrectionChangesPeriodTest(unittest.TestCase):
     """Единственная дорога ошибки до нормы: отмена + новая строка с
-    другим периодом. Из расчета исключены обе - исходная (цель отмены)
-    и сама отмена (§9.7): тянет только новая строка 1500/60d.
+    другим периодом. Из расчета исключены обе - исходная [цель отмены]
+    и сама отмена [§9.7]: тянет только новая строка 1500/60d.
     Без исключения отмен январь дал бы 3775; исключение только
     отменяющей строки - 2275; верно - 775."""
 
@@ -469,7 +469,7 @@ class EmptyJournalTest(unittest.TestCase):
 
 class ProvisionalRareWithPeriodTest(unittest.TestCase):
     """Третья комбинация: оценочный RARE с указанным периодом -
-    тянется помесячно (по 1/3 в месяц), пометка стоит каждый месяц."""
+    тянется помесячно [по 1/3 в месяц], пометка стоит каждый месяц."""
 
     def test_provisional_rare_with_period(self):
         journal = parse_journal(
@@ -697,10 +697,10 @@ class ClosePlanProvisionalMarksTest(unittest.TestCase):
 
 
 class MonthCloseGuardTest(unittest.TestCase):
-    """В.1.2: страж полноты месяца (§6.6, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту)).
+    """В.1.2: страж полноты месяца [§6.6, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту)].
 
     Страж получает журнал и открытые проблемы аргументами - один
-    разбор файла на оба вызова (договор команды закрытия)."""
+    разбор файла на оба вызова [договор команды закрытия]."""
 
     def test_complete_month_passes(self):
         journal = parse_journal(
@@ -734,7 +734,7 @@ class MonthCloseGuardTest(unittest.TestCase):
         self.assertTrue(any("2027-01-31" in r for r in reasons), reasons)
 
     def test_conf_range_covers_last_day(self):
-        """CONF декабря накрывает хвост ноября (D-063 (закрытие периода))."""
+        """CONF декабря накрывает хвост ноября [D-063 (закрытие периода)]."""
         journal = parse_journal(
             [
                 jline(id_="SYN-1", day="2026-11-28", balance="900.00"),

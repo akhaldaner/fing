@@ -86,7 +86,7 @@ class WorstDateTest(unittest.TestCase):
     """§17-69: равные минимумы на двух датах - WorstDate = самая ранняя."""
 
     def test_equal_minima_earliest_day_wins(self):
-        """День 2 (расход -500) и день 3 (доход +3000 без флага) имеют
+        """День 2 [расход -500] и день 3 [доход +3000 без флага] имеют
         одинаковый day_min = 1500; худшим должен стать день 2."""
         day2 = DAY1 + timedelta(days=1)
         day3 = DAY1 + timedelta(days=2)

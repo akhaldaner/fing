@@ -1,8 +1,8 @@
 """Дымовой тест Фазы А0: парсер читает tests/fixtures/user_data.md.
 
-Важно: вызываем только чистые функции parse_user_data() и build_model_json()
-из src/convert_user.py. Функция main() парсера НЕ вызывается - она писала бы
-CSV в data/. Тесты никогда не трогают data/ (D-014 (песочница: живые data/ трогают только CLI)).
+Важно: вызываем только чистые функции parse_user_data[] и build_model_json[]
+из src/convert_user.py. Функция main[] парсера НЕ вызывается - она писала бы
+CSV в data/. Тесты никогда не трогают data/ [D-014 (песочница: живые data/ трогают только CLI)].
 """
 
 import sys
@@ -45,7 +45,7 @@ class ParseSyntheticFixtureTest(unittest.TestCase):
         self.assertEqual(len(self.calendar), 3)
 
     def test_credits_empty(self):
-        """Секция кредитов в фикстуре пуста (не создана)."""
+        """Секция кредитов в фикстуре пуста [не создана]."""
         self.assertEqual(self.credits, [])
 
     def test_open_layer_d_empty(self):
@@ -58,7 +58,7 @@ class ParseSyntheticFixtureTest(unittest.TestCase):
             self.assertEqual(row["journal_ref"], "")
 
     def test_last_balance_row(self):
-        """Последняя строка с балансом - SYN-006 от 2027-01-25 (§17-1)."""
+        """Последняя строка с балансом - SYN-006 от 2027-01-25 [§17-1]."""
         last = self.journal[-1]
         self.assertEqual(last["id"], "SYN-006")
         self.assertEqual(last["date"], "2027-01-25")
@@ -71,7 +71,7 @@ class ParseSyntheticFixtureTest(unittest.TestCase):
         self.assertEqual(self.model["rare_service_categories"], ["syndoctor"])
 
     def test_model_defaults_and_auto_date(self):
-        """Значения по умолчанию и авто-режим даты среза (R-DEF-03):
+        """Значения по умолчанию и авто-режим даты среза [R-DEF-03]:
         DataAsOfDate пустой - дата возьмется из журнала."""
         self.assertEqual(self.model["currency"], "RUB")
         self.assertEqual(self.model["pil_safe"], "15000")

@@ -1,4 +1,4 @@
-"""Тесты Фазы А.4 для src/correct.py: reverse+new и RECLASS (§17-20, 21, 36)."""
+"""Тесты Фазы А.4 для src/correct.py: reverse+new и RECLASS [§17-20, 21, 36]."""
 
 import contextlib
 import io
@@ -63,7 +63,7 @@ class ReverseNewTest(unittest.TestCase):
         self.assertEqual(new[11], "SYN-001")
 
     def test_pair_net_effect_is_corrected_amount(self):
-        """§17-20 'нетто корректный': reverse(+1500) + new(−800) = −800."""
+        """§17-20 'нетто корректный': reverse[+1500] + new[−800] = −800."""
         rev = cells(correct.reverse_line(ORIG, "SYN-C1"))
         new = cells(correct.corrected_line(ORIG, "SYN-C2", Decimal("800")))
         net = Decimal(rev[6]) - Decimal(new[6])  # +1500 и −800
@@ -172,7 +172,7 @@ ORIG_STOCK = [
 
 
 class StockPeriodFixPairTest(unittest.TestCase):
-    """Б.6 / D-021 (правка периода STOCK): пара reverse+new пересчитывает позицию целиком (§9.7)."""
+    """Б.6 / D-021 (правка периода STOCK): пара reverse+new пересчитывает позицию целиком [§9.7]."""
 
     def test_restate_pair(self):
         """30d → 60d: new = полная сумма, исходный Start, новый период;
@@ -196,7 +196,7 @@ class StockPeriodFixPairTest(unittest.TestCase):
 
 
 class HasCorrectionTest(unittest.TestCase):
-    """Б.6: одна правка на строку - повтор запрещен (§9.7)."""
+    """Б.6: одна правка на строку - повтор запрещен [§9.7]."""
 
     def test_finds_correction_by_ref(self):
         rev = correct.reverse_line(ORIG_STOCK, "SYN-C1")
@@ -219,13 +219,13 @@ class CorrectionGuardsTest(unittest.TestCase):
         self._out.__exit__(None, None, None)
 
     def test_dash_ref_is_not_correction(self):
-        """Ref '-' - пустой заполнитель, строка исходная (баг С7)."""
+        """Ref '-' - пустой заполнитель, строка исходная [баг С7]."""
         orig = ORIG.copy()
         orig[11] = "-"
         self.assertFalse(correct.is_correction(orig))
 
     def test_second_fix_refused(self):
-        """Повторное 'исправь' той же строки - отказ до ввода суммы (§9.7)."""
+        """Повторное 'исправь' той же строки - отказ до ввода суммы [§9.7]."""
         orig_line = entry.build_line(
             row_id="SYN-001",
             day="2027-01-10",
@@ -249,7 +249,7 @@ class CorrectionGuardsTest(unittest.TestCase):
         self.assertEqual(rc, 1)
 
     def test_reclass_after_fix_refused(self):
-        """Перекласс уже исправленной строки - отказ (§9.7)."""
+        """Перекласс уже исправленной строки - отказ [§9.7]."""
         orig_line = entry.build_line(
             row_id="SYN-001",
             day="2027-01-10",

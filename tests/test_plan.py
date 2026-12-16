@@ -75,7 +75,7 @@ class ResolveLifecycleTest(unittest.TestCase):
 
 
 class ResolveFlagTest(unittest.TestCase):
-    """Внутридневной порядок -> колонка Flag (§10.3)."""
+    """Внутридневной порядок -> колонка Flag [§10.3]."""
 
     def test_empty_is_default(self):
         self.assertEqual(plan.resolve_flag(""), "")
@@ -183,7 +183,7 @@ class RunDeleteCancelTest(unittest.TestCase):
 
 
 class RunPlanDupCancelTest(unittest.TestCase):
-    """Страж разрыва None-пути развилки дубля дохода (run_plan).
+    """Страж разрыва None-пути развилки дубля дохода [run_plan].
     Слово из единого словаря на развилке 'другой/дубль' обязано прервать
     команду до rename-промпта и до записи: код 1, файл нетронут.
     Шаги визарда глушатся заглушками: их диалоги держат свои стражи.
@@ -407,7 +407,7 @@ class FindDuplicateCasefoldTest(unittest.TestCase):
 
 
 class FilterRowsTest(unittest.TestCase):
-    """Б.11: поисковая строка - чистая filter_rows (тип/дата/подстрока, 'и')."""
+    """Б.11: поисковая строка - чистая filter_rows [тип/дата/подстрока, 'и']."""
 
     def crow(self, dt, event, typ, comment=""):
         return plan.build_calendar_line(
@@ -522,7 +522,7 @@ class MarkFactAmountTest(unittest.TestCase):
 
 
 class ResolveFactMenuTest(unittest.TestCase):
-    """Г.1.5: развилка источника суммы факта (цифры и слова, как везде в CLI)."""
+    """Г.1.5: развилка источника суммы факта [цифры и слова, как везде в CLI]."""
 
     def test_one_means_plan(self):
         self.assertEqual(plan.resolve_fact_menu("1"), "plan")
@@ -593,7 +593,7 @@ class ResolveRowChoiceTest(unittest.TestCase):
 
 
 class ApplyEditTest(unittest.TestCase):
-    """apply_edit (Г.1.6б): правка одного поля строки календаря."""
+    """apply_edit [Г.1.6б]: правка одного поля строки календаря."""
 
     def setUp(self):
         self.cells = [
@@ -647,7 +647,7 @@ class ApplyEditTest(unittest.TestCase):
 
 
 class FlagValueTest(unittest.TestCase):
-    """flag_value (Г.1.6б): да/нет -> строка флага, зависит от типа."""
+    """flag_value [Г.1.6б]: да/нет -> строка флага, зависит от типа."""
 
     def test_income_yes(self):
         self.assertEqual(
@@ -668,7 +668,7 @@ class FlagValueTest(unittest.TestCase):
 
 
 class CalendarAmountTest(unittest.TestCase):
-    """calendar_amount (Г.1.6б): ввод положительный, храним по типу."""
+    """calendar_amount [Г.1.6б]: ввод положительный, храним по типу."""
 
     def test_income_stays_positive(self):
         self.assertEqual(plan.calendar_amount("INCOME", "5000.00"), "5000.00")
@@ -681,8 +681,8 @@ class CalendarAmountTest(unittest.TestCase):
 
 
 class BuildPlanLineTest(unittest.TestCase):
-    """П-07: 'запланируй' обязан хранить сумму со знаком (календарь -
-    со знаком; человек вводит абсолютную, знак - свойство типа)."""
+    """П-07: 'запланируй' обязан хранить сумму со знаком [календарь -
+    со знаком; человек вводит абсолютную, знак - свойство типа]."""
 
     def test_expense_negative(self):
         line = plan.build_plan_line(

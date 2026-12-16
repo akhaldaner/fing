@@ -1,4 +1,4 @@
-"""Тесты Фазы А для src/dashboard.py: сценарий §17-30 (семантика Cashback §9.2)."""
+"""Тесты Фазы А для src/dashboard.py: сценарий §17-30 [семантика Cashback §9.2]."""
 
 import io
 import sys
@@ -24,7 +24,7 @@ class LatestCashbackTest(unittest.TestCase):
     """§17-30: Cashback = ACCOUNT_BALANCE_SNAPSHOT.
 
     Пустая ячейка - 'не зафиксировано', а не ноль: она не затирает
-    предыдущий снимок. Нуль - валидный снимок (банк честно показал 0).
+    предыдущий снимок. Нуль - валидный снимок [банк честно показал 0].
     """
 
     def test_last_nonempty_snapshot_wins(self):
@@ -41,7 +41,7 @@ class LatestCashbackTest(unittest.TestCase):
 
     def test_trailing_empty_keeps_previous(self):
         """Пустой Cashback в конце не обнуляет справочный бонусный остаток -
-        пустое ≠ ноль (§17-30: пустой не наследуется принудительно)."""
+        пустое ≠ ноль [§17-30: пустой не наследуется принудительно]."""
         journal = [jrow("2027-01-01", "100"), jrow("2027-01-02", "")]
         self.assertEqual(
             dashboard.latest_cashback(journal),
@@ -58,7 +58,7 @@ class LatestCashbackTest(unittest.TestCase):
         )
 
     def test_no_snapshots_at_all(self):
-        """Снимков нет - справочный остаток 0 без даты (дефолт функции)."""
+        """Снимков нет - справочный остаток 0 без даты [дефолт функции]."""
         self.assertEqual(
             dashboard.latest_cashback([jrow("2027-01-01", "")]),
             (Decimal("0"), ""),
@@ -66,7 +66,7 @@ class LatestCashbackTest(unittest.TestCase):
 
 
 def crow(day, event, amount, typ):
-    """Одна строка календаря-минимум для чистых функций dashboard (Б.5)."""
+    """Одна строка календаря-минимум для чистых функций dashboard [Б.5]."""
     return {"date": day, "event": event, "amount": amount, "type": typ}
 
 
@@ -124,7 +124,7 @@ class OverdueRisksTest(unittest.TestCase):
         self.assertEqual(dashboard.overdue_risks(events, worksheet), [])
 
     def test_event_outside_worksheet_ignored(self):
-        """Событие вне окна (нет строки дня) - сверять не с чем, пропуск."""
+        """Событие вне окна [нет строки дня] - сверять не с чем, пропуск."""
         events = [crow("2027-01-01", "ЖКХ", "-3500", "ESSENT")]
         worksheet = [self.wrow("2027-02-10", "-100")]
         self.assertEqual(dashboard.overdue_risks(events, worksheet), [])
@@ -167,7 +167,7 @@ class MoneyUntilIncomeTest(unittest.TestCase):
         self.assertEqual(plan["obligations"], Decimal("0"))
 
     def test_shortage_is_negative(self):
-        """Денег меньше, чем нужно, - остаток отрицательный (не хватает).
+        """Денег меньше, чем нужно, - остаток отрицательный [не хватает].
         Окно 10–11.02 = 2 дня × 600 = 1200 жизни; 1000 − 1200 = −200."""
         plan = dashboard.money_until_income(
             Decimal("1000"),
@@ -206,7 +206,7 @@ class BlockerAdviceTest(unittest.TestCase):
 
     def test_hg05_advice_lives_in_worst_day_line(self):
         """HG-05: причина печатается строкой худшего дня, не каталогом
-        советов (условность 7.3.1, 16.12)."""
+        советов [условность 7.3.1, 16.12]."""
         self.assertIsNone(dashboard.blocker_advice("HG-05", date(2027, 2, 12)))
 
     def test_no_gate_no_advice(self):
@@ -330,7 +330,7 @@ class MoneyContractTest(unittest.TestCase):
 
 
 class DeadCodeGuardTest(unittest.TestCase):
-    """Мертвый код с неограниченным циклом не возвращается (история 24.11.2026)."""
+    """Мертвый код с неограниченным циклом не возвращается [история 24.11.2026]."""
 
     def test_first_payment_dates_removed(self):
         src = Path(__file__).resolve().parent.parent / "src" / "dashboard.py"
@@ -339,7 +339,7 @@ class DeadCodeGuardTest(unittest.TestCase):
 
 
 class ForecastOutputTest(unittest.TestCase):
-    """Волна вывода прогноза (условности 7.3.1, утверждены 16.12).
+    """Волна вывода прогноза [условности 7.3.1, утверждены 16.12].
 
     Пользовательский слой: статус, причина, шаг - связным текстом;
     долговой блок только при наличии долгов; футер без дублей.
@@ -513,7 +513,7 @@ class ForecastOutputTest(unittest.TestCase):
         out = self._run(ctx, self._model())
         self.assertIn(
             "Для досрочного погашения долга свободных денег пока недостаточно "
-            "(максимум 1 200.00 ₽)",
+            "[максимум 1 200.00 ₽]",
             out,
         )
 
@@ -538,14 +538,14 @@ class ForecastOutputTest(unittest.TestCase):
             need_fn=lambda day: Decimal("600"),
         )
         out = self._run(ctx, self._model())
-        self.assertIn("Деньги до дохода 17.01.2027 (2 дней)", out)
-        self.assertIn("На жизнь (2 дней)", out)
+        self.assertIn("Деньги до дохода 17.01.2027 [2 дней]", out)
+        self.assertIn("На жизнь [2 дней]", out)
         self.assertNotIn("закроет доход", out)
         self.assertRegex(out, r"  Не хватает\s+3 700\.00 ₽")
 
 
 class ReportOutputTest(unittest.TestCase):
-    """Доклад (full_report): секция 'Бюджет', итоги месяца, проблемы.
+    """Доклад [full_report]: секция 'Бюджет', итоги месяца, проблемы.
 
     Весы первой строкой; предупреждения - только при перерасходе; сигнал
     о норме вне бюджета - при положительном остатке и полном календаре;
@@ -656,7 +656,7 @@ class ReportOutputTest(unittest.TestCase):
         self.assertIn("Израсходовано 30% нормы за 48% месяца", out)
         self.assertIn(
             "Норма потребления декабря: 46 577 ₽ "
-            "(по фактическим расходам за 3 месяца)",
+            "[по фактическим расходам за 3 месяца]",
             out,
         )
         self.assertIn("Потрачено: 13 785 ₽", out)

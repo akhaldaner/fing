@@ -81,7 +81,7 @@ class BuildLineTest(unittest.TestCase):
 
 
 class NextBalanceTest(unittest.TestCase):
-    """Баланс после операции (D-002 (Decimal из строк))."""
+    """Баланс после операции [D-002 (Decimal из строк)]."""
 
     def test_expense_decreases(self):
         self.assertEqual(
@@ -96,7 +96,7 @@ class NextBalanceTest(unittest.TestCase):
         )
 
     def test_accepts_string_balance(self):
-        """last_balance() возвращает строку из файла - функция переваривает."""
+        """last_balance[] возвращает строку из файла - функция переваривает."""
         self.assertEqual(
             entry.next_balance("100.50", "-", Decimal("0.50")),
             Decimal("100.00"),
@@ -104,7 +104,7 @@ class NextBalanceTest(unittest.TestCase):
 
 
 class AskAmountQuantizeTest(unittest.TestCase):
-    """Граница ввода: сумма квантуется до копеек (ROUND_HALF_UP)."""
+    """Граница ввода: сумма квантуется до копеек [ROUND_HALF_UP]."""
 
     def test_subkopeck_input_quantized_half_up(self):
         with mock.patch("builtins.input", return_value="0.77777"):
@@ -124,7 +124,7 @@ class AskAmountQuantizeTest(unittest.TestCase):
 
 
 class ParseEconDateTest(unittest.TestCase):
-    """Валидация экономической даты (подключится в А.2)."""
+    """Валидация экономической даты [подключится в А.2]."""
 
     def test_today_accepted(self):
         today = date(2027, 1, 10)
@@ -146,7 +146,7 @@ class ParseEconDateTest(unittest.TestCase):
 
 
 class ResolveTypeTest(unittest.TestCase):
-    """А.2: алиасы типов (расход/доход/закупка/обязательство/разовая)."""
+    """А.2: алиасы типов [расход/доход/закупка/обязательство/разовая]."""
 
     def test_expense_aliases(self):
         self.assertEqual(entry.resolve_type("расход"), "REG")
@@ -162,7 +162,7 @@ class ResolveTypeTest(unittest.TestCase):
 
 class InfoEntryTest(unittest.TestCase):
     """А.3, §17-16: INFO-кэшбэк - рублевый остаток не меняется,
-    снимок бонусов живет в своей колонке (§9.2)."""
+    снимок бонусов живет в своей колонке [§9.2]."""
 
     def test_info_aliases(self):
         """'кэшбэк' и 'бонус' опознаются как INFO."""
@@ -171,7 +171,7 @@ class InfoEntryTest(unittest.TestCase):
 
     def test_info_line_layout(self):
         """INFO-строка: Amount = 0.00, баланс прежний, Cashback = снимок,
-        13 колонок - формат совместим с парсером (§9.1)."""
+        13 колонок - формат совместим с парсером [§9.1]."""
         line = entry.build_line(
             "SYN-INFO-01",
             "2027-01-02",
@@ -200,7 +200,7 @@ class InfoEntryTest(unittest.TestCase):
 
 
 class LastBalanceEffectiveTest(unittest.TestCase):
-    """Эффективный остаток: корректировки §9.7 (пустой баланс) учитываются."""
+    """Эффективный остаток: корректировки §9.7 [пустой баланс] учитываются."""
 
     def test_corrections_shift_balance(self):
         rows = [
@@ -222,7 +222,7 @@ class LastBalanceEffectiveTest(unittest.TestCase):
 
 class AskCategoryTest(unittest.TestCase):
     """D-038 (переспрос поведением): переспрос категории - мимо алиаса не выбрасывает
-    из команды; [выход]/0 отменяют. Сосед (resolve_component) подменен -
+    из команды; [выход]/0 отменяют. Сосед [resolve_component] подменен -
     проверяем сам цикл диалога."""
 
     def _ask(self, inputs):

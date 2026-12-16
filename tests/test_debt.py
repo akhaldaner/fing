@@ -1,7 +1,7 @@
-"""Г.1: свежесть портфеля после DEBT-события (§8.1, R-CREDIT-01).
+"""Г.1: свежесть портфеля после DEBT-события [§8.1, R-CREDIT-01].
 
-set_freshness меняет (или добавляет) DebtFreshness в MODEL - синтетика,
-живые data/ не трогаем (D-014 (песочница: живые data/ трогают только CLI)).
+set_freshness меняет [или добавляет] DebtFreshness в MODEL - синтетика,
+живые data/ не трогаем [D-014 (песочница: живые data/ трогают только CLI)].
 """
 
 import sys
@@ -87,7 +87,7 @@ class SetFreshnessTest(unittest.TestCase):
 
 class RollForwardTest(unittest.TestCase):
     """§8.4.1: DebtRollForwardFunction - ожидаемый остаток, допуск,
-    FRESH/STALE. Все суммы на входе - строки (деньги из строк, D-спека)."""
+    FRESH/STALE. Все суммы на входе - строки [деньги из строк, D-спека]."""
 
     def test_after_payment_basis(self):
         # снимок ПОСЛЕ последнего платежа: платеж в нем уже сидит,
@@ -199,7 +199,7 @@ class RollForwardTest(unittest.TestCase):
 
 
 class SetRollForwardTest(unittest.TestCase):
-    """Г.1.7: запись снимка в ### 4.4 DebtRollForward (стиль set_freshness)."""
+    """Г.1.7: запись снимка в ### 4.4 DebtRollForward [стиль set_freshness]."""
 
     def _lines(self):
         return [
@@ -249,7 +249,7 @@ class SetRollForwardTest(unittest.TestCase):
 
 
 class JournalEntriesTest(unittest.TestCase):
-    """Г.1.7: переводчик строк журнала → (дата, тип, сумма)."""
+    """Г.1.7: переводчик строк журнала → [дата, тип, сумма]."""
 
     def test_parses_realistic_rows(self):
         lines = [
@@ -274,7 +274,7 @@ class JournalEntriesTest(unittest.TestCase):
 
 
 class PaymentsInWindowTest(unittest.TestCase):
-    """Г.1.7: сумма кредитных платежей между двумя снимками (окно по датам)."""
+    """Г.1.7: сумма кредитных платежей между двумя снимками [окно по датам]."""
 
     def _entries(self):
         lines = [

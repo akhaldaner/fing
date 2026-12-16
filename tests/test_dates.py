@@ -52,7 +52,7 @@ class SyntheticJournalDatesTest(unittest.TestCase):
         self.assertEqual(last["balance"], "985.00")
 
     def test_auto_date_from_journal_rdef03(self):
-        """R-DEF-03 (авто-режим): DataAsOfDate нет в MODEL - берется из журнала."""
+        """R-DEF-03 [авто-режим]: DataAsOfDate нет в MODEL - берется из журнала."""
         journal = [journal_row("SYN-001", "2027-01-15", "950.00")]
         as_of = dates.data_as_of_date({}, journal)
         self.assertEqual(as_of, date(2027, 1, 15))
@@ -82,7 +82,7 @@ class FixtureDatesTest(unittest.TestCase):
         cls.journal = convert_user.parse_user_data(text)[0]
 
     def test_fixture_data_as_of(self):
-        """Фикстура: последний баланс 2027-01-25 (SYN-006) → срез 2027-01-25."""
+        """Фикстура: последний баланс 2027-01-25 [SYN-006] → срез 2027-01-25."""
         as_of = dates.data_as_of_date({}, self.journal)
         self.assertEqual(as_of, date(2027, 1, 25))
 
@@ -93,7 +93,7 @@ class FixtureDatesTest(unittest.TestCase):
 
 
 class SnapshotStalenessTest(unittest.TestCase):
-    """D-022 (свежесть среза) - сколько дней не подтверждено (§5.5)."""
+    """D-022 (свежесть среза) - сколько дней не подтверждено [§5.5]."""
 
     def test_fresh_yesterday(self):
         """Срез вчерашний - прогноз с сегодня: свежо."""
@@ -102,7 +102,7 @@ class SnapshotStalenessTest(unittest.TestCase):
         )
 
     def test_fresh_today(self):
-        """Баланс сегодняшней записью - свежо (не бывает отрицательной устарелости)."""
+        """Баланс сегодняшней записью - свежо [не бывает отрицательной устарелости]."""
         self.assertLessEqual(
             dates.snapshot_staleness(date(2027, 1, 5), date(2027, 1, 5)), 0
         )
@@ -120,7 +120,7 @@ class SnapshotStalenessTest(unittest.TestCase):
         )
 
     def test_across_month_boundary_stale(self):
-        """Срез 31.01, сегодня 02.02 - один неподтвержденный день (01.02)."""
+        """Срез 31.01, сегодня 02.02 - один неподтвержденный день [01.02]."""
         self.assertEqual(
             dates.snapshot_staleness(date(2027, 1, 31), date(2027, 2, 2)), 1
         )

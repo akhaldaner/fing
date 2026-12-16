@@ -1,4 +1,4 @@
-"""Слой D: читатель open_d_records (19.11)."""
+"""Слой D: читатель open_d_records [19.11]."""
 
 import unittest
 

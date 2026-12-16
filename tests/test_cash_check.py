@@ -1,4 +1,4 @@
-"""Сверка кассы с банком (§9.6): полосы по MODEL, формулировки, границы."""
+"""Сверка кассы с банком [§9.6]: полосы по MODEL, формулировки, границы."""
 
 import contextlib
 from decimal import Decimal
@@ -18,7 +18,7 @@ import convert_user  # noqa: E402
 
 
 def check(balance, bank, model=None):
-    """Сверка с подменённым вводом: вернуть (находка, вывод)."""
+    """Сверка с подменённым вводом: вернуть [находка, вывод]."""
     out = io.StringIO()
     kwargs = {} if model is None else {"model": model}
     with mock.patch("builtins.input", return_value=bank), contextlib.redirect_stdout(
