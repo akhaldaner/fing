@@ -1,6 +1,6 @@
 """Горизонт прогноза: R-DEF-12 [H_required], R-DEF-13 [H_forecast],
-§10.2 [[incomplete-calendar]]. Пустой календарь и граница 60 дней -
-нормативные дефолты [D-069 (горизонт при отсутствии событий)].
+§10.2 [[incomplete-calendar]]. Пустой календарь и потолок три полных
+месяца - нормативные дефолты [D-069 (горизонт при отсутствии событий)].
 Синтетика: событию нужен только минимум - дата и тип.
 """
 
@@ -15,7 +15,8 @@ sys.path.insert(0, str(ROOT / "src"))
 import dates  # noqa: E402
 
 START = date(2026, 12, 2)
-MONTH_END = date(2026, 12, 31)
+# D-077 (три полных месяца): пол - конец второго месяца после текущего
+MONTH_END = date(2027, 2, 28)
 
 
 def ev(day, typ="ESSENT"):
@@ -31,32 +32,35 @@ class RequiredHorizonTest(unittest.TestCase):
         self.assertEqual(got.h_required, MONTH_END)
 
     def test_debt_date_plus_one_extends(self):
-        got = dates.horizon(START, [ev(date(2026, 12, 5))], date(2027, 1, 16))
-        self.assertEqual(got.h_required, date(2027, 1, 17))
+        """Регулярка за пределами трех полных месяцев продлевает горизонт."""
+        got = dates.horizon(START, [ev(date(2026, 12, 5))], date(2027, 4, 16))
+        self.assertEqual(got.h_required, date(2027, 4, 17))
 
     def test_income_date_plus_one_extends(self):
-        got = dates.horizon(START, [ev(date(2027, 1, 10), "INCOME")])
-        self.assertEqual(got.h_required, date(2027, 1, 11))
+        """Доход за пределами трех полных месяцев продлевает горизонт."""
+        got = dates.horizon(START, [ev(date(2027, 4, 10), "INCOME")])
+        self.assertEqual(got.h_required, date(2027, 4, 11))
 
-    def test_last_event_within_60_days_extends(self):
-        got = dates.horizon(START, [ev(date(2027, 1, 28))])
-        self.assertEqual(got.h_required, date(2027, 1, 28))
-        self.assertEqual(got.h_forecast, date(2027, 1, 28))
+    def test_event_beyond_three_months_capped(self):
+        """Событие за пределами полных трех месяцев горизонт не тянет."""
+        got = dates.horizon(START, [ev(date(2027, 4, 15))])
+        self.assertEqual(got.h_required, MONTH_END)
+        self.assertEqual(got.h_forecast, MONTH_END)
         self.assertFalse(got.incomplete)
 
 
-class SixtyDayBoundaryTest(unittest.TestCase):
-    """R-DEF-12: последнее событие входит в H_required только в пределах
-    60 дней от начала прогноза; дальше - слагаемое выпадает."""
+class ThreeMonthBoundaryTest(unittest.TestCase):
+    """D-077 (три полных месяца): потолок - текущий месяц и два
+    последующих; последний день третьего месяца достижим, дальше - срез."""
 
-    def test_exactly_60_days_included(self):
-        boundary = date(2027, 1, 31)
+    def test_last_day_of_third_month_reached(self):
+        boundary = date(2027, 2, 28)
         got = dates.horizon(START, [ev(boundary)])
-        self.assertEqual(got.h_required, boundary)
+        self.assertEqual(got.h_forecast, boundary)
         self.assertFalse(got.incomplete)
 
-    def test_61_days_excluded(self):
-        far = date(2027, 2, 1)
+    def test_day_after_third_month_capped(self):
+        far = date(2027, 3, 1)
         got = dates.horizon(START, [ev(far)])
         self.assertEqual(got.h_required, MONTH_END)
         self.assertEqual(got.h_forecast, MONTH_END)
@@ -88,8 +92,9 @@ class EmptyCalendarTest(unittest.TestCase):
         self.assertTrue(got.incomplete)
 
     def test_no_events_with_debt_covers_payment(self):
-        got = dates.horizon(START, [], date(2027, 1, 16))
-        self.assertEqual(got.h_forecast, date(2027, 1, 17))
+        """Регулярка за пределами трех месяцев покрыта даже без событий."""
+        got = dates.horizon(START, [], date(2027, 4, 16))
+        self.assertEqual(got.h_forecast, date(2027, 4, 17))
         self.assertTrue(got.incomplete)
 
     def test_bad_date_skipped(self):

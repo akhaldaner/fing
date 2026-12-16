@@ -186,12 +186,12 @@ class GatherWiringTest(unittest.TestCase):
         ctx, out = self._dashboard([ev(date(2026, 12, 5))])
         self.assertTrue(ctx["horizon"].incomplete)
         self.assertEqual(ctx["h_forecast"], date(2026, 12, 5))
-        self.assertEqual(ctx["horizon"].h_required, date(2026, 12, 31))
+        self.assertEqual(ctx["horizon"].h_required, date(2027, 2, 28))
         self.assertIn("заморожено", out)
-        self.assertIn("31.12.2026", out)
+        self.assertIn("28.02.2027", out)
 
     def test_complete_calendar_not_frozen(self):
-        ctx, out = self._dashboard([ev(date(2027, 1, 28))])
+        ctx, out = self._dashboard([ev(date(2027, 3, 15))])
         self.assertFalse(ctx["horizon"].incomplete)
         self.assertNotIn("заморожено", out)
 
@@ -199,15 +199,15 @@ class GatherWiringTest(unittest.TestCase):
         """Стаж >=6: без HIGH буфер 0, с открытой HIGH - 2%."""
         model = {**MODEL, "lnorm_completed_full_months": SIX_MONTHS}
         high = [{"ID": "D-001", "Severity": "HIGH", "Status": "OPEN"}]
-        clean, _ = self._dashboard([ev(date(2027, 1, 28))], model=model)
-        flagged, _ = self._dashboard([ev(date(2027, 1, 28))], open_d=high, model=model)
+        clean, _ = self._dashboard([ev(date(2027, 3, 15))], model=model)
+        flagged, _ = self._dashboard([ev(date(2027, 3, 15))], open_d=high, model=model)
         self.assertEqual(clean["buffer"], Decimal("0"))
         self.assertEqual(flagged["buffer"], Decimal("0.02"))
 
     def test_open_high_freezes_prepay_in_output(self):
         """Сквозной прогон: открытая HIGH морозит досрочку и называется."""
         high = [{"ID": "D-001", "Severity": "HIGH", "Status": "OPEN"}]
-        _ctx, out = self._dashboard([ev(date(2027, 1, 28))], open_d=high)
+        _ctx, out = self._dashboard([ev(date(2027, 3, 15))], open_d=high)
         self.assertIn("заморожено", out)
         self.assertIn("D-001", out)
 

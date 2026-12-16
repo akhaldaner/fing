@@ -58,21 +58,20 @@ class NextDebtDateTest(unittest.TestCase):
 
 
 class DebtTermMattersTest(unittest.TestCase):
-    """Слагаемое регулярки меняет вердикт, а не длину окна: календарь
-    до 05.01 закрывает месяц, но не покрывает платеж 16.01."""
+    """Слагаемое регулярки за пределами трех полных месяцев продлевает
+    горизонт; внутри окна база платеж уже покрывает."""
 
-    EVENTS = [ev(date(2027, 1, 5))]
-
-    def test_without_debt_calendar_complete(self):
-        got = dates.horizon(START, self.EVENTS, None)
-        self.assertEqual(got.h_forecast, date(2027, 1, 5))
+    def test_debt_beyond_floor_extends(self):
+        got = dates.horizon(START, [ev(date(2027, 4, 20))], date(2027, 4, 16))
+        self.assertEqual(got.h_required, date(2027, 4, 17))
+        self.assertEqual(got.h_forecast, date(2027, 4, 17))
         self.assertFalse(got.incomplete)
 
-    def test_with_debt_calendar_incomplete(self):
-        got = dates.horizon(START, self.EVENTS, date(2027, 1, 16))
-        self.assertEqual(got.h_forecast, date(2027, 1, 5))
-        self.assertEqual(got.h_required, date(2027, 1, 17))
-        self.assertTrue(got.incomplete)
+    def test_debt_inside_floor_irrelevant(self):
+        got = dates.horizon(START, [ev(date(2027, 4, 20))], date(2027, 1, 16))
+        self.assertEqual(got.h_required, date(2027, 2, 28))
+        self.assertEqual(got.h_forecast, date(2027, 2, 28))
+        self.assertFalse(got.incomplete)
 
 
 class CorrectionsWindowAgreementTest(unittest.TestCase):

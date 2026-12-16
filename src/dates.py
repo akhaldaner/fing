@@ -56,17 +56,21 @@ def horizon(start_day, events, next_debt_date=None):
     incomplete); incomplete=True - пометка [incomplete-calendar] и заморозка
     P1 (§10.2).
 
+    D-077 (три полных месяца): база H_required - конец второго месяца после
+    месяца старта (текущий и два последующих полных). События дальше базы
+    горизонт не тянут; календарь короче базы обрезает H_forecast по дате
+    последнего события (incomplete=True, маркер даты в выводе).
     События раньше начала прогноза в расчете не участвуют (R-DATE-02).
     Событий на горизонте нет - горизонт равен H_required, incomplete=True:
     нормативное потребление продолжается, досрочка не разрешается
     (D-069 (горизонт при отсутствии событий)). Нераспознанная дата
     пропускается: ошибки дат - предмет валидатора.
     """
-    month_end = date(
-        start_day.year,
-        start_day.month,
-        calendar.monthrange(start_day.year, start_day.month)[1],
-    )
+    # D-077 (три полных месяца): база - конец второго месяца после текущего
+    month = start_day.month - 1 + 2
+    year = start_day.year + month // 12
+    month = month % 12 + 1
+    month_end = date(year, month, calendar.monthrange(year, month)[1])
     event_dates = []
     income_dates = []
     for row in events:
@@ -85,8 +89,6 @@ def horizon(start_day, events, next_debt_date=None):
         terms.append(next_debt_date + timedelta(days=1))
     if income_dates:
         terms.append(min(income_dates) + timedelta(days=1))
-    if last_event is not None and (last_event - start_day).days <= 60:
-        terms.append(last_event)
     h_required = max(terms)
     if last_event is None:
         return Horizon(h_required, h_required, True)
