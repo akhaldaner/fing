@@ -762,49 +762,43 @@ def full_report(ctx, model, problems=None):
         print(f"  {norm_line}")
     spent_line = messages.SPENT_LINE.format(amount=fmt_int_round(ctx["spent_mtd"]))
     print(f"  {spent_line}")
-    cash_left = ctx["total_left"] - prepaid_now
     remaining = messages.REMAINING_LINE.format(
         amount=fmt_int_round(ctx["total_left"]),
         prepaid=fmt_int_round(prepaid_now),
     )
     print(f"  {remaining}")
-    per_day = cash_left / days_left if days_left > 0 else Decimal("0")
-    living_left = messages.LIVING_LEFT_LINE.format(
-        amount=fmt_int_round(cash_left),
-        per_day=fmt_int_round(per_day),
-    )
-    print(f"  {living_left}")
-    # сигнал 'норма не укладывается в бюджет': на жизнь остается
-    # closing + living - подушка; при неполном календаре - пропуск
-    if not ctx["horizon"].incomplete and norm_total > 0:
+
+    # разрыв до целевой подушки: прогнозный остаток последнего дня
+    # месяца против target_floor; при неполном календаре - пропуск
+    if not ctx["horizon"].incomplete:
         for m in monthly_rollout(ctx["worksheet"], ctx["target_floor"]):
             if (m["year"], m["month"]) != key:
                 continue
-            headroom = m["closing"] + m["living"] - ctx["target_floor"]
-            if headroom <= 0 or norm_total <= headroom:
+            floor = ctx["target_floor"]
+            if m["closing"] >= floor:
                 break
-            unit = Decimal("1")
-            pct = ((norm_total / headroom - 1) * 100).quantize(
-                unit, rounding=ROUND_HALF_UP
+            print()
+            head = messages.PILLOW_GAP_HEAD.format(
+                floor=fmt_int_round(floor),
+                date=f"{m['last_day']:%d.%m}",
+                closing=fmt_int_round(m["closing"]),
             )
-            print(f"  {messages.BUDGET_OVERFLOW}")
-            fact = messages.BUDGET_OVERFLOW_FACT.format(
-                available=fmt_int_round(headroom),
-                norm=fmt_int_round(norm_total),
-                pct=pct,
-            )
+            print(f"  {head}")
+            gap = floor - m["closing"]
+            fact = messages.PILLOW_GAP_FACT.format(gap=fmt_int_round(gap))
             print(f"  {fact}")
-            norm_day = (norm_total / days_in_month).quantize(
-                unit, rounding=ROUND_HALF_UP
+            headroom = m["closing"] + m["living"] - floor
+            if headroom <= 0:
+                print(f"  {messages.PILLOW_GAP_NO_LIFE}")
+                break
+            per_day_raw = headroom / days_left if days_left > 0 else Decimal("0")
+            tighten = messages.PILLOW_GAP_TIGHTEN.format(
+                per_day=fmt_int_round(per_day_raw)
             )
-            affordable_day = (headroom / days_in_month).quantize(
-                unit, rounding=ROUND_HALF_UP
-            )
-            action = messages.BUDGET_OVERFLOW_ACTION.format(
-                per_day=fmt_int_round(affordable_day),
-                norm_day=fmt_int_round(norm_day),
-            )
-            print(f"  {action}")
+            print(f"  {tighten}")
+            norm_day_raw = norm_total / days_in_month
+            if days_left <= 0 or per_day_raw * 2 < norm_day_raw:
+                print(f"  {messages.PILLOW_GAP_STRUCTURAL}")
             break
     if ctx["em_active"] and ctx["sim"]["passed"]:
         daily = even_daily_cap(ctx["caps"], ctx["start"], ctx["income_date"])

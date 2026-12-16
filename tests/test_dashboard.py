@@ -661,13 +661,12 @@ class ReportOutputTest(unittest.TestCase):
         )
         self.assertIn("Потрачено: 13 785 ₽", out)
         self.assertIn("Осталось: 32 792 ₽, из них оплачено впрок: 0 ₽", out)
-        self.assertIn("На жизнь до конца месяца: ≈ 32 792 ₽ (≈ 2 050 ₽ в день)", out)
+        self.assertNotIn("На жизнь до конца месяца", out)
         self.assertNotIn("Если так пойдет дальше", out)
-        self.assertNotIn("не укладывается в бюджет", out)
+        self.assertNotIn("До цели не хватает", out)
         self.assertLess(out.index("Израсходовано"), out.index("Норма потребления"))
         self.assertLess(out.index("Норма потребления"), out.index("Потрачено:"))
         self.assertLess(out.index("Потрачено:"), out.index("Осталось:"))
-        self.assertLess(out.index("Осталось:"), out.index("На жизнь до конца"))
 
     def test_pace_over_warning(self):
         ctx = self._budget_ctx(spent_mtd=Decimal("33000"))
@@ -678,29 +677,59 @@ class ReportOutputTest(unittest.TestCase):
             out,
         )
 
-    def test_norm_overflow_signal(self):
-        ws = [self._wrow(date(2026, 12, 15), close="45070.58")]
-        out = self._run(self._budget_ctx(worksheet=ws), self._model())
-        self.assertIn("Внимание: норма не укладывается в бюджет.", out)
+    def test_pillow_gap_signal_with_structural_advice(self):
+        ws = [
+            self._wrow(date(2026, 12, 15), living="22128.73", close="45070.58"),
+            self._wrow(date(2026, 12, 31), close="33210.58"),
+        ]
+        ctx = self._budget_ctx(worksheet=ws, target_floor=Decimal("48361.99"))
+        out = self._run(ctx, self._model())
         self.assertIn(
-            "После обязательных платежей и подушки на жизнь остается "
-            "45 071 ₽, а норма - 46 577 ₽ (на 3% больше).",
+            "Подушка безопасности: цель 48 362 ₽, "
+            "по прогнозу на 31.12 останется 33 211 ₽.",
+            out,
+        )
+        self.assertIn("До цели не хватает 15 151 ₽.", out)
+        self.assertIn(
+            "Чтобы закрыть разрыв только за счет трат, кассовые расходы "
+            "на жизнь должны быть не выше ≈ 436 ₽ в день.",
             out,
         )
         self.assertIn(
-            "Чтобы закрыть обязательства, нужно снизить траты "
-            "до ≈ 1 454 ₽ в день вместо 1 502 ₽.",
+            "Такой уровень трат неподъемен - разрыв только тратами "
+            "не закрыть, нужен дополнительный доход или пересмотр "
+            "обязательств.",
             out,
         )
 
-    def test_overflow_skipped_when_headroom_not_positive(self):
-        ws = [self._wrow(date(2026, 12, 15), close="-1000")]
-        out = self._run(self._budget_ctx(worksheet=ws), self._model())
-        self.assertNotIn("не укладывается в бюджет", out)
+    def test_pillow_gap_moderate_tightening_only(self):
+        ws = [
+            self._wrow(date(2026, 12, 15), living="22128.73", close="45070.58"),
+            self._wrow(date(2026, 12, 31), close="33210.58"),
+        ]
+        ctx = self._budget_ctx(worksheet=ws, target_floor=Decimal("40000"))
+        out = self._run(ctx, self._model())
+        self.assertIn("До цели не хватает 6 789 ₽.", out)
+        self.assertIn("не выше ≈ 959 ₽ в день.", out)
+        self.assertNotIn("Такой уровень трат неподъемен", out)
 
-    def test_overflow_skipped_when_horizon_incomplete(self):
+    def test_pillow_gap_without_headroom(self):
+        ws = [self._wrow(date(2026, 12, 15), close="10000")]
+        ctx = self._budget_ctx(worksheet=ws, target_floor=Decimal("48361.99"))
+        out = self._run(ctx, self._model())
+        self.assertIn("До цели не хватает 38 362 ₽.", out)
+        self.assertIn(
+            "Даже без трат на жизнь подушка не сформируется - нужен "
+            "дополнительный доход или пересмотр обязательств.",
+            out,
+        )
+        self.assertNotIn("не выше ≈", out)
+
+    def test_pillow_gap_skipped_when_horizon_incomplete(self):
+        ws = [self._wrow(date(2026, 12, 15), close="10000")]
         ctx = self._budget_ctx(
-            worksheet=[self._wrow(date(2026, 12, 15), close="45070.58")],
+            worksheet=ws,
+            target_floor=Decimal("48361.99"),
             horizon=SimpleNamespace(
                 incomplete=True,
                 h_forecast=date(2026, 12, 15),
@@ -708,7 +737,7 @@ class ReportOutputTest(unittest.TestCase):
             ),
         )
         out = self._run(ctx, self._model())
-        self.assertNotIn("не укладывается в бюджет", out)
+        self.assertNotIn("До цели не хватает", out)
 
     def test_month_result_block(self):
         ws = [
@@ -726,7 +755,7 @@ class ReportOutputTest(unittest.TestCase):
         self.assertIn("=== Итог месяца ===", out)
         self.assertIn("Итог декабря (31.12)", out)
         self.assertIn("Останется на счете: 33 210.58 ₽", out)
-        self.assertIn("Подушка безопасности: 0 ₽", out)
+        self.assertIn("Целевая подушка: 0 ₽", out)
         self.assertIn("Сверх подушки безопасности: +33 210.58 ₽", out)
         self.assertIn("Итог января (15.01)", out)
         self.assertIn("конец прогноза 15.01", out)
@@ -750,7 +779,7 @@ class ReportOutputTest(unittest.TestCase):
         self.assertIn("=== Проблемы ===", out)
         self.assertIn("P-1: просрочен платеж - оплатить", out)
 
-    def test_living_prepaid_subtracted_from_daily(self):
+    def test_living_prepaid_shown_in_remaining(self):
         item = {
             "kind": "STOCK",
             "amount": Decimal("9300"),
@@ -761,7 +790,7 @@ class ReportOutputTest(unittest.TestCase):
         ctx = self._budget_ctx(start=date(2026, 12, 16), prepaid_items=[item])
         out = self._run(ctx, self._model())
         self.assertIn("Осталось: 32 792 ₽, из них оплачено впрок: 9 300 ₽", out)
-        self.assertIn("На жизнь до конца месяца: ≈ 23 492 ₽ (≈ 1 468 ₽ в день)", out)
+        self.assertNotIn("На жизнь до конца месяца", out)
 
     def test_emergency_limit_line_in_budget_section(self):
         out = self._run(self._frozen_ctx(), self._model())
