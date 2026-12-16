@@ -71,12 +71,13 @@ def _ask_date(prompt, bad_message, default=None, must_be_after=None):
 
 
 def _ask_next_payment_date(credit):
-    """Дата следующего платежа: Enter - дата из файла, если она еще впереди;
-    прошедшая - сдвинутая на месяц вперёд, до ближайшей будущей (репетиция
-    Г.3: предложение не должно скачить через ближайший месяц)."""
+    """Дата следующего платежа: Enter - дата из файла, если она строго
+    впереди; день платежа и прошедшие - сдвиг на месяц вперед, до
+    ближайшей будущей (репетиция Г.3: предложение не должно скачить
+    через ближайший месяц)."""
     stored = credit.next_payment_date
     today = date.today().isoformat()
-    if stored and stored >= today:
+    if stored and stored > today:
         proposal = stored
     elif stored:
         proposal = debt.next_monthly_date(stored)
@@ -160,6 +161,49 @@ def _review_updates(updates):
             print(messages.UPDATE_REVIEW_BAD)
 
 
+def _ask_interest(
+    prev_total, basis, window_total, new_total, estimate, prev_as_of, snap
+):
+    """Проценты за период сверки.
+
+    Явный ввод - независимое утверждение пользователя: сверка против
+    него, несходимость - честная запись в журнал проблем. Enter - 'не
+    знаю': проценты выводятся из введенных остатков (roll-forward с
+    нулевыми процентами) и требуют подтверждения."""
+    while True:
+        interest = _ask_money(
+            messages.UPDATE_INTEREST_PROMPT.format(
+                as_of=_d(prev_as_of),
+                new=_d(snap),
+                estimate=fmt(money(estimate)),
+            ),
+            messages.UPDATE_INTEREST_BAD,
+            allow_empty=True,
+            empty_value=None,
+        )
+        if interest is not None:
+            return interest
+        zero = debt.roll_forward(
+            str(prev_total),
+            basis,
+            str(window_total),
+            "0.00",
+            "0.00",
+            "0.00",
+            str(money(new_total)),
+        )
+        implied = money(new_total - zero.expected)
+        print(
+            messages.UPDATE_INTEREST_DERIVED.format(
+                implied=fmt(implied), estimate=fmt(money(estimate))
+            )
+        )
+        answer = input(messages.UPDATE_INTEREST_DERIVED_CONFIRM).strip().lower()
+        if answer in ("да", "д", "yes", "y"):
+            return implied
+        # 'нет' - возврат к явному вводу
+
+
 def _run_update(root):
     src = Path(root) / "data" / "user_data.md"
     lines = src.read_text(encoding="utf-8").splitlines()
@@ -212,19 +256,19 @@ def _run_update(root):
         return _publish(root, src, lines2)
 
     estimate = debt.estimate_interest(lines, prev_as_of, snap)
-    interest = _ask_money(
-        messages.UPDATE_INTEREST_PROMPT.format(
-            as_of=_d(prev_as_of), new=_d(snap), estimate=fmt(money(estimate))
-        ),
-        messages.UPDATE_INTEREST_BAD,
-        allow_empty=True,
-        empty_value=estimate,
-    )
-    print(messages.UPDATE_ACCEPTED.format(value=fmt(money(interest))))
 
     entries = debt.journal_entries(lines)
     window = debt.payments_in_window(entries, prev_as_of, snap)
     prev_total = debt.active_credit_sum(lines)
+    # Базис выводим из окна, не из архива: платеж окна моложе прежнего
+    # снимка → его нет в остатке → вычитаем (BEFORE_PAYMENT). Хранимое
+    # значение в §4.4 описывает прошлый цикл, на расчет не влияет (D-044 (базис из окна)).
+    basis = "BEFORE_PAYMENT" if window.count > 0 else "AFTER_PAYMENT"
+    interest = _ask_interest(
+        prev_total, basis, window.total, new_total, estimate, prev_as_of, snap
+    )
+    print(messages.UPDATE_ACCEPTED.format(value=fmt(money(interest))))
+
     if prev_as_of == snap:
         span = f"за {_d(snap)}"
     else:
@@ -237,11 +281,6 @@ def _run_update(root):
         )
     else:
         print(messages.UPDATE_PAYMENTS_NONE.format(span=span))
-
-    # Базис выводим из окна, не из архива: платеж окна моложе прежнего
-    # снимка → его нет в остатке → вычитаем (BEFORE_PAYMENT). Хранимое
-    # значение в §4.4 описывает прошлый цикл, на расчет не влияет (D-044 (базис из окна)).
-    basis = "BEFORE_PAYMENT" if window.count > 0 else "AFTER_PAYMENT"
     result = debt.roll_forward(
         str(prev_total),
         basis,
