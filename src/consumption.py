@@ -15,27 +15,25 @@ from decimal import Decimal
 # Машинные имена компонентов - как в спеке (§10.5).
 # LABELS - часть контракта данных: EffCategory в JOURNAL хранится на русском,
 # поэтому эти четыре слова - не 'текст интерфейса', а формат данных (как имена колонок CSV).
-COMPONENTS = ("COMP_FOOD", "COMP_HOUSEHOLD", "COMP_HEALTH", "COMP_CARE")
-LABELS = {
-    "COMP_FOOD": "Еда",
-    "COMP_HOUSEHOLD": "Хозяйство",
-    "COMP_HEALTH": "Здоровье",
-    "COMP_CARE": "Уход",
+COMPONENTS = {
+    "COMP_FOOD": {"label": "Еда", "l_norm": "l_norm_food", "aliases": "food_aliases"},
+    "COMP_HOUSEHOLD": {
+        "label": "Хозяйство",
+        "l_norm": "l_norm_household",
+        "aliases": "household_aliases",
+    },
+    "COMP_HEALTH": {
+        "label": "Здоровье",
+        "l_norm": "l_norm_health",
+        "aliases": "health_aliases",
+    },
+    "COMP_CARE": {"label": "Уход", "l_norm": "l_norm_care", "aliases": "care_aliases"},
 }
-
-L_NORM_KEYS = {
-    "COMP_FOOD": "l_norm_food",
-    "COMP_HOUSEHOLD": "l_norm_household",
-    "COMP_HEALTH": "l_norm_health",
-    "COMP_CARE": "l_norm_care",
-}
-
-ALIAS_KEYS = {
-    "COMP_FOOD": "food_aliases",
-    "COMP_HOUSEHOLD": "household_aliases",
-    "COMP_HEALTH": "health_aliases",
-    "COMP_CARE": "care_aliases",
-}
+# Производные представления единого реестра: внешние потребители
+# (closing, entry, correct, rollover, тесты) ходят через них как раньше.
+LABELS = {c: spec["label"] for c, spec in COMPONENTS.items()}
+L_NORM_KEYS = {c: spec["l_norm"] for c, spec in COMPONENTS.items()}
+ALIAS_KEYS = {c: spec["aliases"] for c, spec in COMPONENTS.items()}
 
 PROVISIONAL_TAG = "[provisional-period]"
 
