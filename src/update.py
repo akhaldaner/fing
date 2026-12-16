@@ -70,12 +70,12 @@ def _ask_date(prompt, bad_message, default=None, must_be_after=None):
     return value
 
 
-def _ask_next_payment_date(credit):
+def _ask_next_payment_date(credit, fallback=None):
     """Дата следующего платежа: Enter - дата из файла, если она строго
     впереди; день платежа и прошедшие - сдвиг на месяц вперед, до
     ближайшей будущей (репетиция Г.3: предложение не должно скачить
     через ближайший месяц)."""
-    stored = credit.next_payment_date
+    stored = credit.next_payment_date or fallback
     today = date.today().isoformat()
     if stored and stored > today:
         proposal = stored
@@ -118,7 +118,7 @@ def _publish(root, src, lines):
     return publication.publish(root)
 
 
-def _review_updates(updates):
+def _review_updates(updates, next_date_fallback=None):
     """экран сверки: показать введенное и дать исправить до записи.
 
     возвращает (updates, new_total). команда 0 - отмена: поднимаем тот же
@@ -153,7 +153,11 @@ def _review_updates(updates):
                         ),
                         messages.UPDATE_BALANCE_BAD,
                     )
-                    updates[i] = (credit, balance, _ask_next_payment_date(credit))
+                    updates[i] = (
+                        credit,
+                        balance,
+                        _ask_next_payment_date(credit, next_date_fallback),
+                    )
                     break
             else:
                 print(messages.UPDATE_REVIEW_NO_SUCH)
@@ -224,6 +228,11 @@ def _run_update(root):
         must_be_after=prev_as_of,
     )
 
+    # дефолт даты следующего платежа при пустом поле кредита - последняя
+    # известная агрегатная дата из MODEL (пишется каждой FRESH-сверкой)
+    next_date_fallback = debt.get_param(
+        lines, "### 4.1", "DebtAggregateNextPaymentDate"
+    )
     updates = []
     for credit in debt.active_credits(lines):
         balance = _ask_money(
@@ -233,8 +242,10 @@ def _run_update(root):
             ),
             messages.UPDATE_BALANCE_BAD,
         )
-        updates.append((credit, balance, _ask_next_payment_date(credit)))
-    updates, new_total = _review_updates(updates)
+        updates.append(
+            (credit, balance, _ask_next_payment_date(credit, next_date_fallback))
+        )
+    updates, new_total = _review_updates(updates, next_date_fallback)
 
     if prev_as_of is None:
         # Первый снимок в жизни файла: сверять не с чем - запоминаем.

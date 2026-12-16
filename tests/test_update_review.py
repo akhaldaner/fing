@@ -83,12 +83,12 @@ class AskNextPaymentDateTest(unittest.TestCase):
     Дата из файла строго впереди - предлагается она; день платежа или
     прошедшая - сдвиг на месяц вперед до ближайшей будущей."""
 
-    def _ask(self, stored, typed=""):
+    def _ask(self, stored, typed="", fallback=None):
         credit = _credit("1", next_date=stored)
         with mock.patch("update.date", _FixedToday), mock.patch(
             "builtins.input", return_value=typed
         ):
-            return update._ask_next_payment_date(credit)
+            return update._ask_next_payment_date(credit, fallback)
 
     def test_stored_day_is_today_shifts_month_forward(self):
         self.assertEqual(self._ask("2026-12-16"), "2027-01-16")
@@ -101,6 +101,15 @@ class AskNextPaymentDateTest(unittest.TestCase):
 
     def test_typed_date_wins(self):
         self.assertEqual(self._ask("2026-12-16", "25.12.2026"), "2026-12-25")
+
+    def test_fallback_used_when_stored_empty(self):
+        self.assertEqual(self._ask("", fallback="2026-12-16"), "2027-01-16")
+
+    def test_fallback_future_kept(self):
+        self.assertEqual(self._ask("", fallback="2026-12-20"), "2026-12-20")
+
+    def test_no_stored_no_fallback_means_today(self):
+        self.assertEqual(self._ask(""), "2026-12-16")
 
 
 class AskInterestTest(unittest.TestCase):
