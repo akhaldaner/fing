@@ -664,6 +664,7 @@ class ReportOutputTest(unittest.TestCase):
         self.assertNotIn("На жизнь до конца месяца", out)
         self.assertNotIn("Если так пойдет дальше", out)
         self.assertNotIn("До цели не хватает", out)
+        self.assertNotIn("=== Итог месяца ===", out)
         self.assertLess(out.index("Израсходовано"), out.index("Норма потребления"))
         self.assertLess(out.index("Норма потребления"), out.index("Потрачено:"))
         self.assertLess(out.index("Потрачено:"), out.index("Осталось:"))
@@ -684,11 +685,7 @@ class ReportOutputTest(unittest.TestCase):
         ]
         ctx = self._budget_ctx(worksheet=ws, target_floor=Decimal("48361.99"))
         out = self._run(ctx, self._model())
-        self.assertIn(
-            "Подушка безопасности: цель 48 362 ₽, "
-            "по прогнозу на 31.12 останется 33 211 ₽.",
-            out,
-        )
+        self.assertIn("Итог декабря [15.12. - 31.12.]:", out)
         self.assertIn("До цели не хватает 15 151 ₽.", out)
         self.assertIn(
             "Чтобы закрыть разрыв только за счет трат, кассовые расходы "
@@ -696,11 +693,13 @@ class ReportOutputTest(unittest.TestCase):
             out,
         )
         self.assertIn(
-            "Такой уровень трат неподъемен - разрыв только тратами "
+            "Такой уровень трат нереальный - разрыв только тратами "
             "не закрыть, нужен дополнительный доход или пересмотр "
             "обязательств.",
             out,
         )
+        # остаток и цель печатаются один раз - в строках блока месяца
+        self.assertEqual(out.count("33 210.58"), 1)
 
     def test_pillow_gap_moderate_tightening_only(self):
         ws = [
@@ -711,7 +710,7 @@ class ReportOutputTest(unittest.TestCase):
         out = self._run(ctx, self._model())
         self.assertIn("До цели не хватает 6 789 ₽.", out)
         self.assertIn("не выше ≈ 959 ₽ в день.", out)
-        self.assertNotIn("Такой уровень трат неподъемен", out)
+        self.assertNotIn("Такой уровень трат нереальный", out)
 
     def test_pillow_gap_without_headroom(self):
         ws = [self._wrow(date(2026, 12, 15), close="10000")]
@@ -724,6 +723,7 @@ class ReportOutputTest(unittest.TestCase):
             out,
         )
         self.assertNotIn("не выше ≈", out)
+        self.assertNotIn("Подушка безопасности: цель", out)
 
     def test_pillow_gap_skipped_when_horizon_incomplete(self):
         ws = [self._wrow(date(2026, 12, 15), close="10000")]
@@ -752,13 +752,13 @@ class ReportOutputTest(unittest.TestCase):
             self._wrow(date(2027, 1, 15), close="53167.26"),
         ]
         out = self._run(self._budget_ctx(worksheet=ws), self._model())
-        self.assertIn("=== Итог месяца ===", out)
-        self.assertIn("Итог декабря (31.12)", out)
+        self.assertNotIn("=== Итог месяца ===", out)
+        self.assertIn("Итог декабря [15.12. - 31.12.]:", out)
         self.assertIn("Останется на счете: 33 210.58 ₽", out)
         self.assertIn("Целевая подушка безопасности: 0 ₽", out)
-        self.assertIn("Сверх подушки безопасности: +33 210.58 ₽", out)
-        self.assertIn("Итог января (15.01)", out)
-        self.assertIn("конец прогноза 15.01", out)
+        self.assertIn("Сверх подушки безопасности: 33 210.58 ₽", out)
+        self.assertIn("Итог января [01.01. - конец прогноза 15.01.]:", out)
+        self.assertNotIn("+33 210.58", out)
         self.assertNotIn("Доходы:", out)
         self.assertNotIn("Обязательные платежи:", out)
         self.assertNotIn("Жизнь:", out)

@@ -485,26 +485,55 @@ def monthly_rollout(worksheet, target_floor):
     return result
 
 
-def print_next_section(ctx):
-    """Б.9: печать 'Итог месяца' - месяцы до конца прогноза.
+def print_month_gap(ctx, m, days_in_month, days_left, norm_total):
+    """Разрыв до целевой подушки текущего месяца - под цифрами блока,
+    без повторения остатка и цели (условность 7.3.1)."""
+    floor = ctx["target_floor"]
+    gap = floor - m["closing"]
+    fact = messages.PILLOW_GAP_FACT.format(gap=fmt_int_round(gap))
+    print(f"    {fact}")
+    headroom = m["closing"] + m["living"] - floor
+    if headroom <= 0:
+        print(f"    {messages.PILLOW_GAP_NO_LIFE}")
+        return
+    per_day_raw = headroom / days_left if days_left > 0 else Decimal("0")
+    tighten = messages.PILLOW_GAP_TIGHTEN.format(per_day=fmt_int_round(per_day_raw))
+    print(f"    {tighten}")
+    norm_day_raw = norm_total / days_in_month
+    if days_left <= 0 or per_day_raw * 2 < norm_day_raw:
+        print(f"    {messages.PILLOW_GAP_STRUCTURAL}")
 
-    Дата последнего дня месяца - в заголовке блока; три строки результата.
+
+def print_next_section(ctx):
+    """Б.9: итоги месяцев - часть домена 'Бюджет в этом месяце'.
+
+    Блок месяца: период в заголовке, остаток, целевая подушка, сверх
+    подушки. Разрыв до цели текущего месяца - прямо под его цифрами.
     Промежуточные агрегаты (доходы, обязательства, жизнь) не печатаются:
-    они остаются в расчете сигнала о норме бюджета (условность 7.3.1)."""
-    print(f"\n=== {messages.SECTION_NEXT} ===")
+    они остаются в расчете сигнала."""
+    print()
     print(messages.NEXT_NOTE)
+    as_of = ctx["as_of"]
+    key = (as_of.year, as_of.month)
+    days_in_month = consumption.days_in_month(as_of)
+    days_left = days_in_month - as_of.day
+    norm_total = ctx["month_norm_total"]
     first = date.fromisoformat(ctx["worksheet"][0]["date"])
     for m in monthly_rollout(ctx["worksheet"], ctx["target_floor"]):
-        marks = []
-        if (m["year"], m["month"]) == (first.year, first.month):
-            marks.append(messages.MONTH_SINCE.format(day=f"{first:%d.%m}"))
         if m["truncated"]:
-            marks.append(messages.MONTH_TRUNCATED.format(day=f"{m['last_day']:%d.%m}"))
-        suffix = f" ({'; '.join(marks)})" if marks else ""
+            end = messages.MONTH_TRUNCATED.format(day=f"{m['last_day']:%d.%m.}")
+        else:
+            end = f"{m['last_day']:%d.%m.}"
+        if (m["year"], m["month"]) == (first.year, first.month):
+            start = first
+        else:
+            start = date(m["year"], m["month"], 1)
         title = messages.MONTH_RESULT.format(
-            month=messages.MONTHS_GEN[m["month"]], day=f"{m['last_day']:%d.%m}"
+            month=messages.MONTHS_GEN[m["month"]],
+            start=f"{start:%d.%m.}",
+            end=end,
         )
-        print(f"  {title}{suffix}:")
+        print(f"  {title}")
         closing = messages.MONTH_CLOSING_LINE.format(amount=fmt(money(m["closing"])))
         print(f"    {closing}")
         floor = messages.MONTH_FLOOR_LINE.format(
@@ -512,8 +541,14 @@ def print_next_section(ctx):
         )
         print(f"    {floor}")
         if m["over"] > 0:
-            over = messages.MONTH_OVER_LINE.format(amount=f"+{fmt(money(m['over']))}")
+            over = messages.MONTH_OVER_LINE.format(amount=fmt(money(m["over"])))
             print(f"    {over}")
+        if (
+            (m["year"], m["month"]) == key
+            and not ctx["horizon"].incomplete
+            and m["closing"] < ctx["target_floor"]
+        ):
+            print_month_gap(ctx, m, days_in_month, days_left, norm_total)
 
 
 def even_daily_cap(caps, start_day, income_date):
@@ -741,8 +776,6 @@ def full_report(ctx, model, problems=None):
     print_overdue_risks(ctx["overdue_risks"])
 
     print(f"\n=== {messages.SECTION_LIVING_NOW} ===")
-    days_in_month = consumption.days_in_month(ctx["as_of"])
-    days_left = days_in_month - ctx["as_of"].day
     key = (ctx["as_of"].year, ctx["as_of"].month)
     norm_total = ctx["month_norm_total"]
     pace = norm_pace(ctx["spent_mtd"], norm_total, ctx["as_of"])
@@ -768,38 +801,6 @@ def full_report(ctx, model, problems=None):
     )
     print(f"  {remaining}")
 
-    # разрыв до целевой подушки: прогнозный остаток последнего дня
-    # месяца против target_floor; при неполном календаре - пропуск
-    if not ctx["horizon"].incomplete:
-        for m in monthly_rollout(ctx["worksheet"], ctx["target_floor"]):
-            if (m["year"], m["month"]) != key:
-                continue
-            floor = ctx["target_floor"]
-            if m["closing"] >= floor:
-                break
-            print()
-            head = messages.PILLOW_GAP_HEAD.format(
-                floor=fmt_int_round(floor),
-                date=f"{m['last_day']:%d.%m}",
-                closing=fmt_int_round(m["closing"]),
-            )
-            print(f"  {head}")
-            gap = floor - m["closing"]
-            fact = messages.PILLOW_GAP_FACT.format(gap=fmt_int_round(gap))
-            print(f"  {fact}")
-            headroom = m["closing"] + m["living"] - floor
-            if headroom <= 0:
-                print(f"  {messages.PILLOW_GAP_NO_LIFE}")
-                break
-            per_day_raw = headroom / days_left if days_left > 0 else Decimal("0")
-            tighten = messages.PILLOW_GAP_TIGHTEN.format(
-                per_day=fmt_int_round(per_day_raw)
-            )
-            print(f"  {tighten}")
-            norm_day_raw = norm_total / days_in_month
-            if days_left <= 0 or per_day_raw * 2 < norm_day_raw:
-                print(f"  {messages.PILLOW_GAP_STRUCTURAL}")
-            break
     if ctx["em_active"] and ctx["sim"]["passed"]:
         daily = even_daily_cap(ctx["caps"], ctx["start"], ctx["income_date"])
         if daily > 0:
