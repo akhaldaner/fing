@@ -486,8 +486,9 @@ def monthly_rollout(worksheet, target_floor):
 
 
 def print_month_gap(ctx, m, days_in_month, days_left, norm_total):
-    """Разрыв до целевой подушки текущего месяца - под цифрами блока,
-    без повторения остатка и цели (условность 7.3.1)."""
+    """Разрыв до целевой подушки месяца - под цифрами блока, без
+    повторения остатка и цели (условность 7.3.1). Для последующих
+    месяцев days_left - весь месяц: запас месяца делится на его дни."""
     floor = ctx["target_floor"]
     gap = floor - m["closing"]
     fact = messages.PILLOW_GAP_FACT.format(gap=fmt_int_round(gap))
@@ -508,7 +509,8 @@ def print_next_section(ctx):
     """Б.9: итоги месяцев - часть домена 'Бюджет в этом месяце'.
 
     Блок месяца: период в заголовке, остаток, целевая подушка, сверх
-    подушки. Разрыв до цели текущего месяца - прямо под его цифрами.
+    подушки. Разрыв до цели - под цифрами каждого месяца с разрывом;
+    в последующих месяцах запас делится на все дни месяца.
     Промежуточные агрегаты (доходы, обязательства, жизнь) не печатаются:
     они остаются в расчете сигнала."""
     print()
@@ -543,12 +545,13 @@ def print_next_section(ctx):
         if m["over"] > 0:
             over = messages.MONTH_OVER_LINE.format(amount=fmt(money(m["over"])))
             print(f"    {over}")
-        if (
-            (m["year"], m["month"]) == key
-            and not ctx["horizon"].incomplete
-            and m["closing"] < ctx["target_floor"]
-        ):
-            print_month_gap(ctx, m, days_in_month, days_left, norm_total)
+        if not ctx["horizon"].incomplete and m["closing"] < ctx["target_floor"]:
+            if (m["year"], m["month"]) == key:
+                m_days, m_left = days_in_month, days_left
+            else:
+                m_days = consumption.days_in_month(date(m["year"], m["month"], 1))
+                m_left = m_days
+            print_month_gap(ctx, m, m_days, m_left, norm_total)
 
 
 def even_daily_cap(caps, start_day, income_date):

@@ -725,6 +725,24 @@ class ReportOutputTest(unittest.TestCase):
         self.assertNotIn("не выше ≈", out)
         self.assertNotIn("Подушка безопасности: цель", out)
 
+    def test_pillow_gap_next_month_full_month_days(self):
+        """Сигнал наполнения - в каждом блоке с разрывом: для последующих
+        месяцев запас делится на все дни месяца, не на остаток от сегодня
+        (деньги месяца греются весь месяц)."""
+        ws = [
+            self._wrow(date(2026, 12, 15), close="10000"),
+            self._wrow(date(2026, 12, 31), close="10000"),
+            self._wrow(date(2027, 1, 15), living="10000", close="20000"),
+            self._wrow(date(2027, 1, 31), reg="20000", living="15000", close="30000"),
+        ]
+        ctx = self._budget_ctx(worksheet=ws, target_floor=Decimal("48361.99"))
+        out = self._run(ctx, self._model())
+        self.assertIn("Итог января [01.01. - 31.01.]:", out)
+        self.assertIn("До цели не хватает 18 362 ₽.", out)
+        self.assertIn("не выше ≈ 214 ₽ в день.", out)
+        self.assertIn("Такой уровень трат нереальный", out)
+        self.assertEqual(out.count("До цели не хватает"), 2)
+
     def test_pillow_gap_skipped_when_horizon_incomplete(self):
         ws = [self._wrow(date(2026, 12, 15), close="10000")]
         ctx = self._budget_ctx(
