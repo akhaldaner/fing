@@ -12,10 +12,11 @@ resolve_flag, build_calendar_line, is_deletable, calendar_rows -
 покрыты тестами tests/test_plan.py.
 """
 
+import calendar
 import csv
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
@@ -26,6 +27,7 @@ import entry
 import messages
 import publication
 import storage
+from consumption import add_months
 from dates import data_as_of_date
 
 SOURCE_NAME = "user_data.md"
@@ -426,6 +428,68 @@ def find_duplicate(rows, dt, event, typ):
             continue
         return row
     return None
+
+
+ROLLOVER_TYPES = {"ESSENT", "INCOME"}
+
+
+def _carry_comment(comment):
+    """Комментарий источника переносим без пометки фактической суммы:
+    она - артефакт исполнения источника (Г.1.5); у нового плана
+    фактической суммы еще нет, пометка ввела бы в заблуждение.
+    Остальной текст сохраняется."""
+    prefix = messages.FACT_IN_CALENDAR.split("{")[0]
+    return re.sub(rf"\s*;?\s*{re.escape(prefix)}[\d.]+", "", comment).strip()
+
+
+def propose_next_month(lines, target_year, target_month):
+    """Черновик календаря на месяц (target_year, target_month) - чистое
+    ядро В.2 (D-060 (актуализация календаря)): перенос ESSENT/INCOME из
+    предыдущего месяца; ONEOFF и CANCELLED не переносятся; CONSUMED -
+    источник, как и живые; день месяца клампится на длину целевого;
+    lifecycle по происхождению (CONFIRMED сохраняется, иначе PLANNED).
+    Дубль в целевом месяце - пропуск со слежением (skipped). Возвращает
+    (proposals, skipped): готовые строки и отклоненные дубли для отчета
+    экрана. Ничего не пишет."""
+    rows = calendar_rows(lines)
+    first = date(target_year, target_month, 1)
+    last_day = calendar.monthrange(target_year, target_month)[1]
+    prev = first - timedelta(days=1)
+    proposals = []
+    skipped = []
+    for row in rows:
+        cells = confirm.fields(row)
+        if len(cells) < 5:
+            continue
+        typ = cells[3].strip().upper()
+        if typ not in ROLLOVER_TYPES:
+            continue
+        lifecycle = cells[4].strip().upper()
+        if lifecycle == "CANCELLED":
+            continue
+        try:
+            when = date.fromisoformat(cells[0].strip())
+        except ValueError:
+            continue
+        if (when.year, when.month) != (prev.year, prev.month):
+            continue
+        new_dt = date(target_year, target_month, min(when.day, last_day)).isoformat()
+        if find_duplicate(rows, new_dt, cells[1], typ) is not None:
+            skipped.append(row)
+            continue
+        new_lifecycle = "CONFIRMED" if lifecycle == "CONFIRMED" else "PLANNED"
+        proposals.append(
+            build_calendar_line(
+                new_dt,
+                cells[1],
+                cells[2],
+                typ,
+                new_lifecycle,
+                flag=cells[5].strip() if len(cells) > 5 else "",
+                comment=_carry_comment(cells[7]) if len(cells) > 7 else "",
+            )
+        )
+    return proposals, skipped
 
 
 def data_as_of(root):
@@ -983,4 +1047,95 @@ def run_consume(root):
     print(f"  {consumed.strip()}")
     if is_debt:
         print(messages.DEBT_NOW_STALE)
+    return _publish(root)
+
+
+PROLONG_ROW_MENU = [
+    (("записать", "да"), messages.PROLONG_OPT_WRITE, "write"),
+    (("изменить",), messages.PROLONG_OPT_EDIT, "edit"),
+    (("не переносить", "нет"), messages.PROLONG_OPT_SKIP, "skip"),
+]
+
+
+def _edit_proposal(line):
+    """Правка предложенной строки до записи: та же сессия полей, что и в
+    'редактируй' (apply_edit + EDIT_FIELD_MENU). 'Готово' без правок -
+    строка уходит как есть. Прямая запись в файл здесь не нужна:
+    принятое дописывает run_prolong."""
+    current = confirm.fields(line)
+    while True:
+        field = cli.choose(EDIT_FIELD_MENU, default=None)
+        if field is None or field == "done":
+            break
+        if field == "date":
+            new = ask_edit_date()
+        elif field == "event":
+            new = ask_edit_event()
+        elif field == "amount":
+            new = ask_edit_amount(current)
+        elif field == "lifecycle":
+            new = ask_edit_lifecycle(current)
+        elif field == "flag":
+            new = ask_edit_flag(current)
+        else:
+            new = input(messages.EDIT_COMMENT_PROMPT).strip()
+        if new is None:
+            continue
+        current = apply_edit(current, field, new)
+        if (
+            field == "lifecycle"
+            and current[5] == "income_timing=EARLY_CONFIRMED"
+            and new != "CONFIRMED"
+        ):
+            current = apply_edit(current, "flag", "")
+            print(messages.EDIT_FLAG_CLEARED)
+        print(messages.EDIT_NOW)
+        print("  " + build_calendar_line(*current).strip())
+        print()
+    return build_calendar_line(*current)
+
+
+def run_prolong(root):
+    """В.2 (D-060 (актуализация календаря)): продлить календарь на месяц,
+    следующий за DataAsOfDate. Экран предложений; построчный проход:
+    записать / изменить / не переносить; запись через add_plan_line,
+    публикация общая. Повторный прогон не плодит дубли - ядро отсекает
+    живые дубли в целевом месяце."""
+    src = root / "data" / SOURCE_NAME
+    if not src.exists():
+        print(messages.SOURCE_NOT_FOUND)
+        return 1
+
+    lines = src.read_text(encoding="utf-8").splitlines()
+    base = data_as_of(root) or date.today()
+    ty, tm = add_months(base.year, base.month, 1)
+
+    proposals, skipped = propose_next_month(lines, ty, tm)
+    if not proposals:
+        print(messages.PROLONG_EMPTY)
+        return 1
+
+    print(messages.PROLONG_TITLE.format(month=messages.MONTHS_ACC[tm]))
+    if skipped:
+        print(messages.PROLONG_DUP.format(n=len(skipped)))
+
+    accepted = []
+    for line in proposals:
+        print(f"  {line.strip()}")
+        choice = cli.choose(PROLONG_ROW_MENU, default=0)
+        if choice == "write":
+            accepted.append(line)
+        elif choice == "edit":
+            accepted.append(_edit_proposal(line))
+
+    if not accepted:
+        print(messages.PROLONG_NOTHING_TAKEN)
+        return 1
+
+    for line in accepted:
+        lines = add_plan_line(lines, line)
+    storage.write_atomic(src, lines)
+    print(messages.PROLONG_DONE.format(n=len(accepted)))
+    for line in accepted:
+        print(f"  {line.strip()}")
     return _publish(root)

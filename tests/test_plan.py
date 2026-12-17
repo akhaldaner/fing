@@ -1,8 +1,9 @@
 """Тесты Фазы Б.3 для src/plan.py: ввод календаря и удаление планов."""
 
+import json
 import sys
-import unittest
 import tempfile
+import unittest
 from pathlib import Path
 from datetime import date
 from unittest import mock
@@ -707,6 +708,191 @@ class PlanPublishSeamTest(unittest.TestCase):
 
         self.assertEqual(rc, 0)
         publish.assert_called_once_with(root)
+
+
+class ProposeNextMonthTest(unittest.TestCase):
+    """В.2, D-060 (актуализация календаря): черновик следующего месяца -
+    чистое ядро.
+
+    ESSENT/INCOME текущего месяца переносятся [CONSUMED - тоже источник],
+    ONEOFF и CANCELLED - нет; день клампится на короткий месяц; lifecycle
+    по происхождению; дубль в целевом месяце не предлагается."""
+
+    def _row(self, dt, event, amount, typ="ESSENT", lifecycle="PLANNED", flag=""):
+        return plan.build_calendar_line(dt, event, amount, typ, lifecycle, flag=flag)
+
+    @staticmethod
+    def _lines(rows):
+        return (
+            [
+                "## 3. CALENDAR",
+                "| Date | Event | Amount | Type | Lifecycle | Flag | JournalRef | Comment |",
+            ]
+            + rows
+            + ["## 4."]
+        )
+
+    def test_essent_carried(self):
+        rows = [self._row("2027-01-05", "жкх", "-3500.00")]
+        proposals, skipped = plan.propose_next_month(self._lines(rows), 2027, 2)
+        self.assertEqual(len(proposals), 1)
+        self.assertEqual(
+            cells_of(proposals[0])[:5],
+            ["2027-02-05", "жкх", "-3500.00", "ESSENT", "PLANNED"],
+        )
+        self.assertEqual(skipped, [])
+
+    def test_confirmed_income_stays_confirmed(self):
+        rows = [
+            self._row(
+                "2027-01-15",
+                "зарплата",
+                "80000.00",
+                typ="INCOME",
+                lifecycle="CONFIRMED",
+            )
+        ]
+        proposals, _ = plan.propose_next_month(self._lines(rows), 2027, 2)
+        self.assertEqual(
+            cells_of(proposals[0])[:5],
+            ["2027-02-15", "зарплата", "80000.00", "INCOME", "CONFIRMED"],
+        )
+
+    def test_consumed_carried_as_planned(self):
+        rows = [self._row("2027-01-05", "жкх", "-3500.00", lifecycle="CONSUMED")]
+        proposals, _ = plan.propose_next_month(self._lines(rows), 2027, 2)
+        self.assertEqual(len(proposals), 1)
+        self.assertEqual(cells_of(proposals[0])[4], "PLANNED")
+
+    def test_oneoff_not_carried(self):
+        rows = [self._row("2027-01-20", "подарок", "-500.00", typ="ONEOFF")]
+        proposals, skipped = plan.propose_next_month(self._lines(rows), 2027, 2)
+        self.assertEqual(proposals, [])
+        self.assertEqual(skipped, [])
+
+    def test_cancelled_not_carried(self):
+        rows = [self._row("2027-01-05", "жкх", "-3500.00", lifecycle="CANCELLED")]
+        proposals, _ = plan.propose_next_month(self._lines(rows), 2027, 2)
+        self.assertEqual(proposals, [])
+
+    def test_day_clamped_to_short_month(self):
+        rows = [self._row("2027-01-31", "жкх", "-3500.00")]
+        proposals, _ = plan.propose_next_month(self._lines(rows), 2027, 2)
+        self.assertEqual(cells_of(proposals[0])[0], "2027-02-28")
+
+    def test_existing_duplicate_skipped(self):
+        rows = [
+            self._row("2027-01-05", "жкх", "-3500.00"),
+            self._row("2027-02-05", "жкх", "-3500.00"),
+        ]
+        proposals, skipped = plan.propose_next_month(self._lines(rows), 2027, 2)
+        self.assertEqual(proposals, [])
+        self.assertEqual(len(skipped), 1)
+
+    def test_flag_preserved(self):
+        rows = [
+            self._row("2027-01-05", "жкх", "-3500.00", flag="pay_after_income=true")
+        ]
+        proposals, _ = plan.propose_next_month(self._lines(rows), 2027, 2)
+        self.assertEqual(cells_of(proposals[0])[5], "pay_after_income=true")
+
+    def test_fact_mark_dropped_from_comment(self):
+        """Пометка фактической суммы - артефакт исполнения источника,
+        новому плану не переносится; остальной комментарий сохраняется."""
+        line = plan.build_calendar_line(
+            "2027-01-05",
+            "жкх",
+            "-3500.00",
+            "ESSENT",
+            "CONSUMED",
+            comment="квитанция; фактическая сумма: 3400.00",
+        )
+        proposals, _ = plan.propose_next_month(self._lines([line]), 2027, 2)
+        self.assertEqual(len(proposals), 1)
+        self.assertEqual(cells_of(proposals[0])[7], "квитанция")
+
+    def test_other_months_ignored(self):
+        rows = [self._row("2026-12-05", "жкх", "-3500.00")]
+        proposals, _ = plan.propose_next_month(self._lines(rows), 2027, 2)
+        self.assertEqual(proposals, [])
+
+
+class ProlongContractTest(unittest.TestCase):
+    """В.2 (D-060 (актуализация календаря)): райтер -> ридер -
+    предложения доезжают до календаря
+    живыми; повторный прогон видит их же как дубли (идемпотентность)."""
+
+    def _row(self, dt, event, amount, typ="ESSENT", lifecycle="PLANNED", flag=""):
+        return plan.build_calendar_line(dt, event, amount, typ, lifecycle, flag=flag)
+
+    @staticmethod
+    def _lines(rows):
+        return (
+            [
+                "## 3. CALENDAR",
+                "| Date | Event | Amount | Type | Lifecycle | Flag | JournalRef | Comment |",
+            ]
+            + rows
+            + ["## 4."]
+        )
+
+    def test_writer_reader_roundtrip_and_idempotency(self):
+        rows = [
+            self._row("2027-01-05", "жкх", "-3500.00"),
+            self._row(
+                "2027-01-15",
+                "зарплата",
+                "80000.00",
+                typ="INCOME",
+                lifecycle="CONFIRMED",
+            ),
+        ]
+        lines = self._lines(rows)
+        proposals, skipped = plan.propose_next_month(lines, 2027, 2)
+        self.assertEqual(len(proposals), 2)
+        self.assertEqual(skipped, [])
+        for line in proposals:
+            lines = plan.add_plan_line(lines, line)
+        self.assertEqual(len(plan.calendar_rows(lines)), 4)
+        again, skipped_again = plan.propose_next_month(lines, 2027, 2)
+        self.assertEqual(again, [])
+        self.assertEqual(len(skipped_again), 2)
+
+
+class ProlongDialogTest(unittest.TestCase):
+    """Построчный проход run_prolong: записать / не переносить; ONEOFF
+    не предлагается; публикация подменена (контракт ее проверяет
+    отдельно)."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        (self.root / "data").mkdir()
+        (self.root / "data" / "model.json").write_text(
+            json.dumps({"data_as_of_date": "2027-01-31"}), encoding="utf-8"
+        )
+        (self.root / "data" / "user_data.md").write_text(
+            "\n".join(
+                [
+                    "## 3. CALENDAR",
+                    "| Date | Event | Amount | Type | Lifecycle | Flag | JournalRef | Comment |",
+                    "| 2027-01-05 | жкх | -3500.00 | ESSENT | PLANNED |  |  |  |",
+                    "| 2027-01-15 | зарплата | 80000.00 | INCOME | CONFIRMED |  |  |  |",
+                    "| 2027-01-20 | подарок | -500.00 | ONEOFF | PLANNED |  |  |  |",
+                    "## 4.",
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+    def test_write_and_skip_per_row(self):
+        with mock.patch("builtins.input", side_effect=["", "не переносить"]):
+            with mock.patch("plan._publish", return_value=0):
+                code = plan.run_prolong(self.root)
+        self.assertEqual(code, 0)
+        text = (self.root / "data" / "user_data.md").read_text(encoding="utf-8")
+        self.assertIn("| 2027-02-05 | жкх | -3500.00 | ESSENT | PLANNED |", text)
+        self.assertNotIn("2027-02-15", text)
+        self.assertEqual(text.count("зарплата"), 1)
 
 
 if __name__ == "__main__":

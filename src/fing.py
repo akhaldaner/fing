@@ -119,6 +119,7 @@ CREDITS_DISPATCH = {
 
 CALENDAR_MENU = [
     (("запланируй", "запланировать"), messages.MENU_PLAN, "запланируй"),
+    (("продли", "продлить"), messages.MENU_PROLONG, "продли"),
     (("исполнено", "выполнено"), messages.MENU_CONSUME, "исполнено"),
     (("редактируй", "правь"), messages.MENU_CALENDAR_EDIT, "редактируй"),
     (("удали", "удалить"), messages.MENU_FIX_DELETE, "удали"),
@@ -127,6 +128,7 @@ CALENDAR_MENU = [
 
 CALENDAR_DISPATCH = {
     "запланируй": plan.run_plan,
+    "продли": plan.run_prolong,
     "исполнено": plan.run_consume,
     "редактируй": plan.run_edit,
     "удали": plan.run_delete,
@@ -247,6 +249,7 @@ def run_command(command):
         "исправь",
         "перекласс",
         "запланируй",
+        "продли",
         "удали",
         "исполнено",
         "статус",
@@ -278,6 +281,8 @@ def run_command(command):
         return correct.run_reclass(ROOT)
     if command == "запланируй":
         return plan.run_plan(ROOT)
+    if command == "продли":
+        return plan.run_prolong(ROOT)
     if command == "удали":
         return plan.run_delete(ROOT)
     if command in ("статус", "редактируй", "правь"):
