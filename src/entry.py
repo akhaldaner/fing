@@ -74,6 +74,77 @@ def parse_econ_date(raw, today):
     return day
 
 
+START_MONTHS = {
+    "январь": 1,
+    "февраль": 2,
+    "март": 3,
+    "апрель": 4,
+    "май": 5,
+    "июнь": 6,
+    "июль": 7,
+    "август": 8,
+    "сентябрь": 9,
+    "октябрь": 10,
+    "ноябрь": 11,
+    "декабрь": 12,
+}
+
+
+def parse_start(raw, unit, today):
+    """Каноническая дата начала покрытия из ввода; None - невалидна.
+
+    unit 'd' [STOCK]: ГГГГ-ММ-ДД, ДД.ММ.ГГГГ, ДД/ММ/ГГГГ, ДД ММ ГГГГ,
+    ГГГГ ММ ДД; пусто - сегодня. unit 'm' [RARE]: ГГГГ-ММ, полная дата
+    (день отбрасывается - покрытие помесячное), название месяца
+    (ближайший вперед); пусто - текущий месяц. Будущее начало разрешено:
+    покрытие - экономическая дата потребления, не списания. Чистая
+    функция: today - параметр (D-008 (чистые функции)).
+    """
+    raw = raw.strip()
+    if not raw:
+        return today.isoformat() if unit == "d" else f"{today:%Y-%m}"
+    month_no = START_MONTHS.get(raw.lower())
+    if month_no is not None:
+        if unit == "d":
+            return None
+        year = today.year + (1 if month_no < today.month else 0)
+        return f"{year:04d}-{month_no:02d}"
+    try:
+        if unit == "m" and raw.count("-") == 1:
+            year, month = (int(x) for x in raw.split("-"))
+            return f"{date(year, month, 1):%Y-%m}"
+        for sep in (".", "/", " "):
+            if sep in raw:
+                parts = [int(p) for p in raw.split(sep)]
+                break
+        else:
+            parts = None
+        if parts is None:
+            parsed = date.fromisoformat(raw)
+        else:
+            if len(parts) != 3:
+                return None
+            if len(str(parts[0])) == 4:
+                year, month, day = parts
+            else:
+                day, month, year = parts
+            parsed = date(year, month, day)
+        return parsed.isoformat() if unit == "d" else f"{parsed:%Y-%m}"
+    except ValueError:
+        return None
+
+    """A-ГГГГММДД-NN: NN = максимальный номер для этой даты + 1."""
+    prefix = f"A-{today:%Y%m%d}-"
+    numbers = []
+    for line in rows:
+        cell = confirm.fields(line)[0]
+        if cell.startswith(prefix):
+            tail = cell[len(prefix) :]
+            if tail.isdigit():
+                numbers.append(int(tail))
+    return f"{prefix}{(max(numbers) if numbers else 0) + 1:02d}"
+
+
 def next_id(rows, today):
     """A-ГГГГММДД-NN: NN = максимальный номер для этой даты + 1."""
     prefix = f"A-{today:%Y%m%d}-"
@@ -215,22 +286,28 @@ def ask_period():
 
 
 def ask_start(unit, today):
-    """Дата начала покрытия; Enter - умолчание (сегодня / текущий месяц)."""
+    """Дата начала покрытия; Enter - умолчание (сегодня / текущий месяц).
+
+    Разбор - в parse_start (чистая функция); здесь только ввод-вывод:
+    переспрос при мусоре (D-038 (переспрос поведением)) и уведомление,
+    если из полной даты взят месяц.
+    """
     prompt = messages.STOCK_START_PROMPT if unit == "d" else messages.RARE_START_PROMPT
     raw = input(prompt).strip()
-    if not raw:
-        return today.isoformat() if unit == "d" else f"{today:%Y-%m}"
-    try:
-        if unit == "d":
-            date.fromisoformat(raw)
-        else:
-            year, month = (int(x) for x in raw.split("-"))
-            if not 1 <= month <= 12:
-                raise ValueError
-    except ValueError:
+    parsed = parse_start(raw, unit, today)
+    if parsed is None:
         print(messages.START_INVALID.format(raw=raw))
         return None
-    return raw
+    if unit == "m" and _has_day(raw):
+        print(messages.RARE_START_FULL_DATE.format(month=parsed))
+    return parsed
+
+
+def _has_day(raw):
+    """Ввод содержит день (полная дата), а не только месяц и год."""
+    if raw.count("-") == 2 or "." in raw or "/" in raw:
+        return True
+    return len(raw.split()) == 3
 
 
 def ask_comment():

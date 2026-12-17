@@ -145,6 +145,77 @@ class ParseEconDateTest(unittest.TestCase):
                 self.assertIsNone(entry.parse_econ_date(raw, today))
 
 
+class ParseStartTest(unittest.TestCase):
+    """Граница ввода даты начала покрытия: конечный набор форматов,
+    будущее разрешено,     мусор - переспрос. today - параметр (D-008 (чистые функции)).
+    """
+
+    TODAY = date(2027, 1, 10)
+
+    def test_stock_iso(self):
+        got = entry.parse_start("2027-01-05", "d", self.TODAY)
+        self.assertEqual(got, "2027-01-05")
+
+    def test_stock_dots(self):
+        got = entry.parse_start("05.01.2027", "d", self.TODAY)
+        self.assertEqual(got, "2027-01-05")
+
+    def test_stock_slashes(self):
+        got = entry.parse_start("05/01/2027", "d", self.TODAY)
+        self.assertEqual(got, "2027-01-05")
+
+    def test_stock_spaces_day_first(self):
+        got = entry.parse_start("5 1 2027", "d", self.TODAY)
+        self.assertEqual(got, "2027-01-05")
+
+    def test_stock_spaces_year_first(self):
+        got = entry.parse_start("2027 01 05", "d", self.TODAY)
+        self.assertEqual(got, "2027-01-05")
+
+    def test_stock_future_allowed(self):
+        got = entry.parse_start("2027-02-01", "d", self.TODAY)
+        self.assertEqual(got, "2027-02-01")
+
+    def test_stock_empty_means_today(self):
+        got = entry.parse_start("", "d", self.TODAY)
+        self.assertEqual(got, "2027-01-10")
+
+    def test_rare_year_month(self):
+        got = entry.parse_start("2027-01", "m", self.TODAY)
+        self.assertEqual(got, "2027-01")
+
+    def test_rare_full_date_drops_day(self):
+        got = entry.parse_start("15.01.2027", "m", self.TODAY)
+        self.assertEqual(got, "2027-01")
+
+    def test_rare_month_name_current_year(self):
+        got = entry.parse_start("декабрь", "m", self.TODAY)
+        self.assertEqual(got, "2027-12")
+
+    def test_rare_month_name_current_month(self):
+        got = entry.parse_start("январь", "m", self.TODAY)
+        self.assertEqual(got, "2027-01")
+
+    def test_rare_month_name_next_year(self):
+        later = date(2027, 12, 15)
+        got = entry.parse_start("январь", "m", later)
+        self.assertEqual(got, "2028-01")
+
+    def test_rare_empty_means_current_month(self):
+        got = entry.parse_start("", "m", self.TODAY)
+        self.assertEqual(got, "2027-01")
+
+    def test_stock_garbage_rejected(self):
+        for raw in ("вчера", "30.02.2027", "2027-13-01", "январь", "2027-01"):
+            with self.subTest(raw=raw):
+                self.assertIsNone(entry.parse_start(raw, "d", self.TODAY))
+
+    def test_rare_garbage_rejected(self):
+        for raw in ("вчера", "2027-13", "15", "13 месяц"):
+            with self.subTest(raw=raw):
+                self.assertIsNone(entry.parse_start(raw, "m", self.TODAY))
+
+
 class ResolveTypeTest(unittest.TestCase):
     """А.2: алиасы типов [расход/доход/закупка/обязательство/разовая]."""
 

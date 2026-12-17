@@ -366,9 +366,10 @@ RECLASS_SAME_EFF = "Категория совпадает с исходной - 
 RECLASS_ADDED = "Переклассификация записана [RECLASS]:"
 PERIOD_PROMPT = "Период потребления [например 21д - дни, 12м - месяцы]: "
 PERIOD_INVALID = "Период не распознан: {raw}. Введите число + d [дни] или m [месяцы]."
-STOCK_START_PROMPT = "Дата начала [Enter - сегодня, формат ГГГГ-ММ-ДД]: "
-RARE_START_PROMPT = "Месяц начала [Enter - текущий, формат ГГГГ-ММ]: "
+STOCK_START_PROMPT = "Дата начала [Enter - сегодня]: "
+RARE_START_PROMPT = "Месяц начала [Enter - текущий]: "
 START_INVALID = "Некорректная дата: {raw}"
+RARE_START_FULL_DATE = "Покрытие считается по месяцам. Принят месяц: {month}."
 # §10.4.1, D-066 (RARE-service в L_fact): у сервисной категории запаса нет
 SERVICE_NO_PREPAID = (
     "Категория сервисная: запись сохранена, " "но prepaid-рисунок не создастся."
