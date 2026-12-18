@@ -64,17 +64,26 @@ def _show_plan(plan):
                         mark=messages.LOW_CONFIDENCE,
                     )
                 )
-        if closure.deviations:
-            print(messages.CLOSE_DEVIATION_TITLE)
-            for dev in closure.deviations:
-                print(
-                    messages.CLOSE_DEVIATION.format(
-                        ym=dev.month,
-                        component=consumption.LABELS[dev.component],
-                        fact=fmt(money(dev.fact)),
-                        norm=fmt(money(dev.norm)),
-                    )
+    seen = set()
+    deviations = []
+    for closure in plan.closures:
+        for dev in closure.deviations:
+            key = (dev.month, dev.component)
+            if key not in seen:
+                seen.add(key)
+                deviations.append(dev)
+    if deviations:
+        print(messages.CLOSE_DEVIATION_TITLE)
+        for dev in deviations:
+            print(
+                messages.CLOSE_DEVIATION.format(
+                    ym=dev.month,
+                    component=consumption.LABELS[dev.component],
+                    fact=fmt(money(dev.fact)),
+                    norm=fmt(money(dev.norm)),
                 )
+            )
+        print(messages.CLOSE_DEVIATION_ADVICE)
     print(messages.CLOSE_NORM_TITLE)
     for component in consumption.COMPONENTS:
         print(

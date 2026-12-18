@@ -934,9 +934,11 @@ CLOSE_PLAN_LINE = "    {component}: факт {fact} ₽, норма минус �
 CLOSE_PROVISIONAL_TITLE = "Срок потребления предположительный:"
 CLOSE_PROVISIONAL_LINE = "  {component}: {mark}"
 CLOSE_DEVIATION_TITLE = "Месяца с большим отклонением факта от нормы:"
-CLOSE_DEVIATION = (
-    "  {ym} {component}: факт {fact} ₽, норма {norm} ₽. "
-    "Месяц входит в среднее; проверьте, не было ли разовых покупок."
+CLOSE_DEVIATION = "  {ym} {component}: факт {fact} ₽, норма {norm} ₽"
+CLOSE_DEVIATION_ADVICE = (
+    "Если отклонение вызвано разовыми тратами, через три месяца оно перестанет "
+    "влиять на расчет нормы потребления. Если такой уровень расходов "
+    "повторяется, норма постепенно приблизится к нему."
 )
 CLOSE_NORM_TITLE = "Норма после закрытия:"
 CLOSE_NORM_LINE = "  {component}: {value} ₽/месяц"
