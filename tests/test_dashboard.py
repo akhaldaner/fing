@@ -166,6 +166,23 @@ class MoneyUntilIncomeTest(unittest.TestCase):
         )
         self.assertEqual(plan["obligations"], Decimal("0"))
 
+    def test_overdue_mandatory_stays_in_obligations(self):
+        """Просроченный живой платеж (дата раньше start_day) не исчезает
+        из обязательств: деньги до дохода обязаны его покрывать."""
+        by_date = {
+            "2027-02-08": [crow("2027-02-08", "ЖКХ", "-3500", "ESSENT")],
+            "2027-02-10": [crow("2027-02-10", "Зарплата", "90000", "INCOME")],
+        }
+        plan = dashboard.money_until_income(
+            Decimal("20000"),
+            by_date,
+            lambda day: Decimal("0"),
+            date(2027, 2, 10),
+            date(2027, 2, 10),
+        )
+        self.assertEqual(plan["obligations"], Decimal("3500"))
+        self.assertEqual(plan["left"], Decimal("16500"))
+
     def test_shortage_is_negative(self):
         """Денег меньше, чем нужно, - остаток отрицательный [не хватает].
         Окно 10–11.02 = 2 дня × 600 = 1200 жизни; 1000 − 1200 = −200."""

@@ -138,10 +138,17 @@ def money_until_income(available, by_date, need_fn, start_day, income_date):
     """Б.7: распределение денег до следующего дохода (чистая функция).
 
     Обязательства - активные ESSENT/DEBT/ONEOFF от start_day до дохода
-    включительно; жизнь - сумма living_need за те же дни; остаток =
-    available − обязательства − жизнь (отрицательный - не хватает)."""
+    включительно плюс просроченные живые платежи до start_day: деньги до
+    дохода обязаны покрывать и их. Жизнь - сумма living_need за те же дни;
+    остаток = available − обязательства − жизнь (отрицательный - не хватает)."""
     obligations = Decimal("0")
     living = Decimal("0")
+    for day_str, rows in by_date.items():
+        if date.fromisoformat(day_str) >= start_day:
+            continue
+        for row in rows:
+            if row.get("type", "").strip() in MANDATORY_TYPES:
+                obligations += abs(Decimal(row["amount"].strip()))
     for day in emergency.days_range(start_day, income_date):
         rows = by_date.get(day.isoformat(), [])
         if day == income_date:
