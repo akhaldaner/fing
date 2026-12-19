@@ -38,16 +38,24 @@ def _parse_date(raw):
 
 
 def _ask_money(prompt, bad_message, allow_empty=False, empty_value=None):
-    """Спросить сумму, пока не введут число. Пустой Enter - только если
-    разрешен (тогда вернется empty_value). Запятая и пробелы - простим."""
+    """Спросить конечную неотрицательную сумму, пока не введут число.
+
+    Пустой Enter - только если разрешен (тогда вернется empty_value).
+    Запятая и пробелы - простим. Отрицательное и неконечное (NaN, Infinity)
+    отвергаем с переспросом: quantize дальше по потоку не должен их видеть.
+    """
     while True:
         raw = input(prompt).strip().replace(",", ".").replace(" ", "")
         if not raw and allow_empty:
             return empty_value
         try:
-            return Decimal(raw)
+            value = Decimal(raw)
+            if not value.is_finite() or value < 0:
+                raise InvalidOperation
         except InvalidOperation:
             print(bad_message)
+            continue
+        return value
 
 
 def _ask_date(prompt, bad_message, default=None, must_be_after=None):
