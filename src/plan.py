@@ -211,12 +211,18 @@ def build_fact_line(cells, today, row_id, last_balance, plan_amount=""):
     sign = "+" if typ == "INCOME" else "-"
     # Журнал хранит сумму всегда положительной (§9.1); календарь - со
     # знаком: берется модуль, иначе баланс растет на платеже расхода.
-    amount = abs(Decimal(amount_raw))
+    amount = abs(Decimal(amount_raw).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     balance = entry.next_balance(last_balance, sign, amount)
     comment = f"план {dt} '{event}'"
     # Г.1.5: расхождение факта с планом - ридер журнала видит его сразу.
-    if plan_amount and amount != abs(Decimal(plan_amount)):
-        comment = f"{comment}; планировалось {plan_amount}"
+    # Сравнение - в копейках, как сумма в журнале: третий знак плана не
+    # должен превращаться в ложное расхождение.
+    if plan_amount:
+        plan_value = abs(
+            Decimal(plan_amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        )
+        if amount != plan_value:
+            comment = f"{comment}; планировалось {plan_value}"
     if len(cells) > 7 and cells[7]:
         comment = f"{comment}; {cells[7]}"
     return entry.build_line(
@@ -899,7 +905,8 @@ def resolve_fact_amount(raw, plan_amount):
     """
     raw = raw.strip().replace(",", ".")
     if not raw:
-        return plan_amount, None
+        amount = Decimal(plan_amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return str(amount), None
     try:
         amount = Decimal(raw)
         if not amount.is_finite():
@@ -1011,7 +1018,8 @@ def run_consume(root):
     # для расхода факт возвращается в календарь отрицательным (его формат).
     is_income = cells[3].upper() == "INCOME"
     plan_amount = cells[2]
-    base_amount = plan_amount if is_income else str(-Decimal(plan_amount))
+    plan_q = Decimal(plan_amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    base_amount = str(plan_q) if is_income else str(-plan_q)
     value = None
     while value is None:
         raw = input(messages.FACT_SAME_PROMPT.format(amount=base_amount)).strip()

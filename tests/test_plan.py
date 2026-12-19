@@ -460,6 +460,27 @@ class FilterRowsTest(unittest.TestCase):
         self.assertEqual(plan.filter_rows(self.rows, "несуществует"), [])
 
 
+class PlanAmountQuantizeTest(unittest.TestCase):
+    """Плановая сумма попадает в журнал только в копейках (D-002 (Decimal из строк))."""
+
+    def test_build_fact_line_quantizes_plan_amount(self):
+        cells = ["2027-02-05", "ЖКХ", "-975.006", "ESSENT", "PLANNED", "", "", ""]
+        line = plan.build_fact_line(
+            cells, date(2027, 2, 1), "A-20270201-20", "10000.00"
+        )
+        got = cells_of(line)
+        self.assertEqual(got[6], "975.01")
+        self.assertEqual(got[9], "9024.99")
+
+    def test_build_fact_line_normalizes_exponent_form(self):
+        cells = ["2027-02-05", "премия", "1E+3", "INCOME", "PLANNED", "", "", ""]
+        line = plan.build_fact_line(cells, date(2027, 2, 1), "A-20270201-21", "100.00")
+        self.assertEqual(cells_of(line)[6], "1000.00")
+
+    def test_resolve_fact_amount_enter_quantizes(self):
+        self.assertEqual(plan.resolve_fact_amount("", "779.735"), ("779.74", None))
+
+
 class ResolveFactAmountTest(unittest.TestCase):
     """П-02/П-03: сумма факта в 'исполнено' - только положительное число."""
 
