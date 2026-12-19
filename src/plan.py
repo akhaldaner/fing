@@ -203,7 +203,9 @@ def build_plan_line(dt, event, amount, typ, lifecycle, flag="", comment=""):
     )
 
 
-def build_fact_line(cells, today, row_id, last_balance, plan_amount=""):
+def build_fact_line(
+    cells, today, row_id, last_balance, plan_amount="", user_comment=""
+):
     """Факт в JOURNAL из строки CALENDAR (чистая функция, §9.4 + D-019 (машины времени)):
     дата - сегодня (машины времени нет, даже для просроченного плана),
     категория - Event плана, EffCategory '-' (свободный текст)."""
@@ -225,6 +227,9 @@ def build_fact_line(cells, today, row_id, last_balance, plan_amount=""):
             comment = f"{comment}; планировалось {plan_value}"
     if len(cells) > 7 and cells[7]:
         comment = f"{comment}; {cells[7]}"
+    clean_comment = user_comment.strip()
+    if clean_comment:
+        comment = f"{comment}; {clean_comment}"
     return entry.build_line(
         row_id=row_id,
         day=today.isoformat(),
@@ -974,6 +979,18 @@ def ask_fact_amount(plan_amount):
             print(messages.AMOUNT_NOT_POSITIVE)
 
 
+def ask_consume_comment():
+    """Комментарий пользователя к факту исполнения: один вопрос всегда.
+
+    Пустой Enter - без комментария (""); слово из единого словаря выхода
+    (cli.is_back) - отмена команды (None).
+    """
+    raw = input(messages.CONSUME_COMMENT_PROMPT).strip()
+    if raw and cli.is_back(raw):
+        return None
+    return raw
+
+
 def run_consume(root):
     """Исполнить план: факт в JOURNAL (сегодня, D-019 (машины времени)) + CALENDAR=CONSUMED
     с JournalRef (§9.4). Замыкает защиту от двойного учета: план из прогноза
@@ -1039,12 +1056,23 @@ def run_consume(root):
             value = entered
         else:
             print(messages.FACT_SAME_BAD)
+    user_comment = ask_consume_comment()
+    if user_comment is None:
+        print(messages.CONSUME_CANCELLED)
+        return 1
     if value != base_amount:
         cells[2] = value if is_income else str(-Decimal(value))
     if is_debt:
         lines[:] = debt.set_freshness(lines, "STALE")
 
-    fact = build_fact_line(cells, today, row_id, last_balance, plan_amount=base_amount)
+    fact = build_fact_line(
+        cells,
+        today,
+        row_id,
+        last_balance,
+        plan_amount=base_amount,
+        user_comment=user_comment,
+    )
     consumed = consume_calendar_line(chosen, row_id, fact_amount=value)
 
     lines.insert(lines.index(journal[-1]) + 1, fact)

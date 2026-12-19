@@ -1,9 +1,11 @@
 """Тесты Фазы Б.3 для src/plan.py: ввод календаря и удаление планов."""
 
 import json
+import contextlib
+import io
 import sys
-import tempfile
 import unittest
+import tempfile
 from pathlib import Path
 from datetime import date
 from unittest import mock
@@ -914,6 +916,78 @@ class ProlongDialogTest(unittest.TestCase):
         self.assertIn("| 2027-02-05 | жкх | -3500.00 | ESSENT | PLANNED |", text)
         self.assertNotIn("2027-02-15", text)
         self.assertEqual(text.count("зарплата"), 1)
+
+
+class ConsumeUserCommentTest(unittest.TestCase):
+    """Комментарий при исполнении: вопрос всегда, склейка через '; ' в JOURNAL."""
+
+    def _unit(self, user_comment):
+        cells = ["2027-02-05", "ЖКХ", "-3500.00", "ESSENT", "PLANNED", "", "", ""]
+        return plan.build_fact_line(
+            cells,
+            date(2027, 2, 1),
+            "A-20270201-30",
+            "10000.00",
+            plan_amount="3500.00",
+            user_comment=user_comment,
+        )
+
+    def test_user_comment_appended(self):
+        comment = cells_of(self._unit("  чек из банка  "))[12]
+        self.assertEqual(comment, "план 2027-02-05 'ЖКХ'; чек из банка")
+
+    def test_blank_comment_keeps_autocomment(self):
+        comment = cells_of(self._unit("   "))[12]
+        self.assertEqual(comment, "план 2027-02-05 'ЖКХ'")
+
+    def _run(self, inputs):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "data").mkdir()
+        src = root / "data" / "user_data.md"
+        text = (
+            "\n".join(
+                [
+                    "## 1. JOURNAL",
+                    "| ID | Date | Sign | Type | Category | EffCategory | Amount | Period | Start | Balance | Cashback | Ref | Comment |",
+                    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+                    "| A-20261201-01 | 2026-12-01 | - | REG | syn | Еда | 100.00 | | | 900.00 | | | |",
+                    "",
+                    "## 3. CALENDAR",
+                    "| Date | Event | Amount | Type | Lifecycle | Flag | JournalRef | Comment |",
+                    "| --- | --- | --- | --- | --- | --- | --- | --- |",
+                    "| 2027-01-05 | ЖКХ | -3500.00 | ESSENT | PLANNED | | | |",
+                    "",
+                    "## 4. MODEL",
+                    "| Параметр | Значение |",
+                    "| --- | --- |",
+                    "",
+                ]
+            )
+            + "\n"
+        )
+        src.write_text(text, encoding="utf-8")
+        before = src.read_bytes()
+        out = io.StringIO()
+        with mock.patch("builtins.input", side_effect=inputs), mock.patch.object(
+            plan, "_publish", return_value=0
+        ), contextlib.redirect_stdout(out):
+            code = plan.run_consume(root)
+        after = src.read_bytes()
+        return code, out.getvalue(), before == after, src.read_text(encoding="utf-8")
+
+    def test_dialog_comment_written_to_journal(self):
+        code, _out, unchanged, text = self._run(["", "1", "1", "квитанция"])
+        self.assertEqual(code, 0)
+        self.assertFalse(unchanged)
+        self.assertIn("квитанция", text)
+
+    def test_exit_word_at_comment_cancels_without_write(self):
+        code, _out, unchanged, text = self._run(["", "1", "1", "выход"])
+        self.assertEqual(code, 1)
+        self.assertTrue(unchanged)
+        self.assertIn("PLANNED", text)
 
 
 if __name__ == "__main__":
