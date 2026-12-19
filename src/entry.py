@@ -145,6 +145,58 @@ def parse_start(raw, unit, today):
     return f"{prefix}{(max(numbers) if numbers else 0) + 1:02d}"
 
 
+def closed_months_from_value(raw):
+    """Строка LnormCompletedFullMonths -> set закрытых месяцев YYYY-MM."""
+    if not raw:
+        return set()
+    return {part.strip() for part in str(raw).split(",") if part.strip()}
+
+
+def resolve_operation_date(raw, last_date, today, closed_months=()):
+    """Экономическая дата операции (D-078 (экономическая дата операции)): (iso, problem).
+
+    Пустой ввод - сегодня. Проблемы: bad (iso ""), future, closed_month
+    (приоритет над before_last), before_last. При распознанной дате iso -
+    ее канонический вид, в том числе при проблеме.
+    """
+    raw = (raw or "").strip()
+    if not raw:
+        return today.isoformat(), None
+    iso = parse_start(raw, "d", today)
+    if iso is None:
+        return "", "bad"
+    parsed = date.fromisoformat(iso)
+    if parsed > today:
+        return iso, "future"
+    ym = f"{parsed.year:04d}-{parsed.month:02d}"
+    if ym in set(closed_months or ()):
+        return iso, "closed_month"
+    if parsed < last_date:
+        return iso, "before_last"
+    return iso, None
+
+
+def ask_operation_date(last_date, today, closed_months=()):
+    """Диалог даты операции: Enter - сегодня, выход - None, иначе переспрос с причиной."""
+    while True:
+        raw = input(messages.ECON_DATE_PROMPT).strip()
+        if raw and cli.is_back(raw):
+            return None
+        iso, problem = resolve_operation_date(raw, last_date, today, closed_months)
+        if problem is None:
+            return date.fromisoformat(iso)
+        if problem == "bad":
+            print(messages.ECON_DATE_BAD)
+        elif problem == "future":
+            print(messages.ECON_DATE_FUTURE.format(today=today.isoformat()))
+        elif problem == "before_last":
+            print(
+                messages.ECON_DATE_BEFORE_LAST.format(last_date=last_date.isoformat())
+            )
+        else:
+            print(messages.ECON_DATE_CLOSED.format(ym=iso[:7]))
+
+
 def next_id(rows, today):
     """A-ГГГГММДД-NN: NN = максимальный номер для этой даты + 1."""
     prefix = f"A-{today:%Y%m%d}-"

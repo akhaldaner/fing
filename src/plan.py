@@ -992,7 +992,8 @@ def ask_consume_comment():
 
 
 def run_consume(root):
-    """Исполнить план: факт в JOURNAL (сегодня, D-019 (машины времени)) + CALENDAR=CONSUMED
+    """Исполнить план: факт в JOURNAL (экономическая дата операции,
+    D-078 (экономическая дата операции)) + CALENDAR=CONSUMED
     с JournalRef (§9.4). Замыкает защиту от двойного учета: план из прогноза
     исключен, касса учтена, связь однонаправленная (CALENDAR.JournalRef).
     """
@@ -1024,7 +1025,19 @@ def run_consume(root):
         print(f"  - {conf_row.strip()}")
 
     cells = confirm.fields(chosen)
-    row_id = entry.next_id(journal, today)
+    last_date = (
+        date.fromisoformat(confirm.fields(journal[-1])[1]) if journal else date.min
+    )
+    closed_raw = debt.get_param(lines, "### 4.1", "LnormCompletedFullMonths")
+    op_date = entry.ask_operation_date(
+        last_date,
+        today,
+        closed_months=entry.closed_months_from_value(closed_raw),
+    )
+    if op_date is None:
+        print(messages.CONSUME_CANCELLED)
+        return 1
+    row_id = entry.next_id(journal, op_date)
     last_balance = entry.last_balance(journal)
 
     # Г.1.5: любое 'исполнено' спрашивает фактическую сумму: развилка
@@ -1067,7 +1080,7 @@ def run_consume(root):
 
     fact = build_fact_line(
         cells,
-        today,
+        op_date,
         row_id,
         last_balance,
         plan_amount=base_amount,

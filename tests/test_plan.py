@@ -978,13 +978,13 @@ class ConsumeUserCommentTest(unittest.TestCase):
         return code, out.getvalue(), before == after, src.read_text(encoding="utf-8")
 
     def test_dialog_comment_written_to_journal(self):
-        code, _out, unchanged, text = self._run(["", "1", "1", "квитанция"])
+        code, _out, unchanged, text = self._run(["", "1", "", "1", "квитанция"])
         self.assertEqual(code, 0)
         self.assertFalse(unchanged)
         self.assertIn("квитанция", text)
 
     def test_exit_word_at_comment_cancels_without_write(self):
-        code, _out, unchanged, text = self._run(["", "1", "1", "выход"])
+        code, _out, unchanged, text = self._run(["", "1", "", "1", "выход"])
         self.assertEqual(code, 1)
         self.assertTrue(unchanged)
         self.assertIn("PLANNED", text)
