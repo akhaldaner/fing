@@ -663,7 +663,14 @@ def print_debt_block(ctx, model, gate, max_prepay):
     if max_prepay >= Decimal(model.get("min_meaningful_prepay", "5000")):
         print(messages.PREPAY_AVAILABLE_LINE.format(amount=fmt(money(max_prepay))))
     elif max_prepay > 0:
-        print(messages.PREPAY_SMALL_LINE.format(amount=fmt(money(max_prepay))))
+        print(
+            messages.PREPAY_SMALL_LINE.format(
+                amount=fmt(money(max_prepay)),
+                threshold=fmt(
+                    money(Decimal(model.get("min_meaningful_prepay", "5000")))
+                ),
+            )
+        )
     else:
         print(messages.PREPAY_NO_FREE_LINE)
 

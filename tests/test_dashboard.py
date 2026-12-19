@@ -529,8 +529,8 @@ class ForecastOutputTest(unittest.TestCase):
         )
         out = self._run(ctx, self._model())
         self.assertIn(
-            "Для досрочного погашения долга свободных денег пока недостаточно "
-            "[максимум 1 200.00 ₽]",
+            "Для досрочного погашения долга доступно 1 200.00 ₽ - меньше порога "
+            "осмысленного платежа 5 000.00 ₽.",
             out,
         )
 
@@ -834,6 +834,28 @@ class ReportOutputTest(unittest.TestCase):
             "он строже нормы. Ориентируйтесь на лимит.",
             out,
         )
+
+
+class PrepayThresholdTest(unittest.TestCase):
+    """Долговой блок: положительный максимум ниже порога осмысленной досрочки
+    объясняет порог и не читается как отказ."""
+
+    def _line(self, max_prepay):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            dashboard.print_debt_block(
+                {"has_debts": True},
+                {"min_meaningful_prepay": "5000"},
+                None,
+                Decimal(max_prepay),
+            )
+        return out.getvalue()
+
+    def test_small_positive_max_explains_threshold(self):
+        text = self._line("3000")
+        self.assertIn(dashboard.fmt(dashboard.money(Decimal("3000"))), text)
+        self.assertIn(dashboard.fmt(dashboard.money(Decimal("5000"))), text)
+        self.assertNotIn("не сейчас", text)
 
 
 if __name__ == "__main__":
