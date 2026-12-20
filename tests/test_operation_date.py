@@ -201,5 +201,132 @@ class ConsumeEconDateTest(unittest.TestCase):
         self.assertTrue(unchanged)
 
 
+class EntryEconDateTest(unittest.TestCase):
+    """Экономическая дата операции в команде записи и сверка кассы день в день."""
+
+    def _make_root(self, closed=""):
+        import tempfile
+        from datetime import date, timedelta
+        from pathlib import Path
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        data = root / "data"
+        data.mkdir(parents=True)
+        last_day = (date.today() - timedelta(days=5)).isoformat()
+        last_id = f"A-{last_day.replace('-', '')}-01"
+        lines = [
+            "# Синтетика",
+            "",
+            "## 1. ЖУРНАЛ",
+            "| ID | Date | Sign | Type | Category | EffCategory | Amount | Period | Start | Balance | Cashback | Ref | Comment |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+            f"| {last_id} | {last_day} | + | INCOME | зарплата | - | 10000.00 |  |  | 10000.00 |  |  |  |",
+            "",
+            "## 2. КАЛЕНДАРЬ",
+            "",
+            "### 4.1. Параметры",
+            "| Параметр | Значение |",
+            "|---|---|",
+            f"| LnormCompletedFullMonths | {closed} |",
+            "",
+        ]
+        (data / "user_data.md").write_text("\n".join(lines), encoding="utf-8")
+        (data / "model.json").write_text("{}", encoding="utf-8")
+        return root
+
+    def _run_entry(self, inputs, closed=""):
+        import contextlib
+        import io
+        from unittest import mock
+
+        import confirm
+        import entry
+
+        root = self._make_root(closed=closed)
+        src = root / "data" / "user_data.md"
+        before = src.read_text(encoding="utf-8")
+        out = io.StringIO()
+        with mock.patch("builtins.input", side_effect=inputs), mock.patch(
+            "entry.publication.publish", return_value=0
+        ), mock.patch("confirm.ask_cash_check", return_value=(None, None)) as cash:
+            with contextlib.redirect_stdout(out):
+                code = entry.run(root)
+        return code, before, src.read_text(encoding="utf-8"), out.getvalue(), cash
+
+    def _last_journal_cells(self, text):
+        import confirm
+
+        rows = confirm.journal_rows(text.splitlines())
+        return confirm.fields(rows[-1])
+
+    def test_past_date_written_with_matching_id_and_balance(self):
+        import unittest
+        from datetime import date, timedelta
+        from decimal import Decimal
+
+        today = date.today()
+        op_day = (today - timedelta(days=4)).isoformat()
+        code, _before, text, _out, cash = self._run_entry(
+            ["доход", op_day, "зарплата", "500", "аванс"]
+        )
+        self.assertEqual(code, 0)
+        self.assertFalse(cash.called, "сверка банка не спрашивается за прошедшую дату")
+        cells = self._last_journal_cells(text)
+        self.assertEqual(cells[1], op_day)
+        self.assertTrue(cells[0].startswith(f"A-{op_day.replace('-', '')}-"))
+        self.assertEqual(Decimal(cells[6]), Decimal("500.00"))
+        self.assertEqual(Decimal(cells[9]), Decimal("10500.00"))
+        self.assertIn("аванс", cells[12])
+
+    def test_empty_date_means_today_and_asks_bank_check(self):
+        from datetime import date
+
+        code, _before, text, _out, cash = self._run_entry(
+            ["доход", "", "зарплата", "500", ""]
+        )
+        self.assertEqual(code, 0)
+        self.assertTrue(cash.called, "за сегодняшний день сверка банка спрашивается")
+        cells = self._last_journal_cells(text)
+        self.assertEqual(cells[1], date.today().isoformat())
+
+    def test_exit_word_at_date_cancels_without_write(self):
+        code, before, after, _out, cash = self._run_entry(["доход", "выход"])
+        self.assertEqual(code, 1)
+        self.assertEqual(after, before)
+        self.assertFalse(cash.called)
+
+    def test_future_and_before_last_reprompt_with_reason(self):
+        from datetime import date, timedelta
+
+        today = date.today()
+        tomorrow = (today + timedelta(days=1)).isoformat()
+        too_old = (today - timedelta(days=6)).isoformat()
+        good = (today - timedelta(days=4)).isoformat()
+        code, _before, text, out, _cash = self._run_entry(
+            ["доход", tomorrow, too_old, good, "зарплата", "500", ""]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("позже сегодняшнего дня", out)
+        self.assertIn("раньше последней записи", out)
+        self.assertEqual(self._last_journal_cells(text)[1], good)
+
+    def test_closed_month_reprompts_with_reason(self):
+        from datetime import date, timedelta
+
+        last_day = date.today() - timedelta(days=5)
+        prev_end = last_day.replace(day=1) - timedelta(days=1)
+        ym = f"{prev_end.year:04d}-{prev_end.month:02d}"
+        good = (date.today() - timedelta(days=4)).isoformat()
+        code, _before, text, out, _cash = self._run_entry(
+            ["доход", f"{ym}-10", good, "зарплата", "500", ""],
+            closed=ym,
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("уже закрыт", out)
+        self.assertEqual(self._last_journal_cells(text)[1], good)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -20,6 +20,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import cli
 import confirm
 import consumption
+import debt
 import messages
 import publication
 import storage
@@ -408,6 +409,16 @@ def run(root):
     if op_type is None:
         return 1
 
+    last_date = date.fromisoformat(confirm.fields(rows[-1])[1]) if rows else date.min
+    closed_raw = debt.get_param(lines, "### 4.1", "LnormCompletedFullMonths")
+    op_date = ask_operation_date(
+        last_date,
+        today,
+        closed_months=closed_months_from_value(closed_raw),
+    )
+    if op_date is None:
+        return 1
+
     model = json.loads((root / "data" / "model.json").read_text(encoding="utf-8"))
 
     sign = "+"
@@ -464,8 +475,8 @@ def run(root):
     new_balance = next_balance(last_balance(rows), sign, amount)
 
     new_line = build_line(
-        row_id=next_id(rows, today),
-        day=today.isoformat(),
+        row_id=next_id(rows, op_date),
+        day=op_date.isoformat(),
         sign=sign,
         op_type=op_type,
         category=category,
@@ -479,11 +490,13 @@ def run(root):
     )
     code = append_and_publish(root, src, lines, rows, new_line)
     if code == 0:
-        # сверка кассы с банком после записи (19.11): общий контроль из
-        # confirm.ask_cash_check; Enter - пропуск, находка - в слой D.
+        # сверка кассы с банком после записи за сегодня (день в день): общий
+        # контроль из confirm.ask_cash_check; Enter - пропуск, находка - в слой D.
         # Валидация находки - автоподготовкой следующей команды (Г.1.9).
+        # При записи прошедшей датой банк сравнивается только после дозаписи
+        # остальных операций периода - промежуточный баланс с ним не сравниваем.
         cells = confirm.fields(new_line)
-        if len(cells) > 9 and cells[9]:
+        if op_date == today and len(cells) > 9 and cells[9]:
             d_record, soft_delta = confirm.ask_cash_check(cells[9], model)
             if d_record is not None or soft_delta is not None:
                 lines2 = src.read_text(encoding="utf-8").splitlines()
