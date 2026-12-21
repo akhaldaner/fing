@@ -141,6 +141,7 @@ JOURNAL_MENU = [
     (("исправь", "исправить"), messages.MENU_FIX_ENTRY, "исправить"),
     (("перекласс", "переклассифицировать"), messages.MENU_FIX_RECLASS, "перекласс"),
     (("проблемы", "проблема"), messages.MENU_PROBLEMS, "проблемы"),
+    (("период", "периоды"), messages.MENU_PERIODS, "период"),
     (("просмотр", "покажи"), messages.MENU_VIEW_ITEM, "просмотр"),
 ]
 
@@ -150,6 +151,7 @@ JOURNAL_DISPATCH = {
     "исправить": correct.run_fix,
     "перекласс": correct.run_reclass,
     "просмотр": view.run_journal,
+    "период": view.run_periods,
     "проблемы": confirm.run_problems,
 }
 
@@ -258,6 +260,7 @@ def run_command(command):
         "обнови",
         "досрочка",
         "проблемы",
+        "период",
         "закрой",
         "закрыть",
         "дашборд",
@@ -293,6 +296,8 @@ def run_command(command):
         return prepay.run(ROOT)
     if command == "проблемы":
         return confirm.run_problems(ROOT)
+    if command == "период":
+        return view.run_periods(ROOT)
     if command in ("закрой", "закрыть"):
         return closing.run_close_month(ROOT)
     return run_dashboard(command)

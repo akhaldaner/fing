@@ -878,10 +878,17 @@ GUARD_OPEN_HIGH = (
 
 # --- Просмотр списков (пролог фазы В, 24.11) ---
 MENU_VIEW_ITEM = "Просмотр"
+MENU_PERIODS = "Периоды и замер"
 VIEW_CALENDAR_TITLE = "Календарь, {start} - {end}:"
 VIEW_JOURNAL_TITLE = "Журнал, {start} - {end}:"
 VIEW_JOURNAL_ALL_TITLE = "Журнал:"
 VIEW_CREDITS_TITLE = "Кредиты:"
+VIEW_PERIODS_PROVISIONAL_TITLE = "Период пока не подтвержден:"
+VIEW_PERIODS_CONFIRMED_TITLE = "Подтвержденный период:"
+VIEW_PERIODS_EMPTY = "Позиций с периодом или на замере нет."
+VIEW_PERIODS_GROUP_EMPTY = "позиций нет"
+VIEW_PERIOD_UNKNOWN = "не указан"
+VIEW_PERIOD_HEADER = ("ID", "Дата", "Начало", "Категория", "Сумма ₽", "Период")
 VIEW_RANGE_PROMPT = "Диапазон [Enter - {default}]: "
 VIEW_CALENDAR_RANGE_DEFAULT = "Месяц вперед"
 VIEW_JOURNAL_RANGE_DEFAULT = "Весь журнал"

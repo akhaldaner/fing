@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 import cli
+import consumption
 import messages
 from schema import (
     CALENDAR_FILE_NAME,
@@ -189,7 +190,8 @@ def journal_view(rows, width=None):
     lines = build_table(messages.VIEW_JOURNAL_HEADER, body, width=width)
     if confirmations:
         lines = lines + [
-            "", messages.VIEW_CONFIRMATIONS_COUNT.format(count=confirmations)
+            "",
+            messages.VIEW_CONFIRMATIONS_COUNT.format(count=confirmations),
         ]
     return lines
 
@@ -242,7 +244,8 @@ def read_table(root, file_name):
 
 def ask_range(default_label, empty_result, today):
     """Диалог диапазона. -> (start, end) или empty_result при пустом вводе;
-    None при слове из единого словаря (cli.is_back). Нераспознанный ввод - переспрос, без потери места."""
+    None при слове из единого словаря (cli.is_back). Нераспознанный ввод - переспрос, без потери места.
+    """
     while True:
         raw = input(messages.VIEW_RANGE_PROMPT.format(default=default_label))
         raw = raw.strip().lower()
@@ -263,6 +266,63 @@ def _filter_range(rows, rng):
         for row in rows
         if start.isoformat() <= row.get("date", "") <= end.isoformat()
     ]
+
+
+def split_period_rows(rows):
+    """Действующие STOCK/RARE в две группы: сначала с тегом [provisional-period].
+
+    Отмененные и замененные цепочками корректировок строки исключены
+    (consumption.correction_excluded_ids). Обе группы по дате, стабильно.
+    """
+    excluded = consumption.correction_excluded_ids(rows)
+    provisional, confirmed = [], []
+    for item in rows:
+        if (item.get("type") or "").strip().upper() not in ("STOCK", "RARE"):
+            continue
+        if (item.get("id") or "") in excluded:
+            continue
+        target = provisional if consumption.is_provisional(item) else confirmed
+        target.append(item)
+    key = lambda item: (item.get("date", ""), item.get("id", ""))
+    return sorted(provisional, key=key), sorted(confirmed, key=key)
+
+
+def periods_view(rows):
+    """Строки таблицы периодов: пустой период показан пометкой."""
+    body = []
+    for item in rows:
+        period = (item.get("period") or "").strip()
+        body.append(
+            [
+                item.get("id", ""),
+                _day_cell(item.get("date", "")),
+                _day_cell(item.get("start", "")),
+                item.get("category", ""),
+                money_ru(item.get("amount", "")),
+                period or messages.VIEW_PERIOD_UNKNOWN,
+            ]
+        )
+    return build_table(messages.VIEW_PERIOD_HEADER, body)
+
+
+def run_periods(root):
+    """Просмотр позиций STOCK/RARE: сначала на замере, затем подтвержденные (D-079 (период и замер))."""
+    rows = read_table(root, JOURNAL_FILE_NAME)
+    provisional, confirmed = split_period_rows(rows)
+    if not provisional and not confirmed:
+        print(messages.VIEW_PERIODS_EMPTY)
+        return 0
+    print(messages.VIEW_PERIODS_PROVISIONAL_TITLE)
+    if provisional:
+        print("\n".join(periods_view(provisional)))
+    else:
+        print(messages.VIEW_PERIODS_GROUP_EMPTY)
+    print(messages.VIEW_PERIODS_CONFIRMED_TITLE)
+    if confirmed:
+        print("\n".join(periods_view(confirmed)))
+    else:
+        print(messages.VIEW_PERIODS_GROUP_EMPTY)
+    return 0
 
 
 def run_calendar(root):
