@@ -135,7 +135,7 @@ class EntryPeriodDialogTest(unittest.TestCase):
         return confirm.fields(confirm.journal_rows(text.splitlines())[-1])
 
     def test_stock_item_writes_days_exactly_75(self):
-        code, _b, text, _o = self._run(["2", "", "5000", "75", "", ""])
+        code, _b, text, _o = self._run(["2", "", "5000", "с", "75", "тест"])
         self.assertEqual(code, 0)
         cells = self._last_cells(text)
         self.assertEqual(cells[3], "STOCK")
@@ -143,14 +143,16 @@ class EntryPeriodDialogTest(unittest.TestCase):
 
     def test_stock_bad_periods_reprompt_without_cancel(self):
         code, _b, text, out = self._run(
-            ["2", "", "1000", "2", "abc", "3м", "100", "", ""]
+            ["2", "", "1000", "с", "0", "abc", "3м", "100", "тест"]
         )
         self.assertEqual(code, 0)
         self.assertEqual(self._last_cells(text)[7], "100d")
         self.assertEqual(out.count(messages.PERIOD_DAYS_BAD), 3)
 
     def test_rare_item_months_bounds_and_no_days(self):
-        code, _b, text, out = self._run(["3", "", "1500", "3д", "61", "0", "3", "", ""])
+        code, _b, text, out = self._run(
+            ["3", "", "1500", "с", "3д", "61", "0", "3", "тест"]
+        )
         self.assertEqual(code, 0)
         cells = self._last_cells(text)
         self.assertEqual(cells[3], "RARE")
@@ -158,7 +160,7 @@ class EntryPeriodDialogTest(unittest.TestCase):
         self.assertEqual(out.count(messages.PERIOD_MONTHS_BAD), 3)
 
     def test_exit_word_at_period_cancels_without_write(self):
-        code, before, after, _o = self._run(["2", "", "1000", "выход"])
+        code, before, after, _o = self._run(["2", "", "1000", "с", "выход"])
         self.assertEqual(code, 1)
         self.assertEqual(after, before)
 
@@ -166,18 +168,15 @@ class EntryPeriodDialogTest(unittest.TestCase):
         from datetime import date, timedelta
 
         yesterday = (date.today() - timedelta(days=1)).isoformat()
+        inputs = ["2", yesterday, "1000", "с", "100", "тест"]
         with mock.patch("confirm.ask_cash_check", return_value=(None, None)) as cash:
             root = self._make_root()
             out = io.StringIO()
-            with mock.patch(
-                "builtins.input", side_effect=["2", yesterday, "1000", "100", "", ""]
-            ), mock.patch(
+            with mock.patch("builtins.input", side_effect=inputs), mock.patch(
                 "entry.ask_category", return_value=("крем", "COMP_CARE")
             ), mock.patch(
                 "entry.publication.publish", return_value=0
-            ), contextlib.redirect_stdout(
-                out
-            ):
+            ), contextlib.redirect_stdout(out):
                 code = entry.run(root)
         self.assertEqual(code, 0)
         self.assertFalse(cash.called)

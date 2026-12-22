@@ -432,28 +432,119 @@ def resolve_unit_period(raw, unit, min_value=1, max_value=None):
     return f"{n}{unit}"
 
 
-def ask_period_for_type(op_type):
-    """Спросить период в днях (STOCK) или месяцах (RARE); выход -> None.
+def build_provisional_comment(user_comment):
+    """Комментарий с тегом provisional-period без повтора тега (чистая функция)."""
+    tag = consumption.PROVISIONAL_TAG
+    text = (user_comment or "").strip()
+    if tag.lower() in text.lower():
+        return text
+    return f"{text} {tag}".strip()
 
-    Ошибка диапазона или формата переспрашивается, команда не отменяется.
-    Пока (подшаг Д.2а) пустой ввод считается ошибкой ввода.
+
+def resolve_period_choice(raw, unit, start_iso, today):
+    """Разбор второго вопроса срока -> (period, problem) (чистая функция).
+
+    Пустой raw дает bad: пустой Enter - только подтверждение ввода.
+    Клавиша Н или фраза не определен дают ("", None) - срок пока не определен.
+    Для STOCK дата окончания считается в днях с включением дня старта.
+    Проблемы: bad, need_start, before_start. Для RARE принимаются только месяцы.
     """
-    if op_type == "STOCK":
-        prompt = messages.PERIOD_DAYS_PROMPT
-        bad = messages.PERIOD_DAYS_BAD
-        unit, min_value, max_value = "d", 4, None
+    text = (raw or "").strip().lower()
+    if text in ("н", "не определен", "не определено"):
+        return "", None
+    if unit == "d":
+        days_period = resolve_unit_period(text, "d", 1, None)
+        if days_period is not None:
+            return days_period, None
+        if not text:
+            return "", "bad"
+        parsed = parse_start(text, "d", today)
+        if parsed is None:
+            return "", "bad"
+        if not start_iso:
+            return "", "need_start"
+        start_day = date.fromisoformat(start_iso)
+        end_day = date.fromisoformat(parsed)
+        if end_day < start_day:
+            return "", "before_start"
+        days = (end_day - start_day).days + 1
+        return f"{days}d", None
+    if unit == "m":
+        months_period = resolve_unit_period(text, "m", 1, 60)
+        if months_period is not None:
+            return months_period, None
+        return "", "bad"
+    return "", "bad"
+
+
+def _print_period_problem(unit, problem):
+    """Печать причины отказа периода строкой из messages."""
+    if problem == "before_start":
+        print(messages.PERIOD_END_BEFORE_START)
+    elif problem == "need_start":
+        print(messages.PERIOD_NEED_START)
+    elif unit == "d":
+        print(messages.PERIOD_DAYS_BAD)
     else:
-        prompt = messages.PERIOD_MONTHS_PROMPT
-        bad = messages.PERIOD_MONTHS_BAD
-        unit, min_value, max_value = "m", 1, 60
+        print(messages.PERIOD_MONTHS_BAD)
+
+
+def ask_period_value(op_type, start_iso, today):
+    """Цикл вопроса срока: канонический Period, пустая строка (не определен) или None."""
+    unit = "d" if op_type == "STOCK" else "m"
+    prompt = (
+        messages.PERIOD_DAYS_PROMPT if unit == "d" else messages.PERIOD_MONTHS_PROMPT
+    )
     while True:
         raw = input(prompt).strip()
         if cli.is_back(raw):
             return None
-        period = resolve_unit_period(raw, unit, min_value, max_value)
-        if period is not None:
+        period, problem = resolve_period_choice(raw, unit, start_iso, today)
+        if problem is None:
             return period
-        print(bad)
+        _print_period_problem(unit, problem)
+
+
+def ask_period_details(op_type, op_date, today):
+    """Диалог начала и периода -> (period, start, is_provisional) или None.
+
+    Н на начале - сразу неопределенный срок без вопроса периода.
+    С на начале - сегодняшний день. Дата начала не раньше даты покупки op_date,
+    будущая дата начала разрешена. Для RARE начало приводится к месяцу YYYY-MM.
+    """
+    unit = "d" if op_type == "STOCK" else "m"
+    while True:
+        raw = input(messages.PERIOD_START_PROMPT).strip()
+        if cli.is_back(raw):
+            return None
+        low = raw.lower()
+        if low in ("н", "не определена"):
+            return "", "", True
+        if low in ("с", "сегодня"):
+            start_day = today
+        else:
+            iso = parse_start(low, "d", today)
+            if iso is None:
+                print(messages.ECON_DATE_BAD)
+                continue
+            start_day = date.fromisoformat(iso)
+            if start_day < op_date:
+                print(
+                    messages.START_BEFORE_PURCHASE.format(
+                        purchase_day=op_date.isoformat()
+                    )
+                )
+                continue
+        if unit == "m":
+            start_out = f"{start_day.year:04d}-{start_day.month:02d}"
+        else:
+            start_out = start_day.isoformat()
+        period = ask_period_value(op_type, start_day.isoformat(), today)
+        if period is None:
+            return None
+        if period == "":
+            return "", start_out, True
+        return period, start_out, False
 
 
 def ask_start(unit, today):
@@ -541,6 +632,7 @@ def run(root):
 
     sign = "+"
     period, start, cashback = "", "", ""
+    is_provisional = False
     if op_type == "INCOME":
         category = input(messages.INCOME_CATEGORY_PROMPT).strip()
         eff_category = "-"
@@ -568,13 +660,10 @@ def run(root):
         sign = "-"
         amount = ask_amount(messages.AMOUNT_PROMPT)
         if op_type in ("STOCK", "RARE"):
-            period = ask_period_for_type(op_type)
-            if period is None:
+            details = ask_period_details(op_type, op_date, date.today())
+            if details is None:
                 return 1
-            unit = "d" if op_type == "STOCK" else "m"
-            start = ask_start(unit, today)
-            if start is None:
-                return 1
+            period, start, is_provisional = details
     if amount is None:
         return 1
 
@@ -593,6 +682,8 @@ def run(root):
     comment = ask_comment()
     if comment is None:
         return 1
+    if is_provisional:
+        comment = build_provisional_comment(comment)
 
     # сервисные RARE не создают prepaid (§10.4.1) - предупреждение выводится,
     # запись все равно пишется
