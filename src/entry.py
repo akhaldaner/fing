@@ -232,11 +232,20 @@ def last_balance(rows):
 
 TYPE_ALIASES = {
     "расход": "REG",
+    "повседневный": "REG",
+    "повседневные": "REG",
     "-": "REG",
+    "постепенное": "STOCK",
+    "постепенный": "STOCK",
+    "закупка": "STOCK",
+    "впрок": "STOCK",
+    "запас": "STOCK",
+    "месячные": "RARE",
+    "месячный": "RARE",
+    "контракты": "RARE",
+    "контракт": "RARE",
     "доход": "INCOME",
     "+": "INCOME",
-    "закупка": "PREPAID",
-    "впрок": "PREPAID",
     "обязательство": "ESSENT",
     "обязательный": "ESSENT",
     "разовая": "ONEOFF",
@@ -253,11 +262,24 @@ def resolve_type(raw):
 
 
 TYPE_MENU = [
-    (("расход", "-"), messages.ENTRY_TYPE_EXPENSE, "REG"),
-    (("доход", "+"), messages.ENTRY_TYPE_INCOME, "INCOME"),
-    (("закупка", "впрок", "период"), messages.ENTRY_TYPE_PERIOD, "PREPAID"),
-    (("обязательство", "обязательный"), messages.ENTRY_TYPE_ESSENT, "ESSENT"),
+    (
+        ("расход", "повседневные", "повседневный", "-"),
+        messages.ENTRY_TYPE_EXPENSE,
+        "REG",
+    ),
+    (
+        ("постепенное", "постепенный", "закупка", "впрок", "запас"),
+        messages.ENTRY_TYPE_STOCK,
+        "STOCK",
+    ),
+    (
+        ("месячные", "месячный", "контракты", "контракт"),
+        messages.ENTRY_TYPE_RARE,
+        "RARE",
+    ),
     (("разовая", "разовое"), messages.ENTRY_TYPE_ONEOFF, "ONEOFF"),
+    (("доход", "+"), messages.ENTRY_TYPE_INCOME, "INCOME"),
+    (("обязательство", "обязательный"), messages.ENTRY_TYPE_ESSENT, "ESSENT"),
     (("кэшбэк", "бонус", "info"), messages.ENTRY_TYPE_BONUS, "INFO"),
 ]
 
@@ -322,20 +344,54 @@ def ask_cashback():
     return raw
 
 
-def ask_period():
-    """Спросить период потребления; None - формат неверен.
+def resolve_unit_period(raw, unit, min_value=1, max_value=None):
+    """Срок в единице unit: число или число+суффикс -> канонический текст или None.
 
-    Возвращает (текст, единица, число): ('21d', 'd', 21). Текст канонический
-    (латиница), даже если ввод был кириллицей. Единица 'd' - STOCK (покрытие
-    в днях), 'm' - RARE (в месяцах).
+    Единицу выбирает сервис по пункту меню; пересчет единиц не делается.
+    Принимается только целое число в пределах min_value..max_value.
     """
-    raw = input(messages.PERIOD_PROMPT).strip().lower()
-    parsed = consumption.parse_period(raw)
-    if parsed is None:
-        print(messages.PERIOD_INVALID.format(raw=raw))
+    raw = (raw or "").strip().lower()
+    if not raw or unit not in ("d", "m"):
         return None
-    unit, n = parsed
-    return f"{n}{unit}", unit, n
+    suffixes = ("d", "д") if unit == "d" else ("m", "м")
+    if raw[-1] in ("d", "д", "m", "м"):
+        if raw[-1] not in suffixes:
+            return None
+        digits = raw[:-1]
+    else:
+        digits = raw
+    if not digits.isdigit():
+        return None
+    n = int(digits)
+    if n < min_value:
+        return None
+    if max_value is not None and n > max_value:
+        return None
+    return f"{n}{unit}"
+
+
+def ask_period_for_type(op_type):
+    """Спросить период в днях (STOCK) или месяцах (RARE); выход -> None.
+
+    Ошибка диапазона или формата переспрашивается, команда не отменяется.
+    Пока (подшаг Д.2а) пустой ввод считается ошибкой ввода.
+    """
+    if op_type == "STOCK":
+        prompt = messages.PERIOD_DAYS_PROMPT
+        bad = messages.PERIOD_DAYS_BAD
+        unit, min_value, max_value = "d", 4, None
+    else:
+        prompt = messages.PERIOD_MONTHS_PROMPT
+        bad = messages.PERIOD_MONTHS_BAD
+        unit, min_value, max_value = "m", 1, 60
+    while True:
+        raw = input(prompt).strip()
+        if cli.is_back(raw):
+            return None
+        period = resolve_unit_period(raw, unit, min_value, max_value)
+        if period is not None:
+            return period
+        print(bad)
 
 
 def ask_start(unit, today):
@@ -449,12 +505,11 @@ def run(root):
         eff_category = consumption.LABELS[component]
         sign = "-"
         amount = ask_amount(messages.AMOUNT_PROMPT)
-        if op_type == "PREPAID":
-            parsed = ask_period()
-            if parsed is None:
+        if op_type in ("STOCK", "RARE"):
+            period = ask_period_for_type(op_type)
+            if period is None:
                 return 1
-            period, unit, _n = parsed
-            op_type = "STOCK" if unit == "d" else "RARE"
+            unit = "d" if op_type == "STOCK" else "m"
             start = ask_start(unit, today)
             if start is None:
                 return 1
