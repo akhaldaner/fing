@@ -383,6 +383,11 @@ RECLASS_SAME_EFF = "Категория совпадает с исходной - 
 RECLASS_ADDED = "Переклассификация записана [RECLASS]:"
 PERIOD_PROMPT = "Период потребления [например 21д - дни, 12м - месяцы]: "
 PERIOD_DAYS_PROMPT = "Период потребления в днях: "
+INCOME_DUPLICATE_INFO = (
+    "В календаре открыт доход на эту дату и сумму: {day}, {event}, {amount} ₽."
+)
+INCOME_DUPLICATE_PROMPT = "Это не дубль? Записать отдельный доход [Д - да / Н - нет]: "
+INCOME_DUPLICATE_BAD = "Введите д или н."
 PERIOD_MONTHS_PROMPT = "Период в месяцах: "
 PERIOD_DAYS_BAD = "Введите целое число дней не меньше 4."
 PERIOD_MONTHS_BAD = "Введите целое число месяцев от 1 до 60."

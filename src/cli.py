@@ -10,6 +10,19 @@ Enter; слово-алиас тоже принимается (обратная �
 import messages
 
 
+def resolve_yes_no(raw):
+    """Ответ да/нет: буква, слово или цифра -> "yes"/"no"; иное -> None.
+
+    Регистр не важен. Слова выхода обрабатывает вызывающий через is_back.
+    """
+    text = (raw or "").strip().lower()
+    if text in ("д", "да", "1"):
+        return "yes"
+    if text in ("н", "нет", "2"):
+        return "no"
+    return None
+
+
 def print_options(options):
     """Пронумеровать варианты меню: '  1. Подпись'."""
     for i, (_aliases, label, *_rest) in enumerate(options, start=1):

@@ -308,6 +308,69 @@ def ask_category(model):
         print(messages.CATEGORY_UNKNOWN)
 
 
+def _calendar_table_rows(lines):
+    """Строки таблицы CALENDAR из блока ## 3. ... ## 4. без шапки и разделителей.
+
+    Локальный чтец без импорта plan: plan уже импортирует entry, сверху
+    импортировать plan сюда нельзя (замкнутый круг модулей).
+    """
+    in_calendar = False
+    rows = []
+    for line in lines:
+        if line.startswith("## 3."):
+            in_calendar = True
+            continue
+        if in_calendar and line.startswith("## 4."):
+            break
+        if in_calendar and line.lstrip().startswith("|"):
+            cells = confirm.fields(line)
+            if not cells or cells[0] == "Date":
+                continue
+            if all(c and set(c) <= set("-: ") for c in cells):
+                continue
+            rows.append(line)
+    return rows
+
+
+def find_calendar_duplicates(lines, op_type, day, amount):
+    """Открытые планы календаря того же типа, дня и суммы в копейках (чистая функция)."""
+    target = Decimal(amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    found = []
+    for line in _calendar_table_rows(lines):
+        cells = confirm.fields(line)
+        if len(cells) < 5:
+            continue
+        if (cells[3] or "").strip().upper() != op_type:
+            continue
+        if (cells[4] or "").strip().upper() not in ("PLANNED", "CONFIRMED"):
+            continue
+        if (cells[0] or "").strip() != day.isoformat():
+            continue
+        try:
+            plan_amount = abs(Decimal(cells[2])).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+        except InvalidOperation:
+            continue
+        if plan_amount == target:
+            found.append(line)
+    return found
+
+
+def ask_income_duplicate():
+    """Подтверждение записи при подозрении на дубль: True - писать, False - отмена."""
+    while True:
+        raw = input(messages.INCOME_DUPLICATE_PROMPT).strip()
+        if cli.is_back(raw):
+            return False
+        choice = cli.resolve_yes_no(raw)
+        if choice == "yes":
+            return True
+        if choice == "no":
+            return False
+        print(messages.INCOME_DUPLICATE_BAD)
+
+
 def ask_amount(prompt):
     """Спросить сумму по подсказке prompt; None - ввод невалиден."""
     raw = input(prompt).strip().replace(",", ".")
@@ -514,6 +577,18 @@ def run(root):
                 return 1
     if amount is None:
         return 1
+
+    if op_type == "INCOME":
+        duplicates = find_calendar_duplicates(lines, op_type, op_date, amount)
+        if duplicates:
+            first = confirm.fields(duplicates[0])
+            print(
+                messages.INCOME_DUPLICATE_INFO.format(
+                    day=first[0], event=first[1], amount=first[2]
+                )
+            )
+            if not ask_income_duplicate():
+                return 1
 
     comment = ask_comment()
     if comment is None:
