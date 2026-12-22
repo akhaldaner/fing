@@ -128,6 +128,136 @@ def stock_period_fix_pair(orig, rev_id, new_id, new_total_days):
     return reverse_line(orig, rev_id), fixed
 
 
+_month_words = {
+    "январь": 1,
+    "января": 1,
+    "февраль": 2,
+    "февраля": 2,
+    "март": 3,
+    "марта": 3,
+    "апрель": 4,
+    "апреля": 4,
+    "май": 5,
+    "мая": 5,
+    "июнь": 6,
+    "июня": 6,
+    "июль": 7,
+    "июля": 7,
+    "август": 8,
+    "августа": 8,
+    "сентябрь": 9,
+    "сентября": 9,
+    "октябрь": 10,
+    "октября": 10,
+    "ноябрь": 11,
+    "ноября": 11,
+    "декабрь": 12,
+    "декабря": 12,
+}
+
+
+def resolve_start_month(raw, today):
+    """месяц начала в формате гггг-мм из текста пользователя; none - неверный ввод.
+
+    принимает букву т и слова текущий месяц, форматы год-месяц, месяц.год и
+    месяц словом с годом, а также полную дату гггг-мм-дд (берется ее месяц).
+    голый месяц без года отклоняется, чтобы год не угадывался за пользователя.
+    """
+    text = (raw or "").strip().lower()
+    if text in ("т", "текущий месяц"):
+        return today.strftime("%Y-%m")
+    m_iso_day = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", text)
+    if m_iso_day:
+        try:
+            parsed = date.fromisoformat(text)
+        except ValueError:
+            return None
+        return parsed.strftime("%Y-%m")
+    m_year_first = re.fullmatch(r"(\d{4})[-.](\d{1,2})", text)
+    if m_year_first:
+        year = int(m_year_first.group(1))
+        month = int(m_year_first.group(2))
+    else:
+        m_month_first = re.fullmatch(r"(\d{1,2})[-.](\d{4})", text)
+        if m_month_first:
+            month = int(m_month_first.group(1))
+            year = int(m_month_first.group(2))
+        else:
+            parts = text.split()
+            if (
+                len(parts) == 2
+                and parts[0] in _month_words
+                and re.fullmatch(r"\d{4}", parts[1])
+            ):
+                month = _month_words[parts[0]]
+                year = int(parts[1])
+            elif (
+                len(parts) == 2
+                and parts[1] in _month_words
+                and re.fullmatch(r"\d{4}", parts[0])
+            ):
+                month = _month_words[parts[1]]
+                year = int(parts[0])
+            else:
+                return None
+    if not 1 <= month <= 12:
+        return None
+    return f"{year:04d}-{month:02d}"
+
+
+def resolve_measure_date(raw, today):
+    """дата пользования из ввода (гггг-мм-дд, с или слово сегодня); none - неверно."""
+    text = (raw or "").strip().lower()
+    if text in ("с", "сегодня"):
+        return today
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def measurement_fix_pair(orig, rev_id, new_id, period, start):
+    """пара reverse+new для закрытия замера: точные period и start, без тега.
+
+    исходная строка и reverse выводятся из расчетов через
+    correction_excluded_ids, new участвует как подтвержденная позиция.
+    если у исходной пустой period, в комментарий reverse ставится тег
+    [provisional-period], иначе валидатор отклонит пустой период без метки.
+    """
+    rev_comment = "отмена ошибочной записи"
+    if not (orig[7] or "").strip():
+        rev_comment = f"{rev_comment} {consumption.PROVISIONAL_TAG}"
+    rev = entry.build_line(
+        row_id=rev_id,
+        day=orig[1],
+        sign="+" if orig[2] == "-" else "-",
+        op_type=orig[3],
+        category=orig[4],
+        eff_category=orig[5],
+        amount=orig[6],
+        period=orig[7],
+        start=orig[8],
+        ref=orig[0],
+        comment=rev_comment,
+    )
+    fixed = entry.build_line(
+        row_id=new_id,
+        day=orig[1],
+        sign=orig[2],
+        op_type=orig[3],
+        category=orig[4],
+        eff_category=orig[5],
+        amount=Decimal(orig[6]).quantize(TWOPLACES, rounding=ROUND_HALF_UP),
+        period=period,
+        start=start,
+        ref=orig[0],
+        comment="подтвержденный период",
+    )
+    return rev, fixed
+
+
 def has_correction(rows, rid):
     """На строку rid уже ссылается корректировка (Ref == rid, §9.7) -
     повторная правка запрещена: исправляем только исходные операции."""
