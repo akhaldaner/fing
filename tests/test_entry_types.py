@@ -53,10 +53,10 @@ class TypeMenuByEntityTest(unittest.TestCase):
         self.assertEqual(
             [label for _a, label, _v in entry.TYPE_MENU[:4]],
             [
-                "Повседневные расходы [1-3 дня]",
-                "Постепенное потребление [период потребления - количество дней]",
-                "Месячные контракты [количество месяцев]",
-                "Разовая особая трата [без периода]",
+                "Повседневные расходы",
+                "Постепенное потребление",
+                "Месячные контракты",
+                "Разовая особая трата",
             ],
         )
         self.assertEqual(
@@ -65,6 +65,10 @@ class TypeMenuByEntityTest(unittest.TestCase):
         )
         self.assertNotIn("PREPAID", [v for _a, _l, v in entry.TYPE_MENU])
         self.assertNotIn("PREPAID", entry.TYPE_ALIASES.values())
+        self.assertNotIn("ESSENT", [v for _a, _l, v in entry.TYPE_MENU])
+        income_labels = [label for _a, label, v in entry.TYPE_MENU if v == "INCOME"]
+        self.assertEqual(income_labels, ["Внеплановый доход"])
+        self.assertEqual(messages.ENTRY_TYPE_INCOME, "Доход")
 
     def test_ask_type_numbers_one_to_four(self):
         out = io.StringIO()

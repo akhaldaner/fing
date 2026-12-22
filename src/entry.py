@@ -278,8 +278,7 @@ TYPE_MENU = [
         "RARE",
     ),
     (("разовая", "разовое"), messages.ENTRY_TYPE_ONEOFF, "ONEOFF"),
-    (("доход", "+"), messages.ENTRY_TYPE_INCOME, "INCOME"),
-    (("обязательство", "обязательный"), messages.ENTRY_TYPE_ESSENT, "ESSENT"),
+    (("доход", "+"), messages.ENTRY_TYPE_UNPLANNED_INCOME, "INCOME"),
     (("кэшбэк", "бонус", "info"), messages.ENTRY_TYPE_BONUS, "INFO"),
 ]
 
