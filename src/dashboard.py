@@ -424,7 +424,9 @@ def print_envelope_block(ctx, model, plan, prepay_day):
         if daily > 0:
             days = (ctx["income_date"] - ctx["start"]).days + 1
             total = daily * days
-            print(messages.EMERGENCY_TOTAL.format(total=fmt_int(total), days=days))
+            print(
+                f"  {messages.EMERGENCY_TOTAL.format(total=fmt_int(total), days=days)}"
+            )
     if split["left"] < 0:
         # конверты не сходятся - подушка и 'свободно' не выводятся вовсе
         return

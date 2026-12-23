@@ -75,6 +75,7 @@ class SummaryLabelAndTotalTest(unittest.TestCase):
             dashboard.print_emergency_instructions(ctx)
         text = out.getvalue()
         self.assertEqual(text.count(EXPECTED_TOTAL), 1)
+        self.assertIn("\n  Доступно до дохода ≈ 2 884 ₽ на 7 дней.", text)
         short_pos = text.index("Не хватает")
         total_pos = text.index(EXPECTED_TOTAL)
         daily_limit_pos = text.index("Не больше 412")
