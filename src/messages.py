@@ -395,7 +395,9 @@ MEASURE_START_DATE_PROMPT = "Дата начала пользования [С - 
 MEASURE_END_DATE_PROMPT = "Дата окончания пользования [С - сегодня]: "
 MEASURE_START_MONTH_PROMPT = "Месяц начала с указанием года [Т - текущий месяц]: "
 MEASURE_MONTHS_PROMPT = "Срок покрытия в месяцах от 1 до 60: "
-MEASURE_START_MONTH_BAD = "Укажите месяц вместе с годом словом или цифрами либо Т - текущий месяц."
+MEASURE_START_MONTH_BAD = (
+    "Укажите месяц вместе с годом словом или цифрами либо Т - текущий месяц."
+)
 VIEW_PERIOD_CLOSE_PROMPT = "Закрыть замер по позиции? [Д - да / Н - нет]: "
 VIEW_PERIOD_ID_PROMPT = "ID позиции на замере или слово выход: "
 VIEW_PERIOD_NOT_PROVISIONAL = "Такой позиции нет в списке на замере. Проверьте ID."
@@ -694,7 +696,7 @@ PUBLISH_OK = "Прогноз пересчитан: проверки арифме
 # --- Конверты денег до дохода (Б.8) ---
 ENVELOPE_TITLE = "Деньги до дохода {date} [{n} дней]:"
 ENVELOPE_MANDATORY = "На обязательные платежи"
-ENVELOPE_LIVING = "На жизнь [{n} дней]"
+ENVELOPE_LIVING = "На жизнь по норме"
 ENVELOPE_NEEDED = "Нужно всего"
 ENVELOPE_ACCOUNT = "На счету"
 ENVELOPE_LEFT = "Остается"

@@ -408,7 +408,7 @@ def print_envelope_block(ctx, model, plan, prepay_day):
     )
     rows = [
         (messages.ENVELOPE_MANDATORY, plan["obligations"]),
-        (messages.ENVELOPE_LIVING.format(n=n_days), plan["living"]),
+        (messages.ENVELOPE_LIVING, plan["living"]),
         (messages.ENVELOPE_NEEDED, split["needed"]),
         (messages.ENVELOPE_ACCOUNT, ctx["available"]),
     ]
@@ -419,6 +419,12 @@ def print_envelope_block(ctx, model, plan, prepay_day):
         rows.append((messages.ENVELOPE_SHORT, -split["left"]))
     for label, amount in rows:
         print(f"  {label:32s} {fmt(money(amount))} ₽")
+    if ctx["em_active"] and ctx["sim"]["passed"]:
+        daily = even_daily_cap(ctx["caps"], ctx["start"], ctx["income_date"])
+        if daily > 0:
+            days = (ctx["income_date"] - ctx["start"]).days + 1
+            total = daily * days
+            print(messages.EMERGENCY_TOTAL.format(total=fmt_int(total), days=days))
     if split["left"] < 0:
         # конверты не сходятся - подушка и 'свободно' не выводятся вовсе
         return
@@ -622,8 +628,8 @@ def print_worst_day_advice(ctx):
 
 def print_emergency_instructions(ctx):
     """Б.7: аварийный режим - пользовательский слой: разъясняющие тексты
-    (24.11): вводный абзац, одно усредненное число до дня дохода, сумма
-    на все дни окна (решение 17.11), закрепление. Лимит не публикуется
+    (24.11): вводный абзац и одно усредненное число до дня дохода,
+    закрепление. Сумма окна выводится в блоке конвертов выше. Лимит не публикуется
     при структурном провале solvency (D-013 (caps при solvency
     FAIL)) - печатается честный выход без дат (D-055 (заголовок аварийного
     режима) п.3)."""
@@ -637,10 +643,6 @@ def print_emergency_instructions(ctx):
     income_date = f"{ctx['income_date']:%d.%m.%Y}"
     if daily > 0:
         print(messages.EMERGENCY_DAILY_LIMIT.format(n=fmt_int(daily), date=income_date))
-        # сумма лимита на все дни окна до дохода (идея 17.11)
-        days = (ctx["income_date"] - ctx["start"]).days + 1
-        total = daily * days
-        print(messages.EMERGENCY_TOTAL.format(total=fmt_int(total), days=days))
     else:
         print(messages.EMERGENCY_DAILY_ZERO.format(date=income_date))
     print(messages.EMERGENCY_MODE_NOTE)

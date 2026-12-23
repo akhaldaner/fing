@@ -556,7 +556,8 @@ class ForecastOutputTest(unittest.TestCase):
         )
         out = self._run(ctx, self._model())
         self.assertIn("Деньги до дохода 17.01.2027 [2 дней]", out)
-        self.assertIn("На жизнь [2 дней]", out)
+        self.assertIn("На жизнь по норме", out)
+        self.assertNotIn("На жизнь [", out)
         self.assertNotIn("закроет доход", out)
         self.assertRegex(out, r"  Не хватает\s+3 700\.00 ₽")
 
