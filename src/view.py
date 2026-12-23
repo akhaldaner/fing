@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 import cli
+import correct
 import consumption
 import messages
 from schema import (
@@ -305,8 +306,8 @@ def periods_view(rows):
     return build_table(messages.VIEW_PERIOD_HEADER, body)
 
 
-def run_periods(root):
-    """Просмотр позиций STOCK/RARE: сначала на замере, затем подтвержденные (D-079 (период и замер))."""
+def print_periods(root):
+    """Чистая печать позиций STOCK/RARE двумя группами без вопросов ввода."""
     rows = read_table(root, JOURNAL_FILE_NAME)
     provisional, confirmed = split_period_rows(rows)
     if not provisional and not confirmed:
@@ -323,6 +324,38 @@ def run_periods(root):
     else:
         print(messages.VIEW_PERIODS_GROUP_EMPTY)
     return 0
+
+
+def run_periods(root):
+    """Команда период: группы позиций и закрытие замера по выбору (D-079 (период и замер))."""
+    print_periods(root)
+    rows = read_table(root, JOURNAL_FILE_NAME)
+    provisional, _confirmed = split_period_rows(rows)
+    if not provisional:
+        return 0
+    while True:
+        raw = input(messages.VIEW_PERIOD_CLOSE_PROMPT)
+        if cli.is_back(raw):
+            return 1
+        answer = cli.resolve_yes_no(raw)
+        if answer is None:
+            print(messages.YES_NO_BAD)
+            continue
+        break
+    if answer == "no":
+        return 0
+    ids = {item.get("id", "") for item in provisional}
+    while True:
+        rid = input(messages.VIEW_PERIOD_ID_PROMPT).strip()
+        if cli.is_back(rid):
+            return 1
+        if rid not in ids:
+            print(messages.VIEW_PERIOD_NOT_PROVISIONAL)
+            continue
+        break
+    code = correct.close_measurement_by_id(root, rid)
+    print_periods(root)
+    return code
 
 
 def run_calendar(root):

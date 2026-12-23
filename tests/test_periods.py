@@ -134,7 +134,7 @@ class PeriodsCliTest(unittest.TestCase):
         root = self._write_journal(rows)
         out = io.StringIO()
         with redirect_stdout(out):
-            code = view.run_periods(root)
+            code = view.print_periods(root)
         text = out.getvalue()
         self.assertEqual(code, 0)
         self.assertLess(
@@ -151,7 +151,7 @@ class PeriodsCliTest(unittest.TestCase):
         )
         out = io.StringIO()
         with redirect_stdout(out):
-            code = view.run_periods(root)
+            code = view.print_periods(root)
         self.assertEqual(code, 0)
         self.assertIn(messages.VIEW_PERIODS_EMPTY, out.getvalue())
 

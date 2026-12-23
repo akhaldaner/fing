@@ -18,7 +18,9 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 import cli
 import confirm
+import cli
 import consumption
+import correct
 import entry
 import messages
 import publication
@@ -289,6 +291,106 @@ def _load(root):
     return src, (lines, confirm.journal_rows(lines))
 
 
+def ask_measure_values(orig, today):
+    """Вопросы точных значений при закрытии замера; None - отмена вводом выхода."""
+    if orig[3] == "STOCK":
+        purchase_day = date.fromisoformat(orig[1].strip())
+        start_day = None
+        while start_day is None:
+            raw = input(messages.MEASURE_START_DATE_PROMPT)
+            if cli.is_back(raw):
+                return None
+            start_day = resolve_measure_date(raw, today)
+            if start_day is None:
+                print(messages.ECON_DATE_BAD)
+                continue
+            if start_day < purchase_day:
+                print(
+                    messages.START_BEFORE_PURCHASE.format(
+                        purchase_day=purchase_day.isoformat()
+                    )
+                )
+                start_day = None
+        end_day = None
+        while end_day is None:
+            raw = input(messages.MEASURE_END_DATE_PROMPT)
+            if cli.is_back(raw):
+                return None
+            end_day = resolve_measure_date(raw, today)
+            if end_day is None:
+                print(messages.ECON_DATE_BAD)
+                continue
+            if end_day < start_day:
+                print(messages.PERIOD_END_BEFORE_START)
+                end_day = None
+        days = (end_day - start_day).days + 1
+        return f"{days}d", start_day.isoformat()
+    if orig[3] == "RARE":
+        start_month = None
+        while start_month is None:
+            raw = input(messages.MEASURE_START_MONTH_PROMPT)
+            if cli.is_back(raw):
+                return None
+            start_month = resolve_start_month(raw, today)
+            if start_month is None:
+                print(messages.MEASURE_START_MONTH_BAD)
+        period = None
+        while period is None:
+            raw = input(messages.MEASURE_MONTHS_PROMPT)
+            if cli.is_back(raw):
+                return None
+            period = entry.resolve_unit_period(raw, "m", 1, 60)
+            if period is None:
+                print(messages.PERIOD_MONTHS_BAD)
+        return period, start_month
+    return None
+
+
+def close_measurement(root, src, lines, rows, orig, today):
+    """Собрать пару закрытия замера после подтверждения и опубликовать."""
+    values = ask_measure_values(orig, today)
+    if values is None:
+        return 1
+    period, start = values
+    while True:
+        raw = input(messages.MEASURE_CONFIRM_PROMPT)
+        if cli.is_back(raw):
+            return 1
+        answer = cli.resolve_yes_no(raw)
+        if answer is None:
+            print(messages.YES_NO_BAD)
+            continue
+        break
+    if answer == "no":
+        return 1
+    rev_id = entry.next_id(rows, today)
+    new_id = entry.next_id(rows + [reverse_line(orig, rev_id)], today)
+    pair = measurement_fix_pair(orig, rev_id, new_id, period, start)
+    print(messages.CORRECT_PERIOD_ADDED)
+    return _publish(root, src, lines, rows, list(pair))
+
+
+def close_measurement_by_id(root, rid, today=None):
+    """Закрытие замера по ID действующей provisional-строки; код возврата CLI."""
+    if today is None:
+        today = date.today()
+    src, data = _load(root)
+    if src is None:
+        return 1
+    lines, rows = data
+    orig = find_row(rows, rid)
+    if orig is None or orig[3] not in ("STOCK", "RARE"):
+        print(messages.VIEW_PERIOD_NOT_PROVISIONAL)
+        return 1
+    if consumption.PROVISIONAL_TAG.lower() not in (orig[12] or "").lower():
+        print(messages.VIEW_PERIOD_NOT_PROVISIONAL)
+        return 1
+    if has_correction(rows, orig[0]):
+        print(messages.CORRECT_ALREADY_FIXED.format(rid=orig[0]))
+        return 1
+    return close_measurement(root, src, lines, rows, orig, today)
+
+
 def run_fix(root):
     """'исправь': reverse+new для ошибки суммы (§9.7, §17-20)."""
     src, data = _load(root)
@@ -311,7 +413,7 @@ def run_fix(root):
     if has_correction(rows, orig[0]):
         print(messages.CORRECT_ALREADY_FIXED.format(rid=orig[0]))
         return 1
-    if orig[3] == "STOCK":
+    if orig[3] in ("STOCK", "RARE"):
         what = cli.choose(
             [
                 (("сумма", "s"), messages.FIX_WHAT_SUM),
@@ -345,28 +447,39 @@ def run_fix(root):
 
 
 def _fix_period(root, src, lines, rows, orig, today):
-    """Правка периода покрытия STOCK (Б.6, D-021 (правка периода STOCK)): диалог и публикация."""
-    period_raw = (orig[7] or "").strip()
-    if not re.fullmatch(r"\d+d", period_raw):
-        print(messages.CORRECT_PERIOD_BAD_STOCK.format(raw=period_raw))
-        return 1
+    """Правка периода покрытия STOCK (в днях) или RARE (в месяцах) с переспросом."""
     if has_correction(rows, orig[0]):
         print(messages.CORRECT_ALREADY_FIXED.format(rid=orig[0]))
         return 1
+    period_raw = (orig[7] or "").strip()
+    is_stock = orig[3] == "STOCK"
+    prompt = (
+        messages.FIX_PERIOD_DAYS_PROMPT
+        if is_stock
+        else messages.FIX_PERIOD_MONTHS_PROMPT
+    )
+    bad_message = (
+        messages.FIX_PERIOD_DAYS_BAD if is_stock else messages.PERIOD_MONTHS_BAD
+    )
+    max_value = None if is_stock else 60
+    unit = "d" if is_stock else "m"
 
-    raw = input(messages.CORRECT_PERIOD_PROMPT).strip().lower()
-    m = re.fullmatch(r"(\d+)d", raw)
-    if not m or int(m.group(1)) <= 0:
-        print(messages.PERIOD_INVALID.format(raw=raw))
-        return 1
-    new_total = int(m.group(1))
-    if new_total == int(period_raw.rstrip("d")):
-        print(messages.CORRECT_PERIOD_SAME)
-        return 1
+    while True:
+        raw = input(prompt)
+        if cli.is_back(raw):
+            return 1
+        period = entry.resolve_unit_period(raw, unit, 1, max_value)
+        if period is None:
+            print(bad_message)
+            continue
+        if period == period_raw:
+            print(messages.CORRECT_PERIOD_SAME)
+            continue
+        break
 
     rev_id = entry.next_id(rows, today)
     new_id = entry.next_id(rows + [reverse_line(orig, rev_id)], today)
-    pair = stock_period_fix_pair(orig, rev_id, new_id, new_total)
+    pair = measurement_fix_pair(orig, rev_id, new_id, period, (orig[8] or "").strip())
     print(messages.CORRECT_PERIOD_ADDED)
     return _publish(root, src, lines, rows, list(pair))
 
