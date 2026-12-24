@@ -234,6 +234,96 @@ def envelope_split(available, obligations, living, pil_min, pil_opt):
     }
 
 
+def living_daily_limit(available, by_date, start_day, income_date, norm_total, target):
+    """Дневная сумма на жизнь: меньшая из нормы окна и денежного потолка подушки.
+
+    Окно - от start_day до income_date включительно. Норма на день - norm_total
+    на длину окна без промежуточного округления. Денежный потолок - максимальный
+    равномерный расход наличных в день, при котором day_min каждого дня окна не
+    ниже target: учитывает порядок шагов дня (§10.3) и просроченные обязательные
+    платежи ранее start_day (вычитаются из стартового остатка расчета, как и в
+    обязательствах конвертов). Итог округляется строго вниз до копеек. Чистая
+    функция: вид результата limit, tight, structural или skip.
+    """
+    by_date = by_date or {}
+    target = Decimal(str(target))
+    available = Decimal(str(available))
+    norm_total = Decimal(str(norm_total))
+    n_days = (income_date - start_day).days + 1
+    if n_days <= 0:
+        return {"kind": "skip"}
+
+    overdue_total = Decimal("0")
+    for day_str, day_rows in by_date.items():
+        if date.fromisoformat(day_str) < start_day:
+            for row in day_rows:
+                if row.get("type", "").strip() in MANDATORY_TYPES:
+                    overdue_total += abs(Decimal(str(row["amount"]).strip()))
+
+    ws0 = forecast.build_worksheet(
+        start_day,
+        income_date,
+        by_date,
+        available - overdue_total,
+        living_need_fn=lambda day: Decimal("0"),
+    )
+
+    min0 = None
+    min0_date = None
+    upper = None
+    pinch_base = None
+    pinch_date = None
+    for k, row in enumerate(ws0, start=1):
+        s_val = row["cash_after_scheduled"]
+        c_val = row["cash_after_deferred"]
+        day_min0 = min(s_val, c_val)
+        if min0 is None or day_min0 < min0:
+            min0 = day_min0
+            min0_date = row["date"]
+        if k - 1 > 0 and s_val >= target:
+            ub_s = (s_val - target) / Decimal(k - 1)
+            if upper is None or ub_s < upper:
+                upper = ub_s
+                pinch_base = s_val
+                pinch_date = row["date"]
+        if c_val >= target:
+            ub_c = (c_val - target) / Decimal(k)
+            if upper is None or ub_c < upper:
+                upper = ub_c
+                pinch_base = c_val
+                pinch_date = row["date"]
+
+    if min0 is None or min0 < target:
+        return {
+            "kind": "structural",
+            "date": min0_date,
+            "min_amount": min0,
+            "gap": target - min0,
+        }
+    if upper is None:
+        return {"kind": "skip"}
+
+    upper = max(Decimal("0"), upper)
+    norm_daily = norm_total / Decimal(n_days)
+    exact = min(norm_daily, upper)
+    step = Decimal("0.01")
+    daily_floor = exact.quantize(step, rounding=ROUND_FLOOR)
+    norm_floor = norm_daily.quantize(step, rounding=ROUND_FLOOR)
+    if daily_floor <= Decimal("0"):
+        if upper <= norm_daily:
+            return {
+                "kind": "tight",
+                "date": pinch_date,
+                "min_amount": pinch_base,
+            }
+        return {"kind": "skip"}
+    return {
+        "kind": "limit",
+        "amount": daily_floor,
+        "below_norm": daily_floor < norm_floor,
+    }
+
+
 def blocker_advice(gate, h_emergency, horizon=None, open_d=None):
     """Б.7: блокер досрочки человеческим языком, с ближайшим шагом;
     None - блокеров нет. horizon (dates.Horizon) нужен для HG-04: отказ
@@ -658,6 +748,90 @@ def format_queue_lines(credits_rows):
 
 
 
+def print_living_daily_block(ctx, model, plan, width=None):
+    """Строка дневной суммы на жизнь или объяснение сценария вместо нуля.
+
+    Не печатается в аварийном режиме и при неподтвержденном составе остатка
+    (balance_scope = UNKNOWN). Ноль после округления вниз не выводится - вместо
+    него печатается конкретный сценарий через перенос wrap_words.
+    """
+    if ctx.get("em_active"):
+        return
+    if str(model.get("balance_scope", "")).strip().upper() == "UNKNOWN":
+        return
+    raw_target = ctx.get("pillow_target")
+    if raw_target is None:
+        raw_target = ctx.get("target_floor", Decimal("0"))
+    target = Decimal(str(raw_target))
+    by_date = ctx.get("by_date") or {}
+    income_date = ctx["income_date"]
+    res = living_daily_limit(
+        ctx["available"],
+        by_date,
+        ctx["start"],
+        income_date,
+        plan["living"],
+        target,
+    )
+    kind = res["kind"]
+    if kind == "skip":
+        return
+
+    w = width if width is not None else _terminal_width()
+    income_rows = by_date.get(income_date.isoformat(), [])
+    names = [
+        str(r.get("event") or r.get("name") or "").strip()
+        for r in income_rows
+        if r.get("type") == "INCOME"
+        and str(r.get("event") or r.get("name") or "").strip()
+    ]
+    income_found = bool(names)
+
+    if kind == "tight":
+        text = messages.LIVING_DAILY_TIGHT.format(
+            date=f"{date.fromisoformat(res['date']):%d.%m.%Y}",
+            min_amount=fmt(money(res["min_amount"])),
+            target=fmt(money(target)),
+        )
+        for line in wrap_words(text, width=w, indent="  "):
+            print(line)
+        if not income_found:
+            step_text = messages.LIVING_DAILY_ADD_INCOME_STEP
+            for line in wrap_words(step_text, width=w, indent="  "):
+                print(line)
+        return
+
+    if kind == "structural":
+        text = messages.LIVING_DAILY_STRUCTURAL.format(
+            date=f"{date.fromisoformat(res['date']):%d.%m.%Y}",
+            min_amount=fmt(money(res["min_amount"])),
+            target=fmt(money(target)),
+            gap=fmt(money(res["gap"])),
+        )
+        for line in wrap_words(text, width=w, indent="  "):
+            print(line)
+        for line in wrap_words(messages.LIVING_DAILY_CHECK_STEP, width=w, indent="  "):
+            print(line)
+        if not income_found:
+            step_text = messages.LIVING_DAILY_ADD_INCOME_STEP
+            for line in wrap_words(step_text, width=w, indent="  "):
+                print(line)
+        return
+
+    label = messages.ENVELOPE_LIVING_DAILY
+    print(f"  {label:32s} {fmt(money(res['amount']))} ₽")
+    if res["below_norm"]:
+        text = messages.LIVING_DAILY_BELOW_NORM.format(target=fmt(money(target)))
+        for line in wrap_words(text, width=w, indent="  "):
+            print(line)
+    if not income_found:
+        note = messages.LIVING_DAILY_NO_INCOME_NOTE.format(
+            date=f"{income_date:%d.%m.%Y}"
+        )
+        for line in wrap_words(note, width=w, indent="  "):
+            print(line)
+
+
 def print_envelope_block(ctx, model, plan, prepay_day=None):
     """Конверты до ближайшего дохода и единая цель подушки безопасности.
 
@@ -692,9 +866,12 @@ def print_envelope_block(ctx, model, plan, prepay_day=None):
             day_word=day_word,
         )
     print(title)
+    living_label = (
+        messages.ENVELOPE_LIVING if names else messages.ENVELOPE_LIVING_NO_INCOME
+    )
     rows = [
         (messages.ENVELOPE_MANDATORY, plan["obligations"]),
-        (messages.ENVELOPE_LIVING, plan["living"]),
+        (living_label, plan["living"]),
         (messages.ENVELOPE_NEEDED, split["needed"]),
         (messages.ENVELOPE_ACCOUNT, ctx["available"]),
     ]
@@ -702,6 +879,7 @@ def print_envelope_block(ctx, model, plan, prepay_day=None):
         rows.append((messages.ENVELOPE_SHORT, -split["left"]))
     for label, amount in rows:
         print(f"  {label:32s} {fmt(money(amount))} ₽")
+    print_living_daily_block(ctx, model, plan)
     if ctx["em_active"] and ctx["sim"]["passed"]:
         daily = even_daily_cap(ctx["caps"], ctx["start"], ctx["income_date"])
         if daily > 0:
@@ -941,22 +1119,10 @@ def print_debt_block(ctx, model, gate, max_prepay=None, width=None):
 
 
 def print_footer(ctx):
-    """Футер: норма дня только текущего месяца; глушится, если норма уже
-    напечатана в строке худшего дня (условность 7.3.1, DS-15).
-    Бонус - без даты снимка и пометки про валюту (DS-16)."""
-    days_left = consumption.days_in_month(ctx["as_of"]) - ctx["as_of"].day
-    if ctx["pillow_worst"] < 0:
-        print(f"{messages.DAYS_TO_MONTH_END} {days_left}.")
-    else:
-        key = (ctx["as_of"].year, ctx["as_of"].month)
-        norm = ctx["month_norms"].get(key)
-        if norm is not None:
-            print(
-                f"{messages.DAILY_NORM_FOOTER}: {fmt(money(norm))} ₽/день. "
-                f"{messages.DAYS_TO_MONTH_END} {days_left}."
-            )
-        else:
-            print(f"{messages.DAYS_TO_MONTH_END} {days_left}.")
+    """Футер пользовательского слоя: только бонусный счет при наличии даты.
+
+    Норма дня и дни до конца месяца из футера убраны (условность слоя вывода);
+    без даты бонуса футер ничего не печатает."""
     if ctx["cashback_date"]:
         print(f"{messages.BONUS_LINE} {fmt(money(ctx['cashback']))}")
 

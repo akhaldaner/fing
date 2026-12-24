@@ -480,22 +480,44 @@ class ForecastOutputTest(unittest.TestCase):
             out,
         )
 
-    def test_footer_norm_suppressed_when_in_worst_line(self):
-        out = self._run(self._frozen_ctx(), self._model())
-        self.assertNotIn("Норма дня с запасом", out)
-        self.assertIn("Дней до конца месяца 16.", out)
-
-    def test_footer_norm_current_month_only(self):
+    def test_footer_only_bonus_line_shown_without_norm_or_days(self):
         ctx = self._ctx(
+            cashback=Decimal("683.63"),
+            cashback_date="2027-01-15",
+            month_norms={(2027, 1): Decimal("1532.55")},
+        )
+        out = self._run(ctx, self._model())
+        self.assertIn("Бонусный счет 683.63", out)
+        self.assertNotIn("Норма дня с запасом", out)
+        self.assertNotIn("Дней до конца месяца", out)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            dashboard.print_footer(ctx)
+        self.assertEqual(buf.getvalue(), "Бонусный счет 683.63\n")
+
+    def test_footer_empty_without_bonus_even_with_norms(self):
+        ctx = self._ctx(
+            cashback=Decimal("0"),
+            cashback_date="",
             month_norms={
                 (2026, 12): Decimal("1400"),
                 (2027, 1): Decimal("1532.55"),
-            }
+            },
         )
         out = self._run(ctx, self._model())
-        self.assertIn("Норма дня с запасом: 1 532.55 ₽/день.", out)
-        self.assertNotIn("1 400.00", out)
-        self.assertIn("Дней до конца месяца 16.", out)
+        self.assertNotIn("Норма дня с запасом", out)
+        self.assertNotIn("Дней до конца месяца", out)
+        self.assertNotIn("Бонусный счет", out)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            dashboard.print_footer(ctx)
+        self.assertEqual(buf.getvalue(), "")
+        buf_neg = io.StringIO()
+        with redirect_stdout(buf_neg):
+            dashboard.print_footer(
+                self._ctx(pillow_worst=Decimal("-500"), cashback_date="")
+            )
+        self.assertEqual(buf_neg.getvalue(), "")
 
     def test_bonus_line_without_date_and_not_rubles(self):
         ctx = self._ctx(cashback=Decimal("683.63"), cashback_date="2027-01-15")
@@ -592,7 +614,11 @@ class ForecastOutputTest(unittest.TestCase):
         )
         out = self._run(ctx, self._model())
         self.assertIn(
-            "Деньги до ближайшего дохода [доход в календаре не указан, через 2 дня]",
+            "Деньги до 17.01.2027 [доход в календаре не указан, расчет на 2 дня]:",
+            out,
+        )
+        self.assertNotIn(
+            "Деньги до ближайшего дохода [доход в календаре не указан",
             out,
         )
         self.assertIn("На жизнь по норме", out)
@@ -937,7 +963,8 @@ class ReportOutputTest(unittest.TestCase):
         out = self._run(ctx, self._model())
         self.assertIn(f"  {'Сверх конвертов и подушки':32s} 30 000.00 ₽", out)
         self.assertNotIn("  Остается ", out)
-        self.assertIn("На жизнь по норме до дохода", out)
+        self.assertIn("На жизнь по норме за период", out)
+        self.assertNotIn("На жизнь по норме до дохода", out)
 
 
 class PrepaySmallCounterTest(unittest.TestCase):

@@ -252,9 +252,15 @@ class BlockRenderTest(unittest.TestCase):
         plan = {"obligations": Decimal("0"), "living": Decimal("0")}
         _, out = self._capture(dashboard.print_envelope_block, ctx, self._model(), plan)
         self.assertIn(
-            "Деньги до ближайшего дохода [доход в календаре не указан, через 2 дня]:",
+            "Деньги до 26.12.2026 [доход в календаре не указан, расчет на 2 дня]:",
             out,
         )
+        self.assertNotIn(
+            "Деньги до ближайшего дохода [доход в календаре не указан",
+            out,
+        )
+        self.assertIn("На жизнь по норме за период", out)
+        self.assertNotIn("На жизнь по норме до дохода", out)
         self.assertIn("не сформирована", out)
 
     def test_format_queue_lines_column_arrows_and_brackets(self):
