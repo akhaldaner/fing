@@ -12,7 +12,7 @@ D-048 (переспрос "записать?")). Переплата сверх �
 import csv
 import json
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 import cli
 import confirm
@@ -89,8 +89,145 @@ def ask_over_max(amount, safe_max):
         print(messages.PREPAY_CONFIRM_BAD)
 
 
+def _ask_yes_no(prompt):
+    """Вопрос Д/Н без умолчания: пустой ввод и мусор переспрашиваются."""
+    while True:
+        raw = input(prompt)
+        if cli.is_back(raw):
+            return False
+        ans = cli.resolve_yes_no(raw)
+        if ans == "yes":
+            return True
+        if ans == "no":
+            return False
+        print(messages.YES_NO_BAD)
+
+
+def _ask_fact_amount(prompt, safe_max):
+    """Факт списания банка: Decimal, 0 или пропустить - пропуск шага, выход - отмена."""
+    while True:
+        raw = input(prompt)
+        if cli.is_back(raw):
+            return None
+        if raw.strip().lower() == "пропустить":
+            return Decimal("0")
+        try:
+            value = Decimal(raw.strip().replace(",", "."))
+        except InvalidOperation:
+            print(messages.NOT_A_NUMBER.format(raw=raw))
+            continue
+        if not value.is_finite():
+            print(messages.NOT_A_NUMBER.format(raw=raw))
+            continue
+        if value < 0:
+            print(messages.PREPAY_FACT_NEGATIVE)
+            continue
+        if value == 0:
+            return Decimal("0")
+        amount = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if not check_prepay(amount, safe_max) and not ask_over_max(amount, safe_max):
+            continue
+        return amount
+
+
+def _prepay_journal_rows(lines):
+    """Строки таблицы журнала (## 1.) без фильтра по префиксу ID.
+
+    Общий confirm.journal_rows берет только ID на A-; для расчета цепочки
+    остатка и следующего ID учитываются все строки таблицы журнала."""
+    rows = []
+    in_j = False
+    for line in lines:
+        t = line.strip()
+        if t.startswith("## "):
+            in_j = t.startswith("## 1.")
+            continue
+        if in_j and t.startswith("|"):
+            cells = [c.strip() for c in t.strip("|").split("|")]
+            if (
+                cells
+                and cells[0]
+                and cells[0] != "ID"
+                and not set(cells[0]) <= set("-: ")
+            ):
+                rows.append(line)
+    return rows
+
+
+def _remove_prepay_conf(lines, target_day):
+    """Убрать строку CONF кассы на дату внесения перед записью DEBT.
+
+    Признак - дата target_day и (ID на -CONF или тип INFO balance_confirmation)."""
+    iso = target_day.isoformat()
+    out = []
+    for line in lines:
+        if line.strip().startswith("|"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) >= 5 and cells[1] == iso:
+                is_conf = cells[0].endswith("-CONF") or (
+                    cells[3] == "INFO" and "balance_confirmation" in cells[4]
+                )
+                if is_conf:
+                    continue
+        out.append(line)
+    return out
+
+
+def _journal_insert_index(lines):
+    """Позиция вставки новой строки после последней строки журнала."""
+    insert_pos = len(lines)
+    in_j = False
+    found = False
+    for i, line in enumerate(lines):
+        t = line.strip()
+        if t.startswith("## "):
+            if in_j:
+                break
+            in_j = t.startswith("## 1.")
+            continue
+        if in_j and t.startswith("|"):
+            cells = [c.strip() for c in t.strip("|").split("|")]
+            if (
+                cells
+                and cells[0]
+                and cells[0] != "ID"
+                and not set(cells[0]) <= set("-: ")
+            ):
+                insert_pos = i + 1
+                found = True
+    return insert_pos if found else len(lines)
+
+
+def _replace_credit_balances(lines, paid_by_no):
+    """Уменьшить Balance активных кредитов на факт банка, не ниже нуля."""
+    in_credits = False
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith("## "):
+            in_credits = s.startswith("## 2.")
+            continue
+        if not in_credits or not s.startswith("|"):
+            continue
+        parts = line.split("|")
+        if len(parts) < 4:
+            continue
+        no = parts[1].strip()
+        if no not in paid_by_no or not no or set(no) <= set("-: "):
+            continue
+        try:
+            old_body = Decimal(parts[2].strip())
+        except InvalidOperation:
+            continue
+        new_body = max(Decimal("0"), old_body - paid_by_no[no]).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        parts[2] = f"{new_body}"
+        lines[i] = "|".join(parts)
+    return lines
+
+
 def run(root):
-    """Диалог 'досрочка': заморозка → максимум → сумма → контроль → запись."""
+    """Команда досрочного погашения: план, факт списания банка, запись и сверка."""
     src = root / "data" / SOURCE_NAME
     if not src.exists():
         print(messages.SOURCE_NOT_FOUND)
@@ -103,7 +240,6 @@ def run(root):
         model, ctx["em_active"], ctx["horizon"].incomplete, ctx["open_d"]
     )
     if gate is not None:
-        # отказ один на дашборд и досрочку: два словаря расходились бы
         print(
             dashboard.blocker_advice(
                 gate, ctx["h_emergency"], ctx["horizon"], ctx["open_d"]
@@ -112,80 +248,86 @@ def run(root):
         )
         return 1
 
-    safe_max = dashboard.money(
-        dashboard.max_prepay_possible(
-            ctx["current_floor"],
-            ctx["next_regular"],
-            ctx["pillow_worst"],
-            Decimal(model["pil_safe"]),
-            None,
-        )
-    )
-    # единое представление для экрана и сравнения: введенное показанное
-    # число не должно говорить 'больше' (трофей репетиции 18.11)
-    print(f"{messages.PREPAY_SAFE_MAX}: {dashboard.fmt(safe_max)} ₽")
-
-    lines = src.read_text(encoding="utf-8").splitlines()
-    queue = debt.current_priority_order(lines)
-    if queue:
-        print(f"{messages.PREPAY_FIRST_LOAN} {queue[0]}")
-
-    amount = entry.ask_amount(messages.PREPAY_AMOUNT_PROMPT)
-    if amount is None:
+    view = dashboard.print_prepay_block(ctx, model)
+    if view["counter"] <= 0 or not view["steps"]:
         return 1
 
-    if not check_prepay(amount, safe_max):
-        if not ask_over_max(amount, safe_max):
+    if not _ask_yes_no(messages.PREPAY_PLAN_CONFIRM_PROMPT):
+        print(messages.PREPAY_CANCELLED)
+        return 1
+
+    print(messages.PREPAY_BANK_FACT_INTRO)
+    facts = []
+    safe_max = dashboard.money(view["counter"])
+    for step in view["steps"]:
+        if step["full_close"]:
+            prompt = messages.PREPAY_FACT_PROMPT_FULL.format(
+                name=step["name"],
+                est=dashboard.fmt(dashboard.money(step["payoff_est"])),
+                tol=int(step["tol"].quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
+            )
+        else:
+            prompt = messages.PREPAY_FACT_PROMPT_PART.format(
+                name=step["name"],
+                est=dashboard.fmt(dashboard.money(step["amount"])),
+            )
+        amount = _ask_fact_amount(prompt, safe_max)
+        if amount is None:
             print(messages.PREPAY_CANCELLED)
             return 1
+        if amount > 0:
+            facts.append((step, amount))
 
-    journal = confirm.journal_rows(lines)
-    today = date.today()
-
-    # Г.5б: водопад по очереди - журнал сверху, балансы кредитов сразу
-    lines, payoff_log = debt.apply_payoff(lines, amount)
-    # HG-06: положительная досрочка конкретного кредита требует
-    # подтвержденного банком остатка именно этого кредита (R-CREDIT-03).
-    # Проверяется каждый кредит, которого коснулся водопад, не только
-    # первый по очереди: излишек перетекает дальше (§12.1, §12.3).
-    missing = debt.unconfirmed_payoffs(lines, payoff_log)
-    if missing:
-        print(messages.PREPAY_NO_PAYOFF.format(names=", ".join(missing)))
+    if not facts:
+        print(messages.PREPAY_CANCELLED)
         return 1
-    if payoff_log:
-        print(messages.PREPAY_PAYOFF_HEADER)
-        for name, paid, new_balance in payoff_log:
-            print(
-                messages.PREPAY_LOAN_PAID.format(
-                    name=name,
-                    paid=dashboard.fmt(dashboard.money(paid)),
-                    balance=dashboard.fmt(dashboard.money(new_balance)),
-                )
+
+    target_day = view["target_day"]
+    print(messages.PREPAY_FACT_SUMMARY_HEADER)
+    for step, amount in facts:
+        print(
+            messages.PREPAY_FACT_SUMMARY_LINE.format(
+                name=step["name"],
+                amount=dashboard.fmt(dashboard.money(amount)),
+                date=f"{target_day:%d.%m.%Y}",
             )
+        )
+    if not _ask_yes_no(messages.PREPAY_FACT_CONFIRM_PROMPT):
+        print(messages.PREPAY_CANCELLED)
+        return 1
 
-    # сегодняшний CONF ('операций не было') реальная досрочка заменяет
-    lines, conf_row = confirm.remove_today_conf(lines, journal, today)
-    if conf_row is not None:
-        journal.remove(conf_row)
-        print(messages.CONF_REPLACED)
-        print(f"  - {conf_row.strip()}")
+    lines = src.read_text(encoding="utf-8").splitlines()
+    lines = _remove_prepay_conf(lines, target_day)
+    journal = _prepay_journal_rows(lines)
+    insert_pos = _journal_insert_index(lines)
+    running_balance = entry.last_balance(journal)
+    if running_balance == "" or running_balance is None:
+        running_balance = "0.00"
 
-    row_id = entry.next_id(journal, today)
-    last_balance = entry.last_balance(journal)
-    if payoff_log:
-        names = " → ".join(name for name, _, _ in payoff_log)
-        payoff_comment = f"{COMMENT}: {names}"
-    else:
-        payoff_comment = COMMENT
-    fact = build_prepay_line(
-        row_id, today.isoformat(), amount, last_balance, comment=payoff_comment
-    )
+    for step, amount in facts:
+        row_id = entry.next_id(journal, target_day)
+        fact_line = build_prepay_line(
+            row_id,
+            target_day.isoformat(),
+            amount,
+            running_balance,
+            comment=f"{COMMENT}: {step['name']}",
+        )
+        lines.insert(insert_pos, fact_line)
+        insert_pos += 1
+        journal = _prepay_journal_rows(lines)
+        running_balance = [
+            c.strip() for c in fact_line.strip().strip("|").split("|")
+        ][9]
 
-    lines[:] = debt.set_freshness(lines, "STALE")
-    last_row = confirm.journal_rows(lines)[-1]
-    lines.insert(lines.index(last_row) + 1, fact)
+    paid_by_no = {}
+    for step, amount in facts:
+        paid_by_no[step["name"]] = paid_by_no.get(step["name"], Decimal("0")) + amount
+    _replace_credit_balances(lines, paid_by_no)
+    lines = debt.set_freshness(lines, "STALE")
     storage.write_atomic(src, lines)
-    print(messages.PREPAY_ADDED)
-    print(f"  {fact.strip()}")
-    print(messages.DEBT_NOW_STALE)
-    return publication.publish(root)
+    rc = publication.publish(root)
+    if rc == 0:
+        print(messages.PREPAY_DONE_LINE_1)
+        print(messages.PREPAY_DONE_LINE_2)
+    return rc

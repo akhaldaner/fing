@@ -357,6 +357,28 @@ def update_credit(lines, no, balance=None, next_payment_date=None):
     return lines
 
 
+def loan_interest_estimate(balance, rate_raw, from_day, to_day):
+    """Оценка процентов за дни от сверки долгов до внесения (§8.4.1).
+
+    Без промежуточного округления: остаток x ставка x дни / 365.
+    Дата внесения раньше или равна дате сверки дает ноль процентов."""
+    body = Decimal(str(balance))
+    rate_text = str(rate_raw or "0").strip().rstrip("%").strip()
+    rate = Decimal(rate_text)
+    start = date.fromisoformat(from_day) if isinstance(from_day, str) else from_day
+    end = date.fromisoformat(to_day) if isinstance(to_day, str) else to_day
+    days = (end - start).days
+    if days <= 0:
+        return Decimal("0")
+    return body * (rate / Decimal("100")) * Decimal(days) / Decimal("365")
+
+
+def payoff_tolerance(balance):
+    """Допустимая погрешность цены закрытия по §8.4.1: max(100, 0.05% тела)."""
+    body = Decimal(str(balance))
+    return max(_MIN_TOLERANCE, body * _TOLERANCE_RATE)
+
+
 def estimate_interest(lines, from_date, to_date):
     """Оценка процентов по ставкам CREDITS: сумма по активным кредитам
     'остаток × ставка × дни ÷ 365' (простые проценты по дням окна).

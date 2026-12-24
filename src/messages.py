@@ -300,7 +300,7 @@ HELP_TEXT = """FING - личный финансовый сервис.
 
   обнови       сверка остатков долгов с банком после платежа
 
-  досрочка     внести досрочный платеж по кредитам [с контролем безопасного максимума]
+  досрочка     досрочное погашение по очереди [план и суммы по факту банка]
 
   кредиты      открыть меню 'Кредиты'
 
@@ -581,7 +581,7 @@ VAL_WARN_STALE_DEBT = (
 VAL_WARN_OVERDUE_PLAN = (
     "План '{event}' [{date}] уже должен был случиться, но не закрыт - "
     "в прогноз не попадает. Закройте: 'исполнено', если деньги прошли; "
-    "'статус' → 'отменено'; или перенесите дату.{mandatory}"
+    "'статус' -> 'отменено'; или перенесите дату.{mandatory}"
 )
 VAL_WARNINGS_HEADER = "Предупреждения:"
 VAL_ERR_DOUBLE_ACCOUNTING = (
@@ -667,7 +667,7 @@ PILLOW_OPTIMAL = (
 )
 PILLOW_OPTIMAL_NO_DAY = (
     "Подушка оптимальна. Избыток {excess} ₽ - на досрочное погашение; "
-    "дату задайте параметром prepay_day в MODEL"
+    "дату внесения выберите по прогнозу кассы"
 )
 BLOCKER_ADVICE_HG01 = "данные о долгах устарели. Обновите остатки командой 'обнови'."
 BLOCKER_ADVICE_HG02 = "остаток на счете не подтвержден. Запустите 'подтверди'."
@@ -683,7 +683,24 @@ BLOCKER_ADVICE_HG04 = (
 # отдельного текста-совета нет (условность 7.3.1, 16.12).
 PREPAY_FROZEN_LINE = "Досрочное погашение долга заморожено."
 PREPAY_FROZEN_REASON = "Досрочное погашение долга заморожено: {reason}"
-PREPAY_AVAILABLE_LINE = "Для досрочного погашения долга доступно {amount} ₽"
+PREPAY_AVAILABLE_LINE = "Доступно для досрочного погашения долга сверх подушки безопасности: {amount} ₽"
+PREPAY_UNAVAILABLE_LINE = "Досрочное погашение сейчас недоступно"
+PREPAY_DATE_LINE = "Рекомендуемая дата внесения: {date}"
+PREPAY_PLAN_HEADER = "План внесения по очереди:"
+PREPAY_PLAN_STEP = "  {n}. №{name} [{body} ₽]: внести {amount} ₽ [{tag}]"
+PREPAY_TAG_FULL = "закрывает кредит полностью"
+PREPAY_TAG_PARTIAL = "частичное погашение"
+PREPAY_PLAN_FOOTER = "После внесения этой суммы в день с минимальной кассой [{worst_date}] подушка безопасности не опускается ниже целевой [{target} ₽]."
+PREPAY_PLAN_CONFIRM_PROMPT = "Перейти к внесению по этому плану? [Д - да / Н - нет]: "
+PREPAY_BANK_FACT_INTRO = "Внесите плановые суммы в приложении банка. Затем введите суммы, которые банк фактически списал."
+PREPAY_FACT_PROMPT_FULL = "Фактически списанная банком сумма для №{name} [ориентир {est} ₽ ± {tol} ₽; 0 - этот платеж сейчас не вносится]: "
+PREPAY_FACT_PROMPT_PART = "Фактически списанная банком сумма для №{name} [по плану {est} ₽; 0 - этот платеж сейчас не вносится]: "
+PREPAY_FACT_NEGATIVE = "Сумма списания не может быть отрицательной. Введите сумму банка или 0 для пропуска."
+PREPAY_FACT_SUMMARY_HEADER = "Будет записано в журнал платежей по кредитам:"
+PREPAY_FACT_SUMMARY_LINE = "  №{name}: {amount} ₽ [дата {date}]"
+PREPAY_FACT_CONFIRM_PROMPT = "Записать? [Д - да / Н - нет]: "
+PREPAY_DONE_LINE_1 = "Досрочное погашение записано в журнал."
+PREPAY_DONE_LINE_2 = "Обновите сведения о долгах по данным банка: меню Кредиты -> Обновить данные из банка."
 PREPAY_SMALL_LINE = (
     "Для досрочного погашения долга доступно {amount} ₽ - меньше порога "
     "осмысленного платежа {threshold} ₽."
@@ -712,7 +729,8 @@ ARITH_FAIL_AFTER_WRITE = (
 PUBLISH_OK = "Прогноз пересчитан: проверки арифметики пройдены."
 
 # --- Конверты денег до дохода (Б.8) ---
-ENVELOPE_TITLE = "Деньги до дохода {date} [{n} дней]:"
+ENVELOPE_TITLE = "Деньги до ближайшего дохода [{income_name} {date}, через {n} {day_word}]:"
+ENVELOPE_TITLE_NO_INCOME = "Деньги до ближайшего дохода [доход в календаре не указан, через {n} {day_word}]:"
 ENVELOPE_MANDATORY = "На обязательные платежи"
 ENVELOPE_LIVING = "На жизнь по норме"
 ENVELOPE_NEEDED = "Нужно всего"
@@ -720,12 +738,15 @@ ENVELOPE_ACCOUNT = "На счету"
 ENVELOPE_LEFT = "Остается"
 ENVELOPE_SHORT = "Не хватает"
 PILLOW_BLOCK_TITLE = "Подушка безопасности:"
+PILLOW_TARGET_LABEL = "Цель"
+PILLOW_STATUS_LABEL = "Статус"
+PILLOW_STATUS_FORMED = "сформирована"
+PILLOW_STATUS_NOT_FORMED = "не сформирована"
 PILLOW_MIN_LINE = "  Минимум {amount} ₽ - {status}"
 PILLOW_OPT_LINE = "  Оптимум {amount} ₽ - {status}"
 PILLOW_HAVE = "есть"
 PILLOW_MISSING = "нет"
 ENVELOPE_FREE = "Свободно [сверх подушки]:"
-ENVELOPE_PREPAY_ARROW = "  → на досрочное погашение кредитов {date}"
 PREPAY_CORE_LIMIT = "Максимум для досрочного погашения кредитов сейчас"
 
 # --- Честные формулировки нулевого лимита (Б.8) ---
@@ -828,7 +849,7 @@ UPDATE_ABORTED = "Отменено. Файл не тронут."
 
 # Экран сверки введенных остатков (шаг назад перед записью)
 UPDATE_REVIEW_HEADER = "Проверьте введенное:"
-UPDATE_REVIEW_LINE = "  {no} → {balance} ₽, следующий платеж {next_date}"
+UPDATE_REVIEW_LINE = "  {no} -> {balance} ₽, следующий платеж {next_date}"
 UPDATE_REVIEW_TOTAL = "  Сумма остатков: {total} ₽"
 UPDATE_REVIEW_OPTIONS = "  1. Все верно\n  2. Исправить\n  0. Отмена"
 UPDATE_REVIEW_BAD = "Такого варианта нет."

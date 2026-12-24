@@ -122,39 +122,45 @@ class PrepayGateTest(unittest.TestCase):
         (self.root / "data").mkdir()
         self.src = self.root / "data" / "user_data.md"
 
-    def _run(self, lines, amount):
+    def _run(self, lines, inputs):
         self.src.write_text("\n".join(lines) + "\n", encoding="utf-8")
         before = self.src.read_bytes()
         ctx = {
+            "as_of": date(2026, 12, 1),
             "em_active": False,
             "horizon": dates.Horizon(date(2026, 12, 31), date(2026, 12, 31), False),
             "open_d": [],
             "h_emergency": date(2026, 12, 31),
-            "current_floor": Decimal("50000"),
-            "next_regular": Decimal("1500"),
-            "pillow_worst": Decimal("40000"),
+            "worksheet": [{"date": "2026-12-01", "day_min": Decimal("90000")}],
+            "pillow_target": Decimal("20000"),
+            "credits": [
+                {"no": "1 в очереди", "balance": "8000.00", "rate": "20%", "status": "ACTIVE"},
+                {"no": "2 в очереди", "balance": "5000.00", "rate": "15%", "status": "ACTIVE"},
+            ],
+            "has_debts": True,
+        }
+        model = {
+            "debt_freshness": "FRESH",
+            "balance_scope": "CONFIRMED",
+            "debt_as_of_date": "2026-12-01",
         }
         out = io.StringIO()
         with mock.patch.object(
-            prepay, "load_tables", return_value=({"pil_safe": "15000"}, [], [], [])
+            prepay, "load_tables", return_value=(model, [], [], [])
+        ), mock.patch.object(
+            prepay.confirm, "read_open_d", return_value=[]
         ), mock.patch.object(
             prepay.dashboard, "gather", return_value=ctx
-        ), mock.patch.object(
-            prepay.dashboard, "first_failed_gate", return_value=None
-        ), mock.patch.object(
-            prepay.dashboard, "max_prepay_possible", return_value=Decimal("20000")
-        ), mock.patch.object(
-            prepay.entry, "ask_amount", return_value=Decimal(amount)
+        ), mock.patch(
+            "builtins.input", side_effect=inputs
         ), mock.patch(
             "publication.publish", return_value=0
-        ) as publish, contextlib.redirect_stdout(
-            out
-        ):
+        ) as publish, contextlib.redirect_stdout(out):
             code = prepay.run(self.root)
         self.publish = publish
         return code, out.getvalue(), self.src.read_bytes() == before
 
-    def test_refuses_unconfirmed_and_keeps_file(self):
+    def test_refuses_on_decline_and_keeps_file(self):
         lines = (
             JOURNAL
             + CREDITS
@@ -162,28 +168,29 @@ class PrepayGateTest(unittest.TestCase):
             + [payoff_row("1 в очереди", "8000.00")]
             + TAIL
         )
-        code, out, unchanged = self._run(lines, "10000.00")
+        code, out, unchanged = self._run(lines, ["н"])
         self.assertEqual(code, 1)
         self.assertTrue(unchanged)
-        self.assertIn("2 в очереди", out)
+        self.publish.assert_not_called()
+        self.assertIn("План внесения по очереди:", out)
 
-    def test_writes_when_all_confirmed(self):
-        """D-073 (публикация после любой пишущей команды): досрочка публикует данные."""
-        lines = (
-            JOURNAL
-            + CREDITS
-            + PAYOFF_HEADER
-            + [
-                payoff_row("1 в очереди", "8000.00"),
-                payoff_row("2 в очереди", "5000.00"),
-            ]
-            + TAIL
-        )
-        code, _out, unchanged = self._run(lines, "10000.00")
+    def test_writes_when_user_confirms_facts(self):
+        """Публикация после пишущей команды: факт банка в DEBT, портфель в STALE."""
+        lines = JOURNAL + CREDITS + PAYOFF_HEADER + TAIL
+        code, _out, unchanged = self._run(lines, ["д", "8100", "5000", "д"])
         self.assertEqual(code, 0)
         self.assertFalse(unchanged)
-        self.assertIn("STALE", self.src.read_text(encoding="utf-8"))
+        text = self.src.read_text(encoding="utf-8")
+        self.assertIn("STALE", text)
         self.publish.assert_called_once_with(self.root)
+        debt_count = sum(
+            1
+            for line in text.splitlines()
+            if line.strip().startswith("|")
+            and len(line.strip().strip("|").split("|")) >= 13
+            and line.strip().strip("|").split("|")[3].strip() == "DEBT"
+        )
+        self.assertEqual(debt_count, 2)
 
 
 class FirstSnapshotTest(unittest.TestCase):

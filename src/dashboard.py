@@ -6,9 +6,10 @@ quick_dashboard() - быстрый дашборд §14.1, выводится п�
 """
 
 from datetime import date
-from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_FLOOR, ROUND_HALF_UP
 import confirm
 import consumption
+import debt
 import dates
 import emergency
 import forecast
@@ -305,13 +306,11 @@ def gather(model, journal, calendar_rows, credits_rows, open_d):
     debt_total = sum(
         (Decimal((r.get("balance") or "0").strip()) for r in active), Decimal("0")
     )
-    # Б.9: очередь с остатками - '№5 (25 190.46 ₽) → ...'; порядок строк = приоритеты
-    queue = " → ".join(
-        f"№{(r.get('no') or '').strip()} "
-        f"({fmt(money(Decimal((r.get('balance') or '0').strip())))} ₽)"
-        for r in active
+    target_floor = next_regular + l_norm_total / 2
+    pillow_target_value = pillow_target(
+        monthly_obligations(events, next_month(as_of.year, as_of.month)),
+        l_norm_total,
     )
-    target_floor = next_regular + l_norm_total / 2  # R-DEF-11 (активные кредиты)
 
     # Б.5: бронь обязательств (R-DEF-08) и риски просрочки - чистые функции
     reserved = reserved_outflows(events, start, h_forecast)
@@ -354,7 +353,8 @@ def gather(model, journal, calendar_rows, credits_rows, open_d):
         "next_regular": next_regular,
         "debt_total": debt_total,
         "target_floor": target_floor,
-        "queue": queue,
+        "credits": active,
+        "pillow_target": pillow_target_value,
         "has_debts": bool(active),
         "reserved": reserved,
         "overdue_risks": overdue,
@@ -391,22 +391,277 @@ def max_prepay_possible(current_floor, next_regular, pillow_worst, pil_safe, gat
     return max(Decimal("0"), min(current_floor - next_regular, pillow_worst - pil_safe))
 
 
-def print_envelope_block(ctx, model, plan, prepay_day):
-    """Б.8: конверты - обязательства, жизнь, подушка, свободно.
+def days_word(n):
+    """Склонение слова день: 1 день, 2 дня, 5 дней, 11-14 дней, 21 день."""
+    n = abs(int(n)) % 100
+    if 11 <= n <= 14:
+        return "дней"
+    last = n % 10
+    if last == 1:
+        return "день"
+    if 2 <= last <= 4:
+        return "дня"
+    return "дней"
 
-    Пороги подушки - как в Б.7: минимум = pil_critical, оптимум = target_floor
-    (R-DEF-11). Одно 'свободно' вместо конкурирующих сумм."""
+
+def next_month(year, month):
+    """Кортеж (год, месяц) следующего календарного месяца."""
+    return (year + 1, 1) if month == 12 else (year, month + 1)
+
+
+def monthly_obligations(events, target_month):
+    """Сумма модулей amount активных ESSENT и DEBT за месяц (year, month)."""
+    total = Decimal("0")
+    ym = tuple(target_month)
+    for row in events or []:
+        if row.get("type") not in ("ESSENT", "DEBT"):
+            continue
+        try:
+            day = date.fromisoformat(str(row["date"])[:10])
+            amount = Decimal(str(row["amount"]))
+        except (KeyError, ValueError, InvalidOperation):
+            continue
+        if (day.year, day.month) == ym:
+            total += abs(amount)
+    return total
+
+
+def pillow_target(monthly_oblig, l_norm_month):
+    """Единая цель подушки: обязательства месяца + половина нормы жизни."""
+    return Decimal(str(monthly_oblig)) + Decimal(str(l_norm_month)) / Decimal("2")
+
+
+def _rows_from_target(worksheet, target_day):
+    rows = []
+    for row in worksheet or []:
+        if row.get("day_min") is None:
+            continue
+        try:
+            row_day = date.fromisoformat(str(row["date"])[:10])
+        except (KeyError, ValueError):
+            continue
+        if row_day >= target_day:
+            rows.append(row)
+    return rows
+
+
+def prepay_counter(worksheet, target_day, cushion_target):
+    """Доступно сверх цели подушки по худшему day_min с даты внесения."""
+    rows = _rows_from_target(worksheet, target_day)
+    if not rows:
+        return Decimal("0")
+    lowest = min(Decimal(str(r["day_min"])) for r in rows)
+    return max(Decimal("0"), lowest - Decimal(str(cushion_target)))
+
+
+def pillow_formed(worksheet, target_day, cushion_target):
+    """Подушка сформирована, если ни в один день от внесения не ниже цели."""
+    rows = _rows_from_target(worksheet, target_day)
+    if not rows:
+        return False
+    lowest = min(Decimal(str(r["day_min"])) for r in rows)
+    return lowest >= Decimal(str(cushion_target))
+
+
+def _queue_sort_key(item):
+    idx, loan = item
+    raw_no = str(loan.get("no") or "").strip()
+    first = raw_no.split()[0] if raw_no else ""
+    num = int(first) if first.isdigit() else 10**9
+    return (num, idx)
+
+
+def _ordered_active_loans(loans):
+    active = [
+        (i, loan)
+        for i, loan in enumerate(loans or [])
+        if str(loan.get("status") or "").strip().upper() == "ACTIVE"
+    ]
+    active.sort(key=_queue_sort_key)
+    return [loan for _, loan in active]
+
+
+def prepay_plan(counter, loans, target_day, debt_as_of_day):
+    """Разлив доступного счетчика по очереди активных кредитов.
+
+    Цена полного закрытия - тело плюс оценка процентов до даты внесения.
+    Тег шага: полное закрытие по оценке или частичное погашение."""
+    remaining = money(Decimal(str(counter)))
+    if remaining <= 0:
+        return []
+    steps = []
+    for loan in _ordered_active_loans(loans):
+        if remaining <= 0:
+            break
+        try:
+            body = Decimal(str(loan.get("balance") or "0").strip())
+        except InvalidOperation:
+            continue
+        interest = debt.loan_interest_estimate(
+            body, loan.get("rate"), debt_as_of_day, target_day
+        )
+        payoff_est = money(body + interest)
+        tol = debt.payoff_tolerance(body)
+        if payoff_est <= 0:
+            continue
+        full_close = remaining >= payoff_est
+        amount = payoff_est if full_close else remaining
+        amount = money(amount)
+        if amount <= 0:
+            continue
+        steps.append(
+            {
+                "name": str(loan.get("no") or "").strip(),
+                "amount": amount,
+                "full_close": full_close,
+                "body": body,
+                "interest": interest,
+                "tol": tol,
+                "payoff_est": payoff_est,
+            }
+        )
+        remaining = money(remaining - amount)
+    return steps
+
+
+def _default_pillow_target(ctx):
+    as_of = ctx.get("as_of") or ctx.get("start")
+    if not isinstance(as_of, date):
+        as_of = date.fromisoformat(str(as_of)[:10])
+    events = []
+    for rows in (ctx.get("by_date") or {}).values():
+        events.extend(rows)
+    oblig = monthly_obligations(events, next_month(as_of.year, as_of.month))
+    norm = ctx.get("month_norm_total")
+    norm_dec = Decimal(str(norm)) if norm is not None else Decimal("0")
+    return pillow_target(oblig, norm_dec)
+
+
+def resolve_prepay_view(ctx, model):
+    """Единый расчет блока досрочного погашения для дашборда и команды."""
+    target_day = ctx.get("as_of") or ctx.get("start")
+    if not isinstance(target_day, date):
+        target_day = date.fromisoformat(str(target_day)[:10])
+    raw_target = ctx.get("pillow_target")
+    target = (
+        Decimal(str(raw_target))
+        if raw_target is not None
+        else _default_pillow_target(ctx)
+    )
+    worksheet = ctx.get("worksheet") or []
+    counter = prepay_counter(worksheet, target_day, target)
+    formed = pillow_formed(worksheet, target_day, target)
+    raw_as_of = str(model.get("debt_as_of_date") or "").strip()
+    try:
+        debt_as_of = date.fromisoformat(raw_as_of) if raw_as_of else target_day
+    except ValueError:
+        debt_as_of = target_day
+    steps = (
+        prepay_plan(counter, ctx.get("credits") or [], target_day, debt_as_of)
+        if counter > 0
+        else []
+    )
+    rows = _rows_from_target(worksheet, target_day)
+    if rows:
+        worst_row = min(rows, key=lambda r: Decimal(str(r["day_min"])))
+        worst_date_text = f"{date.fromisoformat(str(worst_row['date'])[:10]):%d.%m.%Y}"
+    else:
+        worst_date_text = f"{target_day:%d.%m.%Y}"
+    return {
+        "target": target,
+        "formed": formed,
+        "counter": counter,
+        "target_day": target_day,
+        "target_date_text": f"{target_day:%d.%m.%Y}",
+        "worst_date_text": worst_date_text,
+        "steps": steps,
+    }
+
+
+def print_prepay_block(ctx, model, view=None):
+    """Печать счетчика и плана внесения по утвержденному шаблону."""
+    view = view if view is not None else resolve_prepay_view(ctx, model)
+    if view["counter"] <= 0 or not view["steps"]:
+        print(messages.PREPAY_UNAVAILABLE_LINE)
+        return view
+    print(
+        messages.PREPAY_AVAILABLE_LINE.format(
+            amount=fmt(money(view["counter"]))
+        )
+    )
+    print(messages.PREPAY_DATE_LINE.format(date=view["target_date_text"]))
+    print(messages.PREPAY_PLAN_HEADER)
+    for idx, step in enumerate(view["steps"], 1):
+        tag = (
+            messages.PREPAY_TAG_FULL
+            if step["full_close"]
+            else messages.PREPAY_TAG_PARTIAL
+        )
+        print(
+            messages.PREPAY_PLAN_STEP.format(
+                n=idx,
+                name=step["name"],
+                body=fmt(money(step["body"])),
+                amount=fmt(money(step["amount"])),
+                tag=tag,
+            )
+        )
+    print(
+        messages.PREPAY_PLAN_FOOTER.format(
+            worst_date=view["worst_date_text"],
+            target=fmt(money(view["target"])),
+        )
+    )
+    return view
+
+
+def format_queue_lines(credits_rows):
+    """Очередь активных кредитов в столбик со стрелками -> между строками."""
+    loans = _ordered_active_loans(credits_rows)
+    lines = []
+    for i, loan in enumerate(loans):
+        arrow = " ->" if i < len(loans) - 1 else ""
+        bal = money(Decimal(str(loan.get("balance") or "0")))
+        name = str(loan.get("no") or "").strip()
+        lines.append(f"  №{name} [{fmt(bal)} ₽]{arrow}")
+    return lines
+
+
+
+def print_envelope_block(ctx, model, plan, prepay_day=None):
+    """Конверты до ближайшего дохода и единая цель подушки безопасности.
+
+    prepay_day оставлен в сигнатуре для старых вызовов и не используется."""
     split = envelope_split(
         ctx["available"],
         plan["obligations"],
         plan["living"],
-        Decimal(model["pil_critical"]),
+        Decimal(model.get("pil_critical", "0")),
         ctx["target_floor"],
     )
     n_days = (ctx["income_date"] - ctx["start"]).days + 1
-    print(
-        messages.ENVELOPE_TITLE.format(date=f"{ctx['income_date']:%d.%m.%Y}", n=n_days)
-    )
+    day_word = days_word(n_days)
+    income_rows = (ctx.get("by_date") or {}).get(ctx["income_date"].isoformat(), [])
+    names = [
+        str(r.get("event") or r.get("name") or "").strip()
+        for r in income_rows
+        if r.get("type") == "INCOME"
+        and str(r.get("event") or r.get("name") or "").strip()
+    ]
+    if names:
+        title = messages.ENVELOPE_TITLE.format(
+            income_name=", ".join(names),
+            date=f"{ctx['income_date']:%d.%m.%Y}",
+            n=n_days,
+            day_word=day_word,
+        )
+    else:
+        title = messages.ENVELOPE_TITLE_NO_INCOME.format(
+            date=f"{ctx['income_date']:%d.%m.%Y}",
+            n=n_days,
+            day_word=day_word,
+        )
+    print(title)
     rows = [
         (messages.ENVELOPE_MANDATORY, plan["obligations"]),
         (messages.ENVELOPE_LIVING, plan["living"]),
@@ -416,7 +671,6 @@ def print_envelope_block(ctx, model, plan, prepay_day):
     if split["left"] >= 0:
         rows.append((messages.ENVELOPE_LEFT, split["left"]))
     else:
-        # факт без примечания: действия печатает аварийный блок ниже
         rows.append((messages.ENVELOPE_SHORT, -split["left"]))
     for label, amount in rows:
         print(f"  {label:32s} {fmt(money(amount))} ₽")
@@ -429,29 +683,17 @@ def print_envelope_block(ctx, model, plan, prepay_day):
                 f"  {messages.EMERGENCY_TOTAL.format(total=fmt_int(total), days=days)}"
             )
     if split["left"] < 0:
-        # конверты не сходятся - подушка и 'свободно' не выводятся вовсе
         return
     print()
     print(messages.PILLOW_BLOCK_TITLE)
-    min_ok = split["status"] in ("formed", "optimal")
-    opt_ok = split["status"] == "optimal"
-    print(
-        messages.PILLOW_MIN_LINE.format(
-            amount=fmt(money(Decimal(model["pil_critical"]))),
-            status=messages.PILLOW_HAVE if min_ok else messages.PILLOW_MISSING,
-        )
+    view = resolve_prepay_view(ctx, model)
+    print(f"  {messages.PILLOW_TARGET_LABEL:32s} {fmt(money(view['target']))} ₽")
+    status = (
+        messages.PILLOW_STATUS_FORMED
+        if view["formed"]
+        else messages.PILLOW_STATUS_NOT_FORMED
     )
-    print(
-        messages.PILLOW_OPT_LINE.format(
-            amount=fmt(money(ctx["target_floor"])),
-            status=messages.PILLOW_HAVE if opt_ok else messages.PILLOW_MISSING,
-        )
-    )
-    if split["free"] > 0:
-        print()
-        print(f"  {messages.ENVELOPE_FREE:32s} {fmt(money(split['free']))} ₽")
-        if prepay_day:
-            print(messages.ENVELOPE_PREPAY_ARROW.format(date=f"{prepay_day}-го числа"))
+    print(f"  {messages.PILLOW_STATUS_LABEL:32s} {status}")
 
 
 def monthly_rollout(worksheet, target_floor):
@@ -651,12 +893,11 @@ def print_emergency_instructions(ctx):
     print(messages.EMERGENCY_MODE_NOTE)
 
 
-def print_debt_block(ctx, model, gate, max_prepay):
-    """Долговой блок: только при активных кредитах (условность 7.3.1).
+def print_debt_block(ctx, model, gate, max_prepay=None):
+    """Долговой блок: заморозка по гейту, иначе счетчик и план внесения.
 
-    Одна строка = статус + причина + шаг. При HG-05 причину печатает
-    строка худшего дня, шаг - аварийный блок: здесь только статус."""
-    if not ctx["has_debts"]:
+    max_prepay оставлен параметром по умолчанию для старых вызовов."""
+    if not ctx.get("has_debts"):
         return
     if gate == "HG-05":
         print(messages.PREPAY_FROZEN_LINE)
@@ -665,19 +906,7 @@ def print_debt_block(ctx, model, gate, max_prepay):
         advice = blocker_advice(gate, ctx["h_emergency"], ctx["horizon"], ctx["open_d"])
         print(messages.PREPAY_FROZEN_REASON.format(reason=advice))
         return
-    if max_prepay >= Decimal(model.get("min_meaningful_prepay", "5000")):
-        print(messages.PREPAY_AVAILABLE_LINE.format(amount=fmt(money(max_prepay))))
-    elif max_prepay > 0:
-        print(
-            messages.PREPAY_SMALL_LINE.format(
-                amount=fmt(money(max_prepay)),
-                threshold=fmt(
-                    money(Decimal(model.get("min_meaningful_prepay", "5000")))
-                ),
-            )
-        )
-    else:
-        print(messages.PREPAY_NO_FREE_LINE)
+    print_prepay_block(ctx, model)
 
 
 def print_footer(ctx):
@@ -709,13 +938,6 @@ def quick_dashboard(ctx, model):
     gate = first_failed_gate(
         model, ctx["em_active"], ctx["horizon"].incomplete, ctx["open_d"]
     )
-    max_prepay = max_prepay_possible(
-        ctx["current_floor"],
-        ctx["next_regular"],
-        ctx["pillow_worst"],
-        Decimal(model["pil_safe"]),
-        gate,
-    )
     plan = money_until_income(
         ctx["available"],
         ctx["by_date"],
@@ -725,8 +947,8 @@ def quick_dashboard(ctx, model):
     )
 
     print(f"{messages.DATA_AS_OF}: {ctx['as_of']:%d.%m.%Y}")
-    print_envelope_block(ctx, model, plan, model.get("prepay_day"))
-    print_debt_block(ctx, model, gate, max_prepay)
+    print_envelope_block(ctx, model, plan)
+    print_debt_block(ctx, model, gate)
     if ctx["pillow_worst"] < 0:
         print_worst_day_advice(ctx)
     if ctx["em_active"]:
@@ -773,13 +995,6 @@ def full_report(ctx, model, problems=None):
     gate = first_failed_gate(
         model, ctx["em_active"], ctx["horizon"].incomplete, ctx["open_d"]
     )
-    max_prepay = max_prepay_possible(
-        ctx["current_floor"],
-        ctx["next_regular"],
-        ctx["pillow_worst"],
-        Decimal(model["pil_safe"]),
-        gate,
-    )
     plan = money_until_income(
         ctx["available"],
         ctx["by_date"],
@@ -790,7 +1005,7 @@ def full_report(ctx, model, problems=None):
     prepaid_now = prepaid_inventory_now(ctx["prepaid_items"], ctx["start"])
 
     print(f"\n=== {messages.REPORT_TITLE.format(date=f'{ctx['as_of']:%d.%m.%Y}')} ===")
-    print_envelope_block(ctx, model, plan, model.get("prepay_day"))
+    print_envelope_block(ctx, model, plan)
     if ctx["pillow_worst"] < 0:
         print_worst_day_advice(ctx)
     if ctx["em_active"]:
@@ -838,8 +1053,12 @@ def full_report(ctx, model, problems=None):
         print(f"\n=== {messages.SECTION_DEBT} ===")
         print(f"  {messages.DEBT_TOTAL}: {fmt(money(ctx['debt_total']))} ₽")
         print(f"  {messages.NEXT_REGULAR_R}: {fmt(money(ctx['next_regular']))} ₽")
-        print(f"  {messages.PAYOFF_QUEUE}: {ctx['queue']}")
-        print_debt_block(ctx, model, gate, max_prepay)
+        q_lines = format_queue_lines(ctx.get("credits") or [])
+        if q_lines:
+            print(f"  {messages.PAYOFF_QUEUE}:")
+            for q_line in q_lines:
+                print(q_line)
+        print_debt_block(ctx, model, gate)
 
     # наполнение из слоя D (### 4.2): открытые записи по срочности;
     # структурный дефицит - первой строкой срочных (трофей 19.11)

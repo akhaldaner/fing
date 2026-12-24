@@ -3,7 +3,7 @@
 
 # FINANCIAL CONFIG
 
-Версия:  v11.6 (2026-12-24, canonical working master; RECON bank reconciliation and edit picker in isprav)
+Версия:  v11.7 (2026-12-24, canonical working master; unified PillowTarget and bank-fact prepayment plan)
 
 Роль ИИ:  Аудитор / Ментор / Финансовый директор.  
 Режим ответа:  Кратко, по делу. Развёрнутый доклад — только по запросу «доклад».  
@@ -82,8 +82,7 @@ EMERG_1, EMERG_2, SEG_1, SEG_2,
 - Исключение: константы из §12:
 
 ```text
-PIL_CRITICAL, PIL_SAFE, MIN_CASH_REQUIRED, MIN_MEANINGFUL_PREPAY,
-SURVIVAL_FLOOR, ARITHMETIC_RESIDUAL_TOLERANCE
+MIN_CASH_REQUIRED, SURVIVAL_FLOOR, ARITHMETIC_RESIDUAL_TOLERANCE
 ```
 
 - В `USER DATA` нет правил, алгоритмов, формул, пояснений и инструкций.
@@ -142,7 +141,7 @@ IN_PROGRESS
 - отсутствие обязательных слотов дашборда по §14.6;
 - `CALENDAR` событие со статусом/полем `Lifecycle=CONSUMED` без валидного `JournalRef`;
 - `JournalRef`, указывающий на отсутствующую строку `JOURNAL`;
-- положительный `MaxPrepayPossible` для конкретного кредита без подтверждённого per-loan payoff;
+- счетчик досрочного погашения сверх `PillowTarget`, посчитанный не по худшему `day_min` от даты внесения до `H_forecast` или показанный при проваленном hard gate HG-00–HG-05;
 - несогласованные `Lifecycle` и legacy `Status` в `CALENDAR`, если оба присутствуют;
 - аварийные caps, допускающие `cash_after_scheduled[t] < 0` или `day_min[t] < 0` при assumed spend по рассчитанным caps;
 - неттинг обычного дохода даты `d` против обязательного платежа даты `d`, если доход не `EARLY_CONFIRMED`, а платёж не `pay_after_income=true`;
@@ -221,7 +220,7 @@ PREPAID, FORECAST, INTRADAY, EMERG, GATE, OUTPUT, ARITH
 | R-JOURNAL-04 | Принятая пользователем реконсиляция остатка банка фиксируется типом RECON и не входит в L_fact, L_norm и доходы | §9.7 |
 | R-CREDIT-01 | После DEBT-события портфель становится STALE до true-up | §8.1 |
 | R-CREDIT-02 | Debt roll-forward требует явного DebtPreviousBalanceBasis | §8.4 |
-| R-CREDIT-03 | Per-loan payoff обязателен для положительной досрочки конкретного кредита | §8.3, §12.1 |
+| R-CREDIT-03 | План досрочного погашения при `DebtFreshness = FRESH` рассчитывает цену полного закрытия по остатку тела с оценкой процентов и допустимой погрешностью §8.4.1; в журнал записывается фактически списанная банком сумма, портфель переводится в `STALE` до сверки меню Кредиты -> Обновить данные из банка | §8.3, §12.3 |
 | R-CAL-01 | Lifecycle является каноническим полем события календаря | §5.4, §9.4 |
 | R-CAL-02 | CONSUMED требует JournalRef на фактическую строку JOURNAL | §9.4 |
 | R-CAL-03 | TENTATIVE не участвует в официальном прогнозе | §5.4 |
@@ -259,7 +258,7 @@ PREPAID, FORECAST, INTRADAY, EMERG, GATE, OUTPUT, ARITH
 | R-GATE-03 | Открытые HIGH в слое D блокируют P1 | §12.1 |
 | R-GATE-04 | incomplete-calendar блокирует P1 | §12.1 |
 | R-GATE-05 | Аварийный режим блокирует P1 | §12.1 |
-| R-GATE-06 | Отсутствие per-loan payoff обнуляет MaxPrepayPossible для кредита | §12.1 |
+| R-GATE-06 | При `DebtFreshness = FRESH` план и счетчик досрочного погашения по очереди рассчитываются по оценке процентов и допуску §8.4.1; строка `Status=CONFIRMED` в §4.5 для общего плана не требуется | §12.1, §12.3 |
 | R-OUTPUT-01 | Быстрый дашборд обязан содержать обязательные слоты | §14.6 |
 | R-OUTPUT-02 | При day_min[WorstDate] < cash_close[WorstDate] обязательна intraday trajectory | §10.6, §14.1 |
 | R-OUTPUT-03 | Prepaid breakdown обязан показывать колонки текущего, следующего месяца и всего H_forecast | §14.5 |
@@ -292,7 +291,7 @@ PREPAID, FORECAST, INTRADAY, EMERG, GATE, OUTPUT, ARITH
 | R-DEF-08 | mandatory_outflows | Совокупность `ESSENT`, `DEBT`, `ONEOFF` с `Lifecycle=CONFIRMED` или `PLANNED`. Не включает `TENTATIVE`, `CANCELLED`, `CONSUMED`, `REG`, `STOCK`, `RARE`, `living_need`, cashback, provisional prepaid. |
 | R-DEF-09 | discretionary_need | `living_need[t]`, включающий `REG` и амортизацию подтверждённых `STOCK` / `RARE-consumable`. Не является mandatory outflow. |
 | R-DEF-10 | Current_Floor | `AvailableCash − mandatory_outflows` с эффективными датами от `ForecastStartDay` до `NextIncomeDate` включительно, с учётом intra-day правил §10.3 и флагов `pay_after_income`, `pay_after`. |
-| R-DEF-11 | Target_Floor | При активных кредитах: `Регулярка_след + L_norm / 2`. Без активных кредитов: `max(PIL_SAFE, L_norm × TargetMonthsAfterDebt)`. |
+| R-DEF-11 | PillowTarget | Единая цель подушки безопасности: `PillowTarget = O_next + L_norm / 2`, где `O_next` — сумма модулей `amount` активных событий `ESSENT` и `DEBT` за ближайший полный календарный месяц после месяца даты среза `as_of`, `L_norm` — месячная норма жизни. Без промежуточного округления, округление `ROUND_HALF_UP` только на выводе. Заменяет прежнюю величину `Target_Floor`. |
 | R-DEF-12 | H_required | `max(конец месяца, содержащего ForecastStartDay, дата следующей кредитной регулярки + 1 день, дата ближайшего дохода + 1 день, последняя CONFIRMED/PLANNED дата календаря, если она не далее 60 дней от ForecastStartDay)`. |
 | R-DEF-13 | H_forecast | `min(H_required, последняя CONFIRMED/PLANNED дата календаря)`. |
 | R-DEF-14 | prepaid_drawdown[c,t] | Дневная амортизация подтверждённого prepaid по компоненту `c` в день `t`. Используется только в `living_need`. |
@@ -309,7 +308,7 @@ PREPAID, FORECAST, INTRADAY, EMERG, GATE, OUTPUT, ARITH
 | R-DEF-25 | WorstDate | Самая ранняя дата, достигающая `Projected_Pillow_Worst`. |
 | R-DEF-26 | min_cash_after_scheduled | `min(cash_after_scheduled[t])` по всем `t` в горизонте. |
 | R-DEF-27 | H_emergency | Если аварийный режим включён из-за `Projected_Pillow_Worst < 0` или `min_cash_after_scheduled < 0`, то `H_emergency = WorstDate`. Если аварийный режим включён только из-за `Current_Floor < 0` и худшей даты нет, `H_emergency = NextIncomeDate`. |
-| R-DEF-28 | MaxPrepayPossible | `max(0, min(LimitByCurrentFloor, LimitByProjectedPillow, LimitByBankPayoff))`, при условии прохождения всех hard gates. При провале любого hard gate = 0. |
+| R-DEF-28 | MaxPrepayPossible | Счетчик доступного досрочного погашения сверх цели подушки: `max(0, min(day_min[d] по датам d >= дата внесения до H_forecast) − PillowTarget)`. Дни с датой раньше даты внесения в минимум не входят. При провале любого hard gate HG-00–HG-05 план и счетчик не выводятся (для целей записи = 0). |
 | R-DEF-29 | residual_closing | `abs(ClosingBalance_expected − ClosingBalance_H_forecast)`. |
 | R-DEF-30 | residual_worst | `abs(Projected_Pillow_Worst − min(day_min[t]))`. |
 | R-DEF-31 | early_incomes[d] | Сумма `INCOME` на дату `d` с `income_timing=EARLY_CONFIRMED`. Применяется до scheduled obligations по §10.3. |
@@ -387,7 +386,7 @@ Mapping в статус данных:
 | INV-GATE-01 | При провале любого hard gate P1 = Заморожена и MaxPrepayPossible = 0 | CONFLICT | §12.1 |
 | INV-GATE-02 | Первый проваленный hard gate называется в дашборде | OUTPUT_FAIL | R-OUTPUT-01 |
 | INV-DEBT-01 | Debt roll-forward выполняется только при явном DebtPreviousBalanceBasis | CONFLICT | R-CREDIT-02 |
-| INV-DEBT-02 | Положительный MaxPrepayPossible для кредита возможен только при подтверждённом per-loan payoff | CONFLICT | R-CREDIT-03 |
+| INV-DEBT-02 | Положительный счетчик досрочного погашения возможен только при прохождении HG-00–HG-05 и `day_min >= PillowTarget` в каждый день от даты внесения до `H_forecast` | CONFLICT | R-CREDIT-03, R-DEF-28 |
 | INV-OUTPUT-01 | Быстрый дашборд содержит все обязательные DS-слоты | OUTPUT_FAIL | R-OUTPUT-01 |
 | INV-OUTPUT-02 | Prepaid breakdown содержит колонки: дневной, Σ текущий месяц, Σ следующий месяц, Σ весь H_forecast | OUTPUT_FAIL | R-OUTPUT-03 |
 | INV-OUTPUT-03 | Таблица аварийных сегментов обязана содержать минимум: segment_id, период, дни, границу/причину, baseline_avg, cap_exact, cap_floor, status, reserve_basis | OUTPUT_FAIL | R-OUTPUT-04, R-EMERG-09 |
@@ -536,7 +535,7 @@ ForecastStartDay
 CommittedCash
 AvailableCash
 Current_Floor
-Target_Floor
+PillowTarget
 PrepaidInventory_now
 SpentConsumptionMTD
 RemainingNorm
@@ -1082,17 +1081,17 @@ NEEDS_INPUT
 - Новый долг запрещён.
 - Включается аварийный режим §11.
 
-### 7.9. `Target_Floor`
+### 7.9. `PillowTarget`
 
-Каноническое определение: R-DEF-11.
+Каноническое определение: R-DEF-11. Единая цель подушки безопасности; заменяет прежнюю `Target_Floor` и раздельные пороги `PIL_SAFE` и `PIL_CRITICAL` в блоке подушки.
 
-Если `DebtFreshness = STALE`, `Target_Floor` считается справочно, но P1 замораживается.
+Если `DebtFreshness = STALE`, `PillowTarget` считается справочно, но план и запись досрочного погашения заморожены по HG-01.
 
 Важно:
 
-- `Target_Floor ≠ Регулярка_след`.
-- `Target_Floor` всегда больше `Регулярка_след` на `L_norm / 2`.
-- В дашборде «Подушка оптимальная» = `Target_Floor`, не `Регулярка_след`.
+- `O_next` считается по активным `ESSENT` и `DEBT` следующего полного календарного месяца, потому что уже оплаченные счета текущего месяца имеют `Lifecycle = CONSUMED` и не входят в активные события.
+- Статус подушки: «сформирована», если минимальный `day_min` по датам от даты внесения до `H_forecast` не ниже `PillowTarget`; иначе «не сформирована».
+- Порог `MIN_MEANINGFUL_PREPAY` к выводу счетчика не применяется: любой положительный счетчик показывается штатной строкой.
 
 ## §8. Кредитный портфель и очередь P1
 
@@ -1164,7 +1163,8 @@ Per-loan payoff хранится в `MODEL.PayoffConfirmations`.
 Правило:
 
 - Aggregate true-up может сделать портфель `FRESH` для прогноза и очереди.
-- Но `MaxPrepayPossible` для конкретного кредита не может быть положительным, пока payoff целевого кредита не подтверждён банком и не имеет `Status=CONFIRMED` в `MODEL.PayoffConfirmations`.
+- При `DebtFreshness = FRESH` план досрочного погашения считается по оценке процентов от даты `DebtAsOfDate` до даты внесения и допустимой погрешности §8.4.1; наличие строк `Status=CONFIRMED` в `MODEL.PayoffConfirmations` для показа и записи общего плана не требуется. Блок `PayoffConfirmations` продолжает хранить банковские сверки команды обновления данных из банка.
+- В журнал записывается фактически списанная банком сумма по вводу пользователя, а не плановая оценка. После записи факта `DebtFreshness` становится `STALE` до следующей сверки с банком.
 
 ### 8.4. Debt roll-forward test
 
@@ -2444,10 +2444,10 @@ future_required = max(net_future_required, timing_future_required)
 Константы по умолчанию:
 
 ```text
-PIL_CRITICAL = 10 000 ₽
-PIL_SAFE     = 15 000 ₽
+PIL_CRITICAL = 10 000 ₽  (legacy MODEL, не порог погашения)
+PIL_SAFE     = 15 000 ₽  (legacy MODEL, не порог погашения)
 MIN_CASH_REQUIRED = 0 ₽
-MIN_MEANINGFUL_PREPAY = 5 000 ₽
+MIN_MEANINGFUL_PREPAY = 5 000 ₽  (legacy MODEL, не применяется)
 SURVIVAL_FLOOR = 400 ₽/день
 ARITHMETIC_RESIDUAL_TOLERANCE = 1.00 ₽
 ```
@@ -2466,7 +2466,7 @@ ARITHMETIC_RESIDUAL_TOLERANCE = 1.00 ₽
 | 3 | HG-03 | Есть открытые HIGH в слое D | P1 Заморожена, MaxPrepayPossible=0 | Первый проваленный hard gate: HG-03 |
 | 4 | HG-04 | Горизонт помечен [incomplete-calendar] | P1 Заморожена, MaxPrepayPossible=0 | Первый проваленный hard gate: HG-04 |
 | 5 | HG-05 | Аварийный режим активен | P1 Заморожена, MaxPrepayPossible=0 | Первый проваленный hard gate: HG-05 |
-| 6 | HG-06 | Запрошена досрочка конкретного кредита или модель рассчитывает положительный MaxPrepayPossible, attributable к конкретному кредиту, но per-loan payoff не подтверждён в MODEL.PayoffConfirmations | MaxPrepayPossible для этого кредита = 0; P1 Заморожена, если нет других целевых кредитов с payoff | Первый проваленный hard gate: HG-06 |
+| 6 | HG-06 (legacy, снят для сервисного плана) | Ручная проверка отдельной банковской выписки вне сервисного плана | Для сервисного плана и счетчика досрочного погашения при `DebtFreshness = FRESH` имеет статус `NOT_APPLICABLE` | В приоритетные гейты общего плана HG-01–HG-05 не входит |
 
 Правила:
 
@@ -2474,16 +2474,14 @@ ARITHMETIC_RESIDUAL_TOLERANCE = 1.00 ₽
   - P1 = Заморожена.
   - `MaxPrepayPossible = 0`.
   - Финансовые условия `Projected_Pillow_Worst`, `Current_Floor`, `min_cash_after_scheduled` показываются справочно.
-- В дашборде строка «Что мешает досрочке» обязана называть первый проваленный гейт по приоритету.
-- Если все гейты пройдены, строка «Что мешает досрочке» = `—`.
+- При провале гейта в дашборде выводятся строки заморозки с причиной первого проваленного гейта по приоритету (`PREPAY_FROZEN_LINE` или `PREPAY_FROZEN_REASON` с разъяснением).
+- При прохождении гейтов HG-00–HG-05 и счетчике `<= 0` блок плана не выводится, печатается только строка «Досрочное погашение сейчас недоступно».
 - ИИ не имеет права писать «безопасно», «можно думать о досрочке» или показывать ненулевой `MaxPrepayPossible` при проваленном гейте.
 
-Примечание по HG-06:
+Примечание по HG-06 (редакция v11.7):
 
-- HG-06 является `NOT_APPLICABLE`, если пользователь не запрашивал досрочку конкретного кредита и модель не предлагает положительный `MaxPrepayPossible`, привязанный к конкретному кредиту.
-- Если общий P1 уже заморожен по более приоритетному гейту, например HG-05, HG-06 не называется первым проваленным гейтом.
-- Если `MODEL.PayoffConfirmations` пуст, это само по себе не делает HG-06 первым failed gate для общего snapshot-дашборда, если конкретная досрочка не запрашивается.
-- Но положительный `MaxPrepayPossible` для конкретного кредита без подтверждённого payoff запрещён всегда.
+- Для сервисного плана и счетчика досрочного погашения при `DebtFreshness = FRESH` гейт HG-06 имеет статус `NOT_APPLICABLE` и никогда не бывает первым проваленным гейтом общего плана.
+- Сервис сам считает проценты и допустимую погрешность закрытия по формуле и допуску §8.4.1. Свежая сверка банка через меню Кредиты -> Обновить данные из банка требуется один раз после записи реального платежа (когда портфель стал `STALE`), а не перед каждым показом дашборда.
 
 ### 12.2. Финансовые условия
 
@@ -2491,40 +2489,48 @@ ARITHMETIC_RESIDUAL_TOLERANCE = 1.00 ₽
 
 | Условие | Статус |
 |---|---|
-| Projected_Pillow_Worst < 0 ₽ | Кассовый разрыв. Discretionary запрещён. Досрочка запрещена. |
-| 0 – PIL_CRITICAL ₽ | Критически тонко. Досрочка запрещена. |
-| PIL_CRITICAL – PIL_SAFE ₽ | Опасно. Только регулярка. Досрочка запрещена. |
-| ≥ PIL_SAFE ₽ и Current_Floor ≥ Регулярка_след и min_cash_after_scheduled ≥ 0 | Безопасно. Досрочка возможна в пределах MaxPrepayPossible. |
+| Projected_Pillow_Worst < 0 ₽ | Кассовый разрыв. Проверяются hard gates по §12.1; при активном аварийном режиме план заморожен. |
+| Худший day_min от даты внесения ниже PillowTarget (подушка не сформирована) | План и счетчик не выводятся; одна строка «Досрочное погашение сейчас недоступно». |
+| Худший day_min от даты внесения не ниже PillowTarget, но провален hard gate HG-00–HG-05 | План и счетчик заморожены; выводятся строки заморозки с причиной первого проваленного гейта. |
+| Худший day_min от даты внесения не ниже PillowTarget и гейты HG-00–HG-05 пройдены | Подушка сформирована. При счетчике > 0 показываются сумма, рекомендуемая дата и план по очереди; при счетчике 0 — строка недоступности. |
 
-### 12.3. Максимальная безопасная досрочка
+### 12.3. План и счетчик досрочного погашения
 
-```text
-LimitByCurrentFloor = Current_Floor − Регулярка_след
-LimitByProjectedPillow = Projected_Pillow_Worst − PIL_SAFE
-LimitByBankPayoff = подтверждённый банком остаток / payoff целевого кредита
-```
-
-Если payoff целевого кредита не подтверждён в `MODEL.PayoffConfirmations`:
+Доступная сумма считается от единой цели подушки (R-DEF-11) по худшему дню прогноза от даты внесения, а не от сегодняшнего остатка кассы:
 
 ```text
-LimitByBankPayoff = 0
+day_min_floor = min(day_min[d] по строкам worksheet с датой d >= дата внесения до H_forecast)
+MaxPrepayPossible = max(0, day_min_floor − PillowTarget)
 ```
 
+Пороги `PIL_SAFE` и `PIL_CRITICAL` в расчете цели подушки и досрочного погашения не используются; одноименные ключи в `MODEL` остаются только legacy-полями чтения старых файлов.
+
+Оценка процентов и цены закрытия кредита на дату внесения `target_day` (равна дате среза `as_of`) от даты сверки долгов `debt_as_of` (`MODEL.DebtAsOfDate`):
+
 ```text
-MaxPrepayPossible = max(0, min(
-  LimitByCurrentFloor,
-  LimitByProjectedPillow,
-  LimitByBankPayoff
-))
+days = (target_day − debt_as_of).days            # при days <= 0 проценты = 0
+interest = body × (rate / 100) × days / 365       # без промежуточного округления
+payoff_est = ROUND_HALF_UP(body + interest, 0.01)
+tol = max(100 ₽, body × 0.0005)                   # допустимая погрешность §8.4.1
 ```
+
+Порядок разлива счетчика по кредитам:
+
+- Участвуют только кредиты со статусом `ACTIVE`, очередь сортируется по числовому префиксу `No` (например `1 в очереди` идет раньше `2 в очереди`); сервисная очередь разлива совпадает с выведенной очередью гашения.
+- Пока остаток счетчика положителен: если он покрывает `payoff_est` кредита — шаг на `payoff_est` с меткой `[закрывает кредит полностью]`, иначе шаг на весь остаток счетчика с меткой `[частичное погашение]`, и разлив заканчивается. Сумма в квадратных скобках после имени кредита — всегда остаток тела по последней сверке.
 
 Дополнительные правила:
 
-- Если любой hard gate не пройден, `MaxPrepayPossible = 0`.
-- Если `Current_Floor < 0`, `MaxPrepayPossible = 0` независимо от прочих лимитов.
-- Если `MaxPrepayPossible < MIN_MEANINGFUL_PREPAY`, не рекомендовать досрочку ради мелочи, если нет явного смысла.
-- Перед фактической досрочкой ИИ обязан пересчитать прогноз после досрочки.
-- После досрочки портфель снова становится `STALE` до bank true-up.
+- Порог `MIN_MEANINGFUL_PREPAY` не применяется. При `MaxPrepayPossible <= 0` счетчик `0.00`, будущие даты и план не печатаются — выводится только «Досрочное погашение сейчас недоступно».
+- Все уточнения в выводе интерфейса заключаются в квадратные скобки `[]` (круглые скобки в строках интерфейса запрещены), стрелка последовательности — только ASCII `->`.
+- Рекомендуемая дата внесения в плане — дата среза `target_day` (`DD.MM.YYYY`); под строками плана выводится гарантия неопускания подушки ниже цели в день минимальной кассы `[дата дня минимума day_min]` с суммой целевой подушки.
+- Диалог команды досрочного погашения: общий с дашбордом блок плана -> вопрос `Перейти к внесению по этому плану? [Д - да / Н - нет]: ` -> строка-инструкция внести плановые суммы в приложении банка и затем ввести фактически списанные -> по каждому шагу вопрос фактической суммы банка (для полного закрытия `[ориентир payoff_est ₽ ± tol ₽; 0 - этот платеж сейчас не вносится]`, для частичного `[по плану amount ₽; 0 - этот платеж сейчас не вносится]`) -> итоговый список фактов и вопрос `Записать? [Д - да / Н - нет]: `.
+- Ввод суммы банка: `0` или `пропустить` пропускают шаг; `назад` / `отмена` / `выход` отменяют всю команду; нечисловой ввод, бесконечность и отрицательная сумма переспрашиваются. На сумму выше счетчика выводится предупреждение с переспросом (поведение D-038/D-048 сохранено: после подтверждения факт банка допускается к записи). Если ни одной суммы > 0 не введено — запись не производится.
+- Плановая сумма сама по себе никогда не попадает в журнал. На `Н` на любом шаге подтверждения и при отмене файл `user_data.md` остается побайтово неизменным и публикация не вызывается.
+- При подтверждении записи: сегодняшний `CONF` кассы снимается; на каждый введенный факт > 0 пишется отдельная строка `DEBT` в `JOURNAL` (знак `-`, категория «Кредиты», `EffCategory` `-`, комментарий с номером кредита, ID через `entry.next_id`, дата `target_day`); `Balance` журнала вычисляется последовательно через `entry.next_balance` от последнего остатка цепочки. Локальный сбор строк журнала в модуле погашения не ограничивается префиксом ID, общий `confirm.journal_rows` при этом не меняется.
+- Остатки `Balance` погашенных кредитов в `CREDITS` уменьшаются на фактически внесенную сумму с нижней границей `0.00` (переплата не уводит тело долга в минус). Портфель переводится в `DebtFreshness = STALE`.
+- Запись проходит через `storage.write_atomic` и публикацию `publication.publish` (D-073 сохраняется). Текст «Досрочное погашение записано в журнал.» и подсказка пути меню Кредиты -> Обновить данные из банка выводятся только после успешной публикации (код возврата `0`); команда возвращает код публикации.
+- Кодовое слово ввода команды и пункт меню «Внести досрочный платеж» сохраняются как ключи совместимости; слово-сленг для досрочного погашения в новых разъясняющих текстах не используется. Термины интерфейса: «досрочное погашение» и «частичное погашение».
 
 ## §13. Месячный ролловер
 
@@ -2614,11 +2620,11 @@ PrepaidInventory_now пересчитывается
 | DS-05 | Худший день | WorstDate |
 | DS-06 | Внутридневная траектория худшего дня | обязательна, если day_min[WorstDate] < cash_close[WorstDate] (см. §10.6) |
 | DS-07 | Подушка накопительная | Current_Floor |
-| DS-08 | Подушка минимально допустимая | PIL_CRITICAL |
-| DS-09 | Подушка оптимальная | Target_Floor |
+| DS-08 | Цель подушки безопасности | PillowTarget |
+| DS-09 | Статус подушки безопасности | сформирована / не сформирована |
 | DS-10 | Данные о долгах | Свежие / Устарели / Не требуется |
 | DS-11 | Можно ли гасить досрочно | Да / Нет / Заморожено / Не требуется |
-| DS-12 | Сколько максимум можно досрочно | MaxPrepayPossible |
+| DS-12 | Доступно для досрочного погашения долга сверх подушки безопасности | счетчик MaxPrepayPossible с планом по очереди при > 0; при 0 — строка «Досрочное погашение сейчас недоступно» |
 | DS-13 | Что мешает досрочке | первый проваленный hard gate по §12.1 или — |
 | DS-14 | Аварийный лимит | только если включён §11; обязан включать H_emergency, количество сегментов, boundary audit status, solvency proof status |
 | DS-15 | Норма дня с запасом | daily_norm_safe; если H_forecast включает более одного календарного месяца, показать по месяцам горизонта или минимум по месяцам ForecastStartDay / WorstDate / H_emergency |
@@ -2711,9 +2717,8 @@ H_emergency = DD.MM.YYYY; boundary audit: FAIL; solvency proof: FAIL
 | Что это | Значение |
 |---|---|
 | Подушка накопительная | Current_Floor |
-| Подушка минимально допустимая | PIL_CRITICAL |
-| Порог для безопасной досрочки | PIL_SAFE |
-| Подушка оптимальная | Target_Floor |
+| Цель подушки безопасности | PillowTarget |
+| Статус подушки безопасности | сформирована / не сформирована |
 
 #### Прогноз
 
@@ -2738,10 +2743,10 @@ H_emergency = DD.MM.YYYY; boundary audit: FAIL; solvency proof: FAIL
 | Что это | Значение |
 |---|---|
 | Общая сумма долгов | DebtTotal |
-| Очередь гашения | №X → №Y → №Z → №W |
+| Очередь гашения | столбиком с отступом 2 пробела: `  №X [остаток тела ₽] ->` на каждой строке, кроме последней; последняя без стрелки |
 | Данные о долгах | Свежие / Устарели / Не требуется |
 | Можно ли гасить досрочно | Да / Нет / Заморожено / Не требуется |
-| Сколько максимум можно досрочно | MaxPrepayPossible |
+| Доступно для досрочного погашения долга сверх подушки безопасности | при счетчике > 0: сумма, строка «Рекомендуемая дата внесения: DD.MM.YYYY», «План внесения по очереди:» и строки шагов с меткой в []; при счетчике 0: одна строка «Досрочное погашение сейчас недоступно» |
 | Что мешает досрочке | причина |
 
 #### Проблемы
@@ -2770,9 +2775,8 @@ H_emergency = DD.MM.YYYY; boundary audit: FAIL; solvency proof: FAIL
 | RemainingNorm | Осталось по норме до конца месяца |
 | PrepaidInventory_now | Закуплено впрок, остаток |
 | Current_Floor | Подушка накопительная |
-| PIL_CRITICAL | Подушка минимально допустимая |
-| PIL_SAFE | Порог для безопасной досрочки |
-| Target_Floor | Подушка оптимальная |
+| PillowTarget | Цель подушки безопасности |
+| PillowStatus | Статус подушки безопасности |
 | Projected_Pillow_Worst | Прогноз на худший день |
 | WorstDate | Худший день |
 | ClosingBalance_H_forecast | Остаток на конец горизонта |
@@ -2792,14 +2796,15 @@ H_emergency = DD.MM.YYYY; boundary audit: FAIL; solvency proof: FAIL
 | Подушка | Что показывает | Как считается |
 |---|---|---|
 | Накопительная сейчас | Сколько реально есть на чёрный день после обязательных платежей до ближайшего дохода | Свободные деньги − Обязательства до ближайшего дохода |
-| Минимально допустимая | Порог, ниже которого жить нельзя | PIL_CRITICAL |
-| Оптимальная, цель | К чему стремимся | Следующий кредитный платёж + средний расход на жизнь / 2, либо формула без долгов |
+| Цель подушки безопасности | Единая цель подушки; защищена в каждый день прогноза от даты внесения | O_next (активные ESSENT + DEBT следующего месяца) + L_norm / 2 |
 
 Дополнительно есть служебный порог:
 
 | Порог | Смысл |
 |---|---|
-| Порог для безопасной досрочки | PIL_SAFE. Ниже этой суммы досрочка запрещена, даже если формально деньги есть. |
+| Единая цель вместо порогов PIL_SAFE и PIL_CRITICAL | Старые пороги PIL_SAFE и PIL_CRITICAL в решении о погашении не применяются; статус подушки определяется относительно PillowTarget и худшего дня от даты внесения. |
+
+Правило заголовка конвертов: `Деньги до ближайшего дохода [{название дохода} {дата DD.MM.YYYY}, через {n} {день/дня/дней}]:`, где название берется из поля события активного `INCOME` на дату ближайшего дохода (несколько — через запятую), склонение дней учитывает 11–14 как «дней». Если активного дохода с названием на эту дату нет: `Деньги до ближайшего дохода [доход в календаре не указан, через {n} {день/дня/дней}]:`. Блок подушки под конвертами при сходящихся конвертах состоит из заголовка «Подушка безопасности:» и двух строк «Цель» и «Статус» без старых строк минимума/оптимума, «свободно» и стрелки на дату `prepay_day`.
 
 ### 14.5. Output contract
 
@@ -2984,11 +2989,11 @@ Config status: RELEASE_CANDIDATE
 | DS-05 | WorstDate | Всегда при OK |
 | DS-06 | Intraday trajectory | Если day_min[WorstDate] < cash_close[WorstDate]; если заявляется не требуется, обязателен численный proof |
 | DS-07 | Current_Floor | Всегда при OK |
-| DS-08 | PIL_CRITICAL | Всегда при OK |
-| DS-09 | Target_Floor | Всегда при OK |
+| DS-08 | PillowTarget | Всегда при OK при сходящихся конвертах |
+| DS-09 | Статус подушки (сформирована / не сформирована) | Всегда при OK при сходящихся конвертах |
 | DS-10 | DebtFreshness | Всегда при OK |
 | DS-11 | P1 status | Всегда при OK |
-| DS-12 | MaxPrepayPossible | Всегда при OK |
+| DS-12 | Счетчик MaxPrepayPossible с планом или строка недоступности | При прохождении гейтов HG-00–HG-05 |
 | DS-13 | First failed hard gate | Всегда при OK; если нет — «—» |
 | DS-14 | Emergency limits | Если аварийный режим активен; обязан быть отдельной строкой, включать H_emergency, количество сегментов, boundary audit status и solvency proof status |
 | DS-15 | daily_norm_safe | Всегда при OK; при H_forecast более одного календарного месяца — по месяцам или по ключевым месяцам |
@@ -3025,7 +3030,7 @@ Config status: RELEASE_CANDIDATE
 - `balance_scope`.
 - Алиасы категорий для компонентов Еда / Хозяйство / Здоровье / Уход.
 - DebtRollForward поля, если есть активные долги.
-- PayoffConfirmations, если запрашивается досрочка конкретного кредита.
+- `PayoffConfirmations` не обязателен для сервисного плана досрочного погашения; блок `4.5` хранит результаты банковской сверки «обнови».
 
 ИИ выдаёт пустые шаблоны таблиц для копирования.
 
@@ -3070,10 +3075,10 @@ Config status: RELEASE_CANDIDATE
 - VAL-CREDIT-04: Есть `DebtPreviousBalanceBasis`: `AFTER_PAYMENT` или `BEFORE_PAYMENT`. Нарушение → INV-DEBT-01.
 - VAL-CREDIT-05: Если `DebtScheduleBasis = AGGREGATE_CONFIRMED_FOR_FORECAST`, aggregate даты и суммы согласованы с `CALENDAR`.
 - VAL-CREDIT-06: Если `DebtScheduleBasis = UNKNOWN`, P1 заморожена.
-- VAL-CREDIT-07: `PIL_SAFE >= PIL_CRITICAL`.
+- VAL-CREDIT-07: legacy-согласованность `PIL_SAFE >= PIL_CRITICAL` проверяется только как целостность старых ключей `MODEL`; на порог погашения не влияет.
 - VAL-CREDIT-08: `MIN_CASH_REQUIRED >= 0`.
 - VAL-CREDIT-09: `SURVIVAL_FLOOR >= 0`.
-- VAL-CREDIT-10: Если запрошена досрочка конкретного кредита, в `MODEL.PayoffConfirmations` есть строка с `Status=CONFIRMED` для этого `LoanNo`. Нарушение → INV-DEBT-02.
+- VAL-CREDIT-10 (legacy, не применяется к сервисному плану): наличие `Status=CONFIRMED` для `LoanNo` в `MODEL.PayoffConfirmations` не является условием показа или записи общего плана досрочного погашения при `DebtFreshness = FRESH`.
 
 ### 16.4. Calendar and lifecycle
 
@@ -3234,8 +3239,8 @@ amount / period_months / 31 × days_H
 | 19 | [incomplete-calendar] | P1 заморожена |
 | 20 | Корректировка по ID | reverse+new, нетто корректный, Ref указан |
 | 21 | RECLASS по ID | Банк не меняется, эффективная категория меняется |
-| 22 | MaxPrepayPossible | Ограничен минимальным из лимитов и не может быть отрицательным |
-| 23 | Current_Floor < 0 | MaxPrepayPossible = 0 |
+| 22 | MaxPrepayPossible | Равен max(0, min day_min − PillowTarget) по датам от даты внесения до H_forecast; не отрицателен, при провале гейта не выводится |
+| 23 | Худший day_min ниже PillowTarget | Счетчик MaxPrepayPossible = 0, печатается только строка недоступности |
 | 24 | ReservedPremiumPocket начисление при риске минуса | Начисление переносится в PendingPremiumAccrual |
 | 25 | Planned ONEOFF оплачен | В JOURNAL факт, в календаре CONSUMED + JournalRef, двойного учёта нет |
 | 26 | INCOME выпадает на выходной | По умолчанию предыдущий рабочий день; подтверждённый фактический график фиксируется в слое D |
@@ -3255,8 +3260,8 @@ amount / period_months / 31 × days_H
 | 40 | CALENDAR Lifecycle=UNKNOWN | Валидация падает, NEEDS_INPUT |
 | 41 | ONEOFF в CALENDAR=CONSUMED, но нет строки в JOURNAL | Конфликт, NEEDS_INPUT |
 | 42 | CREDITS next payment date differs from CALENDAR DEBT date | Конфликт, NEEDS_INPUT |
-| 43 | PIL_SAFE < PIL_CRITICAL | CONFLICT |
-| 44 | DebtScheduleBasis=AGGREGATE_CONFIRMED_FOR_FORECAST, запрошена досрочка без per-loan payoff | MaxPrepayPossible для целевого кредита = 0 |
+| 43 | Цель подушки в выводе отличается от O_next + L_norm / 2 | CONFLICT |
+| 44 | DebtScheduleBasis=AGGREGATE_CONFIRMED_FOR_FORECAST при FRESH и пройденных HG-00–HG-05 | Общий план и счетчик рассчитываются по оценке процентов §8.4.1; отсутствие per-loan payoff в §4.5 не обнуляет план |
 | 45 | DebtPreviousBalanceBasis=AFTER_PAYMENT | ExpectedBalance = PreviousBalance + EstimatedInterest |
 | 46 | DebtPreviousBalanceBasis=BEFORE_PAYMENT | ExpectedBalance = PreviousBalance − Payment + EstimatedInterest |
 | 47 | Все REG/STOCK/RARE имеют EffCategory | Валидация журнала проходит |
@@ -3296,8 +3301,8 @@ amount / period_months / 31 × days_H
 | 81 | Daily forecast worksheet построен, но отсутствует колонка day_min | OUTPUT_FAIL |
 | 82 | WorstDate выбран по cash_close, хотя day_min ниже | OUTPUT_FAIL |
 | 83 | Аварийный сегмент склеен через дату ESSENT | OUTPUT_FAIL |
-| 84 | Быстрый дашборд не содержит DS-09 Target_Floor | OUTPUT_FAIL |
-| 85 | MaxPrepayPossible > 0 для кредита без строки Status=CONFIRMED в PayoffConfirmations | CONFLICT |
+| 84 | При активных долгах и сходящихся конвертах дашборд не содержит цель и статус PillowTarget, либо очередь гашения выведена одной строкой со стрелкой → или круглыми скобками | OUTPUT_FAIL |
+| 85 | Выводится положительный план досрочного погашения, после внесения которого в день минимума day_min касса по прогнозу падает ниже PillowTarget | CONFLICT |
 | 86 | CALENDAR Lifecycle=CONSUMED, JournalRef пуст | CONFLICT |
 | 87 | CALENDAR JournalRef указывает на отсутствующий JOURNAL ID | CONFLICT |
 | 88 | Категория не покрыта алиасами, но ИИ молча отнёс её к компоненту | CONFLICT / NEEDS_INPUT |
@@ -3311,7 +3316,7 @@ amount / period_months / 31 × days_H
 | 96 | H_forecast включает более двух календарных месяцев | Prepaid breakdown показывает все месяцы или subtotal последующих, сходящийся к итогу |
 | 97 | UNIVERSAL CORE ссылается на DD-ID как нормативный источник | CONFLICT |
 | 98 | Display rounding внутреннего значения X.XX5... | Отображается X.XX+1 по ROUND_HALF_UP |
-| 99 | HG-06 при отсутствии запроса конкретной досрочки | HG-06 = NOT_APPLICABLE и не может быть первым failed gate |
+| 99 | HG-06 при общем плане досрочного погашения и `DebtFreshness = FRESH` | HG-06 = NOT_APPLICABLE и не входит в проверку гейтов общего плана |
 | 100 | Emergency segment table без status | OUTPUT_FAIL |
 | 101 | RC-версия заявлена как canonical working master без промоушена, или canonical версия не помечена CANONICAL_MASTER | CONFLICT для canonical-статуса / OUTPUT_FAIL для output contract |
 | 102 | Аварийный режим активен, но emergency_solvency_proof отсутствует | OUTPUT_FAIL |
@@ -3595,17 +3600,20 @@ reserve_basis = TIMING
 Сегмент не склеивается с следующим, если между ними есть дата события.
 ```
 
-### Пример 18. Per-loan payoff
+### Пример 18. Оценка цены закрытия без строки §4.5
 
 ```text
-Запрошена досрочка LOAN_1.
-В MODEL.PayoffConfirmations нет строки:
-LoanNo=LOAN_1, Status=CONFIRMED.
+DebtFreshness = FRESH, DebtAsOfDate = D0, дата внесения = D0 + 10 дней.
+Активный кредит LOAN_1: остаток тела 10 000.00 ₽, ставка 36.5 %.
+PillowTarget = 20 000.00 ₽, худший day_min от даты внесения = 45 000.00 ₽.
+В MODEL.PayoffConfirmations нет строки CONFIRMED для LOAN_1.
 
 Ожидание:
-LimitByBankPayoff = 0
-MaxPrepayPossible для LOAN_1 = 0
-Первый проваленный hard gate, если другие пройдены: HG-06
+Проценты за 10 дней = 10 000 × 36.5 % × 10 / 365 = 100.00 ₽.
+Цена закрытия payoff_est = 10 100.00 ₽, допуск = 100 ₽.
+HG-06 = NOT_APPLICABLE, счетчик MaxPrepayPossible = 25 000.00 ₽.
+План предлагает внести на LOAN_1 10 100.00 ₽ с меткой [закрывает кредит полностью].
+В журнал записывается только фактическая сумма, введенная пользователем по списанию банка; после записи DebtFreshness = STALE.
 ```
 
 ### Пример 19. Timing-aware emergency reserve

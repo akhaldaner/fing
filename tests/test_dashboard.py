@@ -505,34 +505,67 @@ class ForecastOutputTest(unittest.TestCase):
         ctx = self._ctx(
             has_debts=True,
             next_regular=Decimal("1000"),
-            current_floor=Decimal("20000"),
-            pillow_worst=Decimal("20000"),
+            worksheet=[{"date": "2027-01-16", "day_min": Decimal("12500.00")}],
+            pillow_target=Decimal("10000.00"),
+            credits=[
+                {
+                    "no": "1 в очереди",
+                    "balance": "10000.00",
+                    "rate": "0%",
+                    "status": "ACTIVE",
+                }
+            ],
         )
-        out = self._run(ctx, self._model())
-        self.assertIn("Для досрочного погашения долга доступно 19 000.00 ₽", out)
+        out = self._run(ctx, self._model(debt_as_of_date="2027-01-15"))
+        self.assertIn(
+            "Доступно для досрочного погашения долга сверх подушки безопасности: 2 500.00 ₽",
+            out,
+        )
+        self.assertIn(
+            "внести 2 500.00 ₽ [частичное погашение]",
+            out,
+        )
         self.assertNotIn("Максимум для досрочного погашения", out)
 
     def test_prepay_no_free_money(self):
         ctx = self._ctx(
             has_debts=True,
-            current_floor=Decimal("0"),
-            pillow_worst=Decimal("0"),
+            worksheet=[{"date": "2027-01-16", "day_min": Decimal("8000.00")}],
+            pillow_target=Decimal("10000.00"),
+            credits=[
+                {
+                    "no": "1 в очереди",
+                    "balance": "10000.00",
+                    "rate": "0%",
+                    "status": "ACTIVE",
+                }
+            ],
         )
         out = self._run(ctx, self._model())
-        self.assertIn("Для досрочного погашения долга сейчас нет свободных денег.", out)
+        self.assertIn("Досрочное погашение сейчас недоступно", out)
+        self.assertNotIn("План внесения по очереди", out)
+        self.assertNotIn("Доступно для досрочного погашения долга сверх", out)
 
-    def test_prepay_small_max_mentioned(self):
+    def test_prepay_small_counter_no_threshold(self):
         ctx = self._ctx(
             has_debts=True,
-            current_floor=Decimal("1200"),
-            pillow_worst=Decimal("1200"),
+            worksheet=[{"date": "2027-01-16", "day_min": Decimal("11200.00")}],
+            pillow_target=Decimal("10000.00"),
+            credits=[
+                {
+                    "no": "1 в очереди",
+                    "balance": "10000.00",
+                    "rate": "0%",
+                    "status": "ACTIVE",
+                }
+            ],
         )
         out = self._run(ctx, self._model())
         self.assertIn(
-            "Для досрочного погашения долга доступно 1 200.00 ₽ - меньше порога "
-            "осмысленного платежа 5 000.00 ₽.",
+            "Доступно для досрочного погашения долга сверх подушки безопасности: 1 200.00 ₽",
             out,
         )
+        self.assertNotIn("осмысленного платежа", out)
 
     def test_stale_debt_gate_one_line_with_step(self):
         ctx = self._ctx(has_debts=True, next_regular=Decimal("100"))
@@ -555,7 +588,10 @@ class ForecastOutputTest(unittest.TestCase):
             need_fn=lambda day: Decimal("600"),
         )
         out = self._run(ctx, self._model())
-        self.assertIn("Деньги до дохода 17.01.2027 [2 дней]", out)
+        self.assertIn(
+            "Деньги до ближайшего дохода [доход в календаре не указан, через 2 дня]",
+            out,
+        )
         self.assertIn("На жизнь по норме", out)
         self.assertNotIn("На жизнь [", out)
         self.assertNotIn("закроет доход", out)
@@ -837,26 +873,34 @@ class ReportOutputTest(unittest.TestCase):
         )
 
 
-class PrepayThresholdTest(unittest.TestCase):
-    """Долговой блок: положительный максимум ниже порога осмысленной досрочки
-    объясняет порог и не читается как отказ."""
+class PrepaySmallCounterTest(unittest.TestCase):
+    """Долговой блок: малый положительный счетчик выводится без порога мелочи."""
 
-    def _line(self, max_prepay):
+    def test_small_positive_counter_printed(self):
         out = io.StringIO()
+        ctx = {
+            "has_debts": True,
+            "as_of": date(2026, 12, 24),
+            "worksheet": [{"date": "2026-12-24", "day_min": Decimal("11200.00")}],
+            "pillow_target": Decimal("10000.00"),
+            "credits": [
+                {
+                    "no": "1 в очереди",
+                    "balance": "10000.00",
+                    "rate": "0%",
+                    "status": "ACTIVE",
+                }
+            ],
+        }
+        model = {"debt_as_of_date": "2026-12-24"}
         with redirect_stdout(out):
-            dashboard.print_debt_block(
-                {"has_debts": True},
-                {"min_meaningful_prepay": "5000"},
-                None,
-                Decimal(max_prepay),
-            )
-        return out.getvalue()
-
-    def test_small_positive_max_explains_threshold(self):
-        text = self._line("3000")
-        self.assertIn(dashboard.fmt(dashboard.money(Decimal("3000"))), text)
-        self.assertIn(dashboard.fmt(dashboard.money(Decimal("5000"))), text)
-        self.assertNotIn("не сейчас", text)
+            dashboard.print_debt_block(ctx, model, None)
+        text = out.getvalue()
+        self.assertIn(
+            "Доступно для досрочного погашения долга сверх подушки безопасности: 1 200.00 ₽",
+            text,
+        )
+        self.assertNotIn("осмысленного платежа", text)
 
 
 if __name__ == "__main__":
