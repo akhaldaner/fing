@@ -243,7 +243,7 @@ class CorrectionGuardsTest(unittest.TestCase):
         with patch.object(
             correct, "_load", return_value=(src, (rows, rows))
         ), patch.object(correct, "_publish", return_value=0), patch(
-            "builtins.input", return_value="SYN-001"
+            "builtins.input", side_effect=["з", "SYN-001"]
         ):
             rc = correct.run_fix(ROOT)
         self.assertEqual(rc, 1)

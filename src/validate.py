@@ -31,6 +31,7 @@ ALLOWED_JOURNAL_TYPES = {
     "ONEOFF",
     "INFO",
     "RECLASS",
+    "RECON",
 }
 
 ALLOWED_CALENDAR_TYPES = {
@@ -470,7 +471,7 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
             error(f"{context}: sign должен быть '+' или '-' (у RECLASS - пустой)")
 
         if amount is not None:
-            if typ in {"INFO", "RECLASS"}:
+            if typ in {"INFO", "RECLASS", "RECON"}:
                 if amount < 0:
                     error(f"{context}: amount для {typ} не должен быть отрицательным")
             else:

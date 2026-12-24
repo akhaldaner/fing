@@ -18,9 +18,8 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 import cli
 import confirm
-import cli
 import consumption
-import correct
+import dates
 import entry
 import messages
 import publication
@@ -391,23 +390,262 @@ def close_measurement_by_id(root, rid, today=None):
     return close_measurement(root, src, lines, rows, orig, today)
 
 
+def _money2(value):
+    """Формат суммы для вывода: пробел тысяч и два знака после точки."""
+    quantized = value.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+    return f"{quantized:,.2f}".replace(",", " ")
+
+
+def resolve_fix_target(raw):
+    """Разбор ответа об объекте правки: operation, balance или None."""
+    if raw is None:
+        return None
+    low = raw.strip().lower()
+    if low in ("з", "запись", "запись операции", "операция", "1"):
+        return "operation"
+    if low in ("о", "остаток", "остаток на счете", "баланс", "2"):
+        return "balance"
+    return None
+
+
+def ask_fix_target():
+    """Первый вопрос исправь: запись операции или остаток на счете."""
+    while True:
+        raw = input(messages.FIX_TARGET_PROMPT)
+        if cli.is_back(raw):
+            return None
+        target = resolve_fix_target(raw)
+        if target is not None:
+            return target
+        print(messages.FIX_TARGET_BAD)
+
+
+def recon_line(row_id, day, current_cash, bank_amount):
+    """Строка RECON: новый Balance банка и модуль дельты со знаком направления."""
+    bank = Decimal(str(bank_amount).strip().replace(",", ".")).quantize(
+        TWOPLACES, rounding=ROUND_HALF_UP
+    )
+    current = Decimal(str(current_cash)).quantize(
+        TWOPLACES, rounding=ROUND_HALF_UP
+    )
+    delta = bank - current
+    sign = "-" if delta < 0 else "+"
+    return entry.build_line(
+        row_id=row_id,
+        day=day,
+        sign=sign,
+        op_type="RECON",
+        category="сверка с банком",
+        eff_category="-",
+        amount=str(abs(delta)),
+        period="",
+        start="",
+        balance=str(bank),
+        cashback="",
+        ref="",
+        comment="сверка остатка с банком",
+    )
+
+
+def fix_candidates(rows, limit=15, date_from=None, date_to=None):
+    """Доступные для правки исходные записи: новые сверху, срез до limit."""
+    ref_ids = set()
+    parsed = []
+    for pos, row in enumerate(rows):
+        cells = confirm.fields(row)
+        if len(cells) > 11 and cells[11].strip():
+            ref_ids.add(cells[11].strip())
+        parsed.append((pos, cells))
+    result = []
+    for pos, cells in parsed:
+        if cells[3] in ("INFO", "RECLASS", "RECON"):
+            continue
+        if is_correction(cells) or cells[0] in ref_ids:
+            continue
+        try:
+            day = date.fromisoformat(cells[1])
+        except ValueError:
+            continue
+        if date_from is not None and day < date_from:
+            continue
+        if date_to is not None and day > date_to:
+            continue
+        result.append((day, pos, cells))
+    result.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    picked = [item[2] for item in result]
+    return picked[:limit] if limit is not None else picked
+
+
+def _show_fix_candidates(current):
+    """Печать пронумерованного списка записей: дата, категория, тип, сумма."""
+    for index, cells in enumerate(current, 1):
+        day_text = cells[1]
+        try:
+            day_text = date.fromisoformat(cells[1]).strftime("%d.%m.%Y")
+        except ValueError:
+            pass
+        try:
+            amount_text = _money2(Decimal(cells[6]))
+        except InvalidOperation:
+            amount_text = cells[6]
+        print(
+            f"  {index}. {day_text} | {cells[4]} | {cells[3]} | {cells[2]}{amount_text}"
+        )
+
+
+def choose_fix_row(rows, today):
+    """Выбор записи цифрой из списка, по периоду дат (П) или полному ID."""
+    current = fix_candidates(rows, limit=15)
+    print(messages.FIX_PICK_HINT)
+    while True:
+        if not current:
+            print(messages.FIX_PICK_EMPTY)
+        _show_fix_candidates(current)
+        raw = input(messages.FIX_PICK_PROMPT)
+        if cli.is_back(raw):
+            return None
+        low = raw.strip().lower()
+        if low in ("п", "p", "период", "показать", "показать за период дат"):
+            raw_from = input(messages.FIX_RANGE_FROM_PROMPT)
+            if cli.is_back(raw_from):
+                return None
+            raw_to = input(messages.FIX_RANGE_TO_PROMPT)
+            if cli.is_back(raw_to):
+                return None
+            date_from = resolve_measure_date(raw_from, today)
+            date_to = resolve_measure_date(raw_to, today)
+            if (
+                date_from is None
+                or date_to is None
+                or date_from > date_to
+            ):
+                print(messages.FIX_RANGE_BAD)
+                continue
+            current = fix_candidates(
+                rows, limit=None, date_from=date_from, date_to=date_to
+            )
+            continue
+        if raw.strip().isdigit():
+            number = int(raw.strip())
+            if 1 <= number <= len(current):
+                return current[number - 1]
+        found = find_row(rows, raw.strip())
+        if found is not None:
+            return found
+        print(messages.FIX_PICK_BAD)
+
+
+def _ask_bank_amount():
+    """Запрос остатка банка с переспросом на мусоре; None - отмена."""
+    while True:
+        raw = input(messages.RECON_BANK_PROMPT)
+        if cli.is_back(raw):
+            return None
+        text = raw.strip().replace(",", ".")
+        try:
+            value = Decimal(text)
+        except InvalidOperation:
+            print(messages.NOT_A_NUMBER.format(raw=raw.strip()))
+            continue
+        if not value.is_finite():
+            print(messages.NOT_A_NUMBER.format(raw=raw.strip()))
+            continue
+        return value.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+
+
+def _fix_balance(root, src, lines, rows, today):
+    """Сверка остатка с банком: RECON при Д или открытая задача слоя D при Н."""
+    balance_dicts = []
+    for line in rows:
+        cells = confirm.fields(line)
+        balance_dicts.append(
+            {"balance": cells[9], "sign": cells[2], "amount": cells[6]}
+        )
+    current = dates.effective_balance(balance_dicts)
+    if current is None:
+        current = Decimal("0.00")
+    current = current.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+
+    bank = _ask_bank_amount()
+    if bank is None:
+        return 1
+    diff = bank - current
+
+    print(messages.RECON_COMPARE_CALC.format(calc=_money2(current)))
+    print(
+        messages.RECON_COMPARE_BANK.format(
+            bank=_money2(bank), diff=_money2(diff)
+        )
+    )
+    if diff != 0 and abs(diff) <= Decimal("15"):
+        print(messages.RECON_HINT_SMALL)
+    elif diff != 0:
+        print(messages.RECON_HINT_LARGE)
+
+    while True:
+        answer = input(messages.RECON_CONFIRM_PROMPT)
+        if cli.is_back(answer):
+            return 1
+        choice = cli.resolve_yes_no(answer)
+        if choice is None:
+            print(messages.YES_NO_BAD)
+            continue
+        break
+
+    if choice == "yes":
+        line = recon_line(
+            entry.next_id(rows, today), today.isoformat(), current, bank
+        )
+        rc = _publish(root, src, lines, rows, [line])
+        if rc == 0:
+            print(messages.RECON_DONE)
+        return rc
+    return record_open_balance_gap(root, src, lines, rows, current, bank)
+
+
+def record_open_balance_gap(root, src, lines, rows, current, bank):
+    """Ответ Н: дельта не пишется в журнал, открытая задача CASH MEDIUM в слой D."""
+    cur_s = current.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+    bank_s = Decimal(bank).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+    diff_s = bank_s - cur_s
+    record = {
+        "Opened": date.today().isoformat(),
+        "Event": f"bank-balance-rejected; computed={cur_s}; bank={bank_s}; difference={diff_s}",
+        "Class": "CASH",
+        "Severity": "MEDIUM",
+        "Status": "OPEN",
+        "Action": messages.RECON_GAP_ACTION,
+        "Due": "",
+        "Resolution": "",
+    }
+    new_lines = confirm.add_d_record(lines, record, notify=print)
+    storage.write_atomic(src, new_lines)
+    print(messages.RECON_GAP_ADDED)
+    return publication.publish(root)
+
+
 def run_fix(root):
-    """'исправь': reverse+new для ошибки суммы (§9.7, §17-20)."""
+    """'исправь': правка записи reverse+new или сверка остатка с банком (§9.7, §9.6)."""
     src, data = _load(root)
     if src is None:
         return 1
     lines, rows = data
     today = date.today()
 
-    rid = input(messages.CORRECT_ID_PROMPT).strip()
-    orig = find_row(rows, rid)
-    if orig is None:
-        print(messages.CORRECT_NOT_FOUND.format(rid=rid))
+    target = ask_fix_target()
+    if target is None:
         return 1
+    if target == "balance":
+        return _fix_balance(root, src, lines, rows, today)
+
+    orig = choose_fix_row(rows, today)
+    if orig is None:
+        return 1
+    rid = orig[0]
     if is_correction(orig):
         print(messages.CORRECT_IS_CORRECTION.format(rid=rid))
         return 1
-    if orig[3] == "INFO":
+    if orig[3] in ("INFO", "RECLASS", "RECON"):
         print(messages.CORRECT_BAD_TYPE.format(typ=orig[3]))
         return 1
     if has_correction(rows, orig[0]):

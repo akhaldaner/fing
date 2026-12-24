@@ -309,7 +309,7 @@ class FixPeriodExtendedTest(unittest.TestCase):
         ), mock.patch.object(correct.cli, "choose", return_value=1), mock.patch.object(
             correct, "_fix_period", return_value=0
         ) as fix_mock, mock.patch(
-            "builtins.input", return_value="A-20261210-01"
+            "builtins.input", side_effect=["з", "A-20261210-01"]
         ), redirect_stdout(
             io.StringIO()
         ):
