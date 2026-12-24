@@ -371,14 +371,20 @@ def run(root):
     today = date.today()
 
     balance_rows = [
-        {"id": fields(r)[0], "date": fields(r)[1], "balance": fields(r)[9]}
+        {
+            "id": fields(r)[0],
+            "date": fields(r)[1],
+            "balance": fields(r)[9],
+            "sign": fields(r)[2],
+            "amount": fields(r)[6],
+        }
         for r in rows
     ]
     latest = dates.latest_balance_row(balance_rows)
     if latest is None:
         print(messages.JOURNAL_EMPTY)
         return 1
-    balance = latest["balance"]
+    balance = str(dates.effective_balance(balance_rows))
     last_date = date.fromisoformat(latest["date"])
     if last_date >= today:
         print(messages.NOTHING_TO_CONFIRM)

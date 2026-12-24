@@ -503,6 +503,7 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
                 "id": rid,
                 "signed": signed,
                 "balance": balance,
+                "ref": str(row.get("ref") or "").strip(),
             }
         )
 
@@ -600,9 +601,19 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
             "JOURNAL: нет ни одного подтвержденного Balance; цепочка остатков не проверена"
         )
     elif pending != 0:
-        warning(
-            f"JOURNAL: после последнего подтвержденного Balance есть непроведенные операции на {pending} ₽"
-        )
+        tail_items = []
+        for item in reversed(prepared):
+            if item["balance"] is not None:
+                break
+            tail_items.append(item)
+        if any(not item["ref"] for item in tail_items):
+            warning(
+                f"JOURNAL: после последнего подтвержденного Balance есть непроведенные операции на {pending} ₽"
+            )
+        else:
+            info(
+                f"JOURNAL: после последнего снимка остатка учтены исправления на {pending} ₽"
+            )
 
     return ids
 

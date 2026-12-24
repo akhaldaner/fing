@@ -3,7 +3,7 @@
 
 # FINANCIAL CONFIG
 
-Версия:  v11.4.2 (2026-10-24, canonical working master; emergency boundary audit, cash roll-forward, hardened output contract)
+Версия:  v11.5 (2026-12-24, canonical working master; truth of cash and bank balance, effective ReportedBalance)
 
 Роль ИИ:  Аудитор / Ментор / Финансовый директор.  
 Режим ответа:  Кратко, по делу. Развёрнутый доклад — только по запросу «доклад».  
@@ -283,7 +283,7 @@ PREPAID, FORECAST, INTRADAY, EMERG, GATE, OUTPUT, ARITH
 | ID | Термин | Каноническое определение |
 |---|---|---|
 | R-DEF-01 | LatestBalanceRow | Строка `JOURNAL` с максимальной `Date` среди строк с непустым `Balance`. При равенстве `Date` используется последняя внесённая строка / наибольший ID. |
-| R-DEF-02 | ReportedBalance | `LatestBalanceRow.Balance`. |
+| R-DEF-02 | ReportedBalance | Эффективный остаток на срез: значение `Balance` строки `LatestBalanceRow` плюс суммы со знаком всех следующих за ней по порядку записи строк `JOURNAL` с пустым `Balance` и `Sign` равным `+` или `-` (включая корректирующие пары `reverse+new`). Каждая новая непустая `Balance` задает новую точку отсчета и сбрасывает хвост; строки `RECLASS` и служебные строки с пустым `Sign` остаток не меняют. Сам `LatestBalanceRow.Balance` в файле не переписывается. |
 | R-DEF-03 | DataAsOfDate | `MODEL.DataAsOfDate`, если задан явно; иначе `LatestBalanceRow.Date`. |
 | R-DEF-04 | ForecastStartDay | `DataAsOfDate + 1` календарный день. |
 | R-DEF-05 | CommittedCash | `ReservedPremiumPocket + PlannedOneoffReserve + TargetedReserves`. |
@@ -1007,6 +1007,8 @@ PendingPremiumAccrual
 
 Каноническое определение: R-DEF-01, R-DEF-02, R-DEF-03.
 
+Правило ReportedBalance (согласование с R-DEF-02): прогноз и дашборд берут не сырое значение последнего снимка, а эффективный ReportedBalance с учетом сумм всех следующих корректирующих и денежных строк с пустым Balance. Пустой Balance у строк корректировок сохраняется (D-019, §9.7); значения пересчитываются вычислением и не вписываются в старые строки файла.
+
 Правило устаревания при корректировках задним числом:
 
 - Если в `JOURNAL` добавлена балансно-влияющая корректирующая запись с `Date < DataAsOfDate`, и при этом не предоставлен новый подтверждённый банковский остаток, то цепочка балансов считается потенциально рассинхронизированной.
@@ -1450,7 +1452,7 @@ ID | Area | Decision | Effect
 | A-... | DATE | + | REG | CAT_A | COMP_A | X | | | | | Ref=A-исходная | отмена ошибочной записи |
 | A-... | DATE | - | REG | CAT_A | COMP_A | Y | | | | | Ref=A-исходная | корректная запись |
 
-Нетто-эффект: `-Y`.
+Нетто-эффект: `-Y` в расходах; на эффективный `ReportedBalance` эта пара влияет сразу через сумму своих знаков после последнего снимка `Balance` (см. R-DEF-02), хотя колонка `Balance` у строк пары остается пустой.Спецификация: [FING_CORE.md](FING_CORE.md) v11.5 (с 24.12 меняется пакетами по решению D-081; абсолютная заморозка D-001 отменена).
 
 Ошибка только категории, без изменения кассы:  
 Используется `RECLASS`.  

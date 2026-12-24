@@ -20,6 +20,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import cli
 import confirm
 import consumption
+import dates
 import debt
 import messages
 import publication
@@ -212,22 +213,15 @@ def next_id(rows, today):
 
 
 def last_balance(rows):
-    """Эффективный остаток журнала (строка).
-
-    Не просто последний непустой Balance: корректировки §9.7 (reverse+new)
-    идут с пустым балансом (D-019 (всегда с пустым Balance)), но меняют траекторию - их суммы
-    доначисляются к последнему якорю. Пустая строка = якоря не было.
-    """
-    balance = None
+    """Эффективный остаток журнала строкой через dates.effective_balance."""
+    journal_dicts = []
     for r in rows:
         cells = confirm.fields(r)
-        b = cells[9]
-        if b:
-            balance = Decimal(b)
-        elif balance is not None and cells[2] in {"+", "-"}:
-            amount = Decimal(cells[6])
-            balance = balance + amount if cells[2] == "+" else balance - amount
-    return "" if balance is None else str(balance)
+        journal_dicts.append(
+            {"balance": cells[9], "sign": cells[2], "amount": cells[6]}
+        )
+    value = dates.effective_balance(journal_dicts)
+    return "" if value is None else str(value)
 
 
 TYPE_ALIASES = {

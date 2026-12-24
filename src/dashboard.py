@@ -231,7 +231,8 @@ def gather(model, journal, calendar_rows, credits_rows, open_d):
     as_of = dates.data_as_of_date(model, journal)
     start = dates.forecast_start_day(as_of)
     balance_row = dates.latest_balance_row(journal)
-    reported = balance_row["balance"]
+    effective = dates.effective_balance(journal)
+    reported = str(effective) if effective is not None else balance_row["balance"]
 
     events = forecast.active_events(calendar_rows)
     by_date = forecast.group_by_date(events)

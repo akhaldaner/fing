@@ -2,6 +2,7 @@
 
 import calendar
 from collections import namedtuple
+from decimal import Decimal
 from datetime import date, timedelta
 
 
@@ -20,6 +21,29 @@ def latest_balance_row(journal_rows):
         if last is None or row_date >= last["date"]:
             last = {"id": row["id"], "date": row_date, "balance": balance}
     return last
+
+
+def effective_balance(journal_rows):
+    """R-DEF-02: эффективный остаток на срез (последний снимок Balance плюс хвост).
+
+    Строка с заполненным balance задает новую точку отсчета. Строки с пустым
+    balance и знаком + или - прибавляются или вычитаются из нее по порядку
+    записи (так учитываются пары корректировок с пустым Balance). Возвращает
+    Decimal или None, если снимка остатка еще не было.
+    """
+    balance = None
+    for row in journal_rows:
+        raw_balance = (row.get("balance") or "").strip()
+        if raw_balance:
+            balance = Decimal(raw_balance)
+            continue
+        sign = (row.get("sign") or "").strip()
+        if balance is not None and sign in ("+", "-"):
+            raw_amount = (row.get("amount") or "").strip()
+            if raw_amount:
+                amount = Decimal(raw_amount)
+                balance = balance + amount if sign == "+" else balance - amount
+    return balance
 
 
 def data_as_of_date(model, journal_rows):

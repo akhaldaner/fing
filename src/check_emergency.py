@@ -31,6 +31,7 @@ with (DATA / "credits.csv").open(encoding="utf-8") as f:
 as_of = dates.data_as_of_date(model, journal)
 start = dates.forecast_start_day(as_of)
 balance_row = dates.latest_balance_row(journal)
+balance_row = dict(balance_row, balance=str(dates.effective_balance(journal)))
 
 # H_forecast по R-DEF-12/13 - общий расчет с дашбордом (dates.horizon)
 events = forecast.active_events(calendar_rows)
