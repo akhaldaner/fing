@@ -732,10 +732,11 @@ PUBLISH_OK = "Прогноз пересчитан: проверки арифме
 ENVELOPE_TITLE = "Деньги до ближайшего дохода [{income_name} {date}, через {n} {day_word}]:"
 ENVELOPE_TITLE_NO_INCOME = "Деньги до ближайшего дохода [доход в календаре не указан, через {n} {day_word}]:"
 ENVELOPE_MANDATORY = "На обязательные платежи"
-ENVELOPE_LIVING = "На жизнь по норме"
+ENVELOPE_LIVING = "На жизнь по норме до дохода"
 ENVELOPE_NEEDED = "Нужно всего"
 ENVELOPE_ACCOUNT = "На счету"
 ENVELOPE_LEFT = "Остается"
+ENVELOPE_SURPLUS = "Сверх конвертов и подушки"
 ENVELOPE_SHORT = "Не хватает"
 PILLOW_BLOCK_TITLE = "Подушка безопасности:"
 PILLOW_TARGET_LABEL = "Цель"
@@ -793,10 +794,11 @@ PILLOW_GAP_NO_LIFE = (
     "Даже без трат на жизнь подушка не сформируется - нужен "
     "дополнительный доход или пересмотр обязательств."
 )
+MONTH_FORECAST_TITLE = "Прогноз по месяцам"
 MONTH_RESULT = "Итог {month} [{start} - {end}]:"
 MONTH_CLOSING_LINE = "Останется на счете: {amount} ₽"
 MONTH_FLOOR_LINE = "Целевая подушка безопасности: {amount} ₽"
-MONTH_OVER_LINE = "Сверх подушки безопасности: {amount} ₽"
+MONTH_OVER_LINE = "Сверх подушки на конец месяца: {amount} ₽"
 NEXT_REGULAR_R = "Регулярные платежи в месяц"
 
 # --- Г.1.7: команда 'обнови' (bank true-up, D-043 (ритуал обнови)) ---

@@ -5,6 +5,9 @@ quick_dashboard() - быстрый дашборд §14.1, выводится п�
 Все строки - из messages.py; деньги - Decimal, округление только на выводе.
 """
 
+import re
+import shutil
+import textwrap
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR, ROUND_HALF_UP
 import confirm
@@ -32,6 +35,30 @@ def fmt(value):
     Чистое представление: не считает, только показывает. Контракт:
     вызывается только как fmt(money(x)) - округление делает money()."""
     return f"{value:,.2f}".replace(",", " ")
+
+
+def _terminal_width():
+    """Ширина вывода: потолок 88, подстройка под окно терминала, минимум 40."""
+    return max(40, min(88, shutil.get_terminal_size(fallback=(88, 24)).columns))
+
+
+def wrap_words(text, width=88, indent="  "):
+    """Перенос по словам без разрыва скобок, сумм тысяч, знака валюты и дефисов."""
+    sentinel = chr(0)
+    protected = re.sub(r"\[[^\]]*\]", lambda m: m.group(0).replace(" ", sentinel), text)
+    protected = re.sub(r"(?<=\d) (?=\d)", lambda _: sentinel, protected)
+    protected = re.sub(r"(?<=\d) (?=₽)", lambda _: sentinel, protected)
+    return [
+        line.replace(sentinel, " ")
+        for line in textwrap.wrap(
+            protected,
+            width=width,
+            initial_indent=indent,
+            subsequent_indent=indent,
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+    ]
 
 
 def fmt_int(value):
@@ -578,40 +605,43 @@ def resolve_prepay_view(ctx, model):
     }
 
 
-def print_prepay_block(ctx, model, view=None):
-    """Печать счетчика и плана внесения по утвержденному шаблону."""
+def print_prepay_block(ctx, model, view=None, width=None):
+    """Печать счетчика и плана внесения с переносом строк по ширине."""
+    w = width if width is not None else _terminal_width()
     view = view if view is not None else resolve_prepay_view(ctx, model)
     if view["counter"] <= 0 or not view["steps"]:
-        print(messages.PREPAY_UNAVAILABLE_LINE)
+        for line in wrap_words(messages.PREPAY_UNAVAILABLE_LINE, width=w, indent="  "):
+            print(line)
         return view
-    print(
-        messages.PREPAY_AVAILABLE_LINE.format(
-            amount=fmt(money(view["counter"]))
-        )
-    )
-    print(messages.PREPAY_DATE_LINE.format(date=view["target_date_text"]))
-    print(messages.PREPAY_PLAN_HEADER)
+    available = messages.PREPAY_AVAILABLE_LINE.format(amount=fmt(money(view["counter"])))
+    for line in wrap_words(available, width=w, indent="  "):
+        print(line)
+    date_line = messages.PREPAY_DATE_LINE.format(date=view["target_date_text"])
+    for line in wrap_words(date_line, width=w, indent="  "):
+        print(line)
+    for line in wrap_words(messages.PREPAY_PLAN_HEADER, width=w, indent="  "):
+        print(line)
     for idx, step in enumerate(view["steps"], 1):
         tag = (
             messages.PREPAY_TAG_FULL
             if step["full_close"]
             else messages.PREPAY_TAG_PARTIAL
         )
-        print(
-            messages.PREPAY_PLAN_STEP.format(
-                n=idx,
-                name=step["name"],
-                body=fmt(money(step["body"])),
-                amount=fmt(money(step["amount"])),
-                tag=tag,
-            )
-        )
-    print(
-        messages.PREPAY_PLAN_FOOTER.format(
-            worst_date=view["worst_date_text"],
-            target=fmt(money(view["target"])),
-        )
+        step_text = messages.PREPAY_PLAN_STEP.format(
+            n=idx,
+            name=step["name"],
+            body=fmt(money(step["body"])),
+            amount=fmt(money(step["amount"])),
+            tag=tag,
+        ).lstrip()
+        for line in wrap_words(step_text, width=w, indent="    "):
+            print(line)
+    footer = messages.PREPAY_PLAN_FOOTER.format(
+        worst_date=view["worst_date_text"],
+        target=fmt(money(view["target"])),
     )
+    for line in wrap_words(footer, width=w, indent="  "):
+        print(line)
     return view
 
 
@@ -668,9 +698,7 @@ def print_envelope_block(ctx, model, plan, prepay_day=None):
         (messages.ENVELOPE_NEEDED, split["needed"]),
         (messages.ENVELOPE_ACCOUNT, ctx["available"]),
     ]
-    if split["left"] >= 0:
-        rows.append((messages.ENVELOPE_LEFT, split["left"]))
-    else:
+    if split["left"] < 0:
         rows.append((messages.ENVELOPE_SHORT, -split["left"]))
     for label, amount in rows:
         print(f"  {label:32s} {fmt(money(amount))} ₽")
@@ -694,6 +722,7 @@ def print_envelope_block(ctx, model, plan, prepay_day=None):
         else messages.PILLOW_STATUS_NOT_FORMED
     )
     print(f"  {messages.PILLOW_STATUS_LABEL:32s} {status}")
+    print(f"  {messages.ENVELOPE_SURPLUS:32s} {fmt(money(view['counter']))} ₽")
 
 
 def monthly_rollout(worksheet, target_floor):
@@ -743,43 +772,36 @@ def monthly_rollout(worksheet, target_floor):
     return result
 
 
-def print_month_gap(ctx, m, days_in_month, days_left, norm_total):
-    """Разрыв до целевой подушки месяца - под цифрами блока, без
-    повторения остатка и цели (условность 7.3.1). Для последующих
-    месяцев days_left - весь месяц: запас месяца делится на его дни."""
-    floor = ctx["target_floor"]
-    gap = floor - m["closing"]
-    fact = messages.PILLOW_GAP_FACT.format(gap=fmt_int_round(gap))
-    print(f"    {fact}")
-    headroom = m["closing"] + m["living"] - floor
+def print_month_gap(ctx, m, days_in_month, days_left, norm_total, width=None):
+    """Разрыв до единой цели подушки месяца и дневной лимит с переносом строк."""
+    w = width if width is not None else _terminal_width()
+    target = Decimal(str(ctx["pillow_target"]))
+    gap = target - m["closing"]
+    texts = [messages.PILLOW_GAP_FACT.format(gap=fmt(money(gap)))]
+    headroom = m["closing"] + m["living"] - target
     if headroom <= 0:
-        print(f"    {messages.PILLOW_GAP_NO_LIFE}")
-        return
-    per_day_raw = headroom / days_left if days_left > 0 else Decimal("0")
-    tighten = messages.PILLOW_GAP_TIGHTEN.format(per_day=fmt_int_round(per_day_raw))
-    print(f"    {tighten}")
-    norm_day_raw = norm_total / days_in_month
-    if days_left <= 0 or per_day_raw * 2 < norm_day_raw:
-        print(f"    {messages.PILLOW_GAP_STRUCTURAL}")
+        texts.append(messages.PILLOW_GAP_NO_LIFE)
+    else:
+        per_day_raw = headroom / days_left if days_left > 0 else Decimal("0")
+        texts.append(messages.PILLOW_GAP_TIGHTEN.format(per_day=fmt(money(per_day_raw))))
+        norm_day_raw = norm_total / days_in_month
+        if days_left <= 0 or per_day_raw * 2 < norm_day_raw:
+            texts.append(messages.PILLOW_GAP_STRUCTURAL)
+    for text in texts:
+        for line in wrap_words(text, width=w, indent="    "):
+            print(line)
 
 
-def print_next_section(ctx):
-    """Б.9: итоги месяцев - часть домена 'Бюджет в этом месяце'.
-
-    Блок месяца: период в заголовке, остаток, целевая подушка, сверх
-    подушки. Разрыв до цели - под цифрами каждого месяца с разрывом;
-    в последующих месяцах запас делится на все дни месяца.
-    Промежуточные агрегаты (доходы, обязательства, жизнь) не печатаются:
-    они остаются в расчете сигнала."""
-    print()
-    print(messages.NEXT_NOTE)
+def print_next_section(ctx, width=None):
+    """Прогноз по месяцам от единой цели подушки с пояснением в конце."""
+    w = width if width is not None else _terminal_width()
     as_of = ctx["as_of"]
-    key = (as_of.year, as_of.month)
+    target = Decimal(str(ctx["pillow_target"]))
     days_in_month = consumption.days_in_month(as_of)
     days_left = days_in_month - as_of.day
     norm_total = ctx["month_norm_total"]
     first = date.fromisoformat(ctx["worksheet"][0]["date"])
-    for m in monthly_rollout(ctx["worksheet"], ctx["target_floor"]):
+    for m in monthly_rollout(ctx["worksheet"], target):
         if m["truncated"]:
             end = messages.MONTH_TRUNCATED.format(day=f"{m['last_day']:%d.%m.}")
         else:
@@ -793,23 +815,29 @@ def print_next_section(ctx):
             start=f"{start:%d.%m.}",
             end=end,
         )
-        print(f"  {title}")
+        for line in wrap_words(title, width=w, indent="  "):
+            print(line)
         closing = messages.MONTH_CLOSING_LINE.format(amount=fmt(money(m["closing"])))
-        print(f"    {closing}")
-        floor = messages.MONTH_FLOOR_LINE.format(
-            amount=fmt_int_round(ctx["target_floor"])
-        )
-        print(f"    {floor}")
-        if m["over"] > 0:
-            over = messages.MONTH_OVER_LINE.format(amount=fmt(money(m["over"])))
-            print(f"    {over}")
-        if not ctx["horizon"].incomplete and m["closing"] < ctx["target_floor"]:
-            if (m["year"], m["month"]) == key:
-                m_days, m_left = days_in_month, days_left
-            else:
-                m_days = consumption.days_in_month(date(m["year"], m["month"], 1))
-                m_left = m_days
-            print_month_gap(ctx, m, m_days, m_left, norm_total)
+        for line in wrap_words(closing, width=w, indent="    "):
+            print(line)
+        if m["closing"] >= target:
+            over = messages.MONTH_OVER_LINE.format(amount=fmt(money(m["closing"] - target)))
+            for line in wrap_words(over, width=w, indent="    "):
+                print(line)
+        else:
+            floor = messages.MONTH_FLOOR_LINE.format(amount=fmt(money(target)))
+            for line in wrap_words(floor, width=w, indent="    "):
+                print(line)
+            if not ctx["horizon"].incomplete:
+                if m["year"] == as_of.year and m["month"] == as_of.month:
+                    m_days, m_left = days_in_month, days_left
+                else:
+                    m_days = consumption.days_in_month(date(m["year"], m["month"], 1))
+                    m_left = m_days
+                print_month_gap(ctx, m, m_days, m_left, norm_total, width=w)
+    note = f"[{messages.NEXT_NOTE}]"
+    for line in wrap_words(note, width=w, indent="    "):
+        print(line)
 
 
 def even_daily_cap(caps, start_day, income_date):
@@ -893,20 +921,23 @@ def print_emergency_instructions(ctx):
     print(messages.EMERGENCY_MODE_NOTE)
 
 
-def print_debt_block(ctx, model, gate, max_prepay=None):
-    """Долговой блок: заморозка по гейту, иначе счетчик и план внесения.
-
-    max_prepay оставлен параметром по умолчанию для старых вызовов."""
+def print_debt_block(ctx, model, gate, max_prepay=None, width=None):
+    """Долговой блок: заморозка по гейту, иначе счетчик и план внесения."""
+    w = width if width is not None else _terminal_width()
     if not ctx.get("has_debts"):
         return
+    print()
     if gate == "HG-05":
-        print(messages.PREPAY_FROZEN_LINE)
+        for line in wrap_words(messages.PREPAY_FROZEN_LINE, width=w, indent="  "):
+            print(line)
         return
     if gate is not None:
         advice = blocker_advice(gate, ctx["h_emergency"], ctx["horizon"], ctx["open_d"])
-        print(messages.PREPAY_FROZEN_REASON.format(reason=advice))
+        frozen = messages.PREPAY_FROZEN_REASON.format(reason=advice)
+        for line in wrap_words(frozen, width=w, indent="  "):
+            print(line)
         return
-    print_prepay_block(ctx, model)
+    print_prepay_block(ctx, model, width=w)
 
 
 def print_footer(ctx):
@@ -989,9 +1020,8 @@ def prepaid_inventory_now(prepaid_items, start_day):
 def full_report(ctx, model, problems=None):
     """Полный дашборд §14.2 - доклад (Б.9).
 
-    Структура: конверты и предупреждения (тот же слой, что в прогнозе),
-    жизнь текущего месяца, 'Что дальше' - помесячная раскладка до конца
-    прогноза, долги, проблемы, футер (нормы дня, бонус)."""
+    Структура: конверты, подушка и предупреждения, прогноз по месяцам,
+    долги, проблемы, футер (норма дня, бонус)."""
     gate = first_failed_gate(
         model, ctx["em_active"], ctx["horizon"].incomplete, ctx["open_d"]
     )
@@ -1002,7 +1032,6 @@ def full_report(ctx, model, problems=None):
         ctx["start"],
         ctx["income_date"],
     )
-    prepaid_now = prepaid_inventory_now(ctx["prepaid_items"], ctx["start"])
 
     print(f"\n=== {messages.REPORT_TITLE.format(date=f'{ctx['as_of']:%d.%m.%Y}')} ===")
     print_envelope_block(ctx, model, plan)
@@ -1012,41 +1041,7 @@ def full_report(ctx, model, problems=None):
         print_emergency_instructions(ctx)
     print_overdue_risks(ctx["overdue_risks"])
 
-    print(f"\n=== {messages.SECTION_LIVING_NOW} ===")
-    key = (ctx["as_of"].year, ctx["as_of"].month)
-    norm_total = ctx["month_norm_total"]
-    pace = norm_pace(ctx["spent_mtd"], norm_total, ctx["as_of"])
-    if pace is not None:
-        spent_pct, elapsed_pct = pace
-        scale = messages.NORM_PACE.format(spent=spent_pct, elapsed=elapsed_pct)
-        print(f"  {scale}")
-        if spent_pct > elapsed_pct:
-            print(f"  {messages.PACE_OVER}")
-    if norm_total > 0:
-        norm_line = messages.NORM_MONTH_LINE.format(
-            month=messages.MONTHS_GEN[key[1]],
-            amount=fmt_int_round(norm_total),
-            n=ctx["full_months"],
-            months=_months_word(ctx["full_months"]),
-        )
-        print(f"  {norm_line}")
-    spent_line = messages.SPENT_LINE.format(amount=fmt_int_round(ctx["spent_mtd"]))
-    print(f"  {spent_line}")
-    remaining = messages.REMAINING_LINE.format(
-        amount=fmt_int_round(ctx["total_left"]),
-        prepaid=fmt_int_round(prepaid_now),
-    )
-    print(f"  {remaining}")
-
-    if ctx["em_active"] and ctx["sim"]["passed"]:
-        daily = even_daily_cap(ctx["caps"], ctx["start"], ctx["income_date"])
-        if daily > 0:
-            limit_line = messages.EMERGENCY_LIMIT_LINE.format(
-                amount=fmt_int(daily),
-                date=f"{ctx['income_date']:%d.%m.%Y}",
-            )
-            print(f"  {limit_line}")
-
+    print(f"\n=== {messages.MONTH_FORECAST_TITLE} ===")
     print_next_section(ctx)
 
     if ctx["has_debts"]:

@@ -3,7 +3,7 @@
 
 # FINANCIAL CONFIG
 
-Версия:  v11.7 (2026-12-24, canonical working master; unified PillowTarget and bank-fact prepayment plan)
+Версия:  v11.8 (2026-12-24, canonical working master; real-cash report view, PillowTarget month blocks and word wrap)
 
 Роль ИИ:  Аудитор / Ментор / Финансовый директор.  
 Режим ответа:  Кратко, по делу. Развёрнутый доклад — только по запросу «доклад».  
@@ -296,7 +296,7 @@ PREPAID, FORECAST, INTRADAY, EMERG, GATE, OUTPUT, ARITH
 | R-DEF-13 | H_forecast | `min(H_required, последняя CONFIRMED/PLANNED дата календаря)`. |
 | R-DEF-14 | prepaid_drawdown[c,t] | Дневная амортизация подтверждённого prepaid по компоненту `c` в день `t`. Используется только в `living_need`. |
 | R-DEF-15 | remaining_value | Остаточная стоимость активного подтверждённого `STOCK` / `RARE-consumable` от `ForecastStartDay` до конца покрытия, равная сумме будущих `prepaid_drawdown`. Для `RARE-service` и provisional = 0 в официальном прогнозе. |
-| R-DEF-16 | PrepaidInventory_now | Сумма `remaining_value` по всем активным подтверждённым `STOCK` / `RARE`. Используется только справочно в дашборде, не в `living_need`. |
+| R-DEF-16 | PrepaidInventory_now | Сумма `remaining_value` по всем активным подтверждённым `STOCK` / `RARE`. Используется только справочно, в `living_need` не подставляется; в докладе отдельной строкой не выводится. |
 | R-DEF-17 | cash_open[t] | `cash_close[t-1]`, для первого дня горизонта = `AvailableCash`. |
 | R-DEF-18 | cash_after_early_income[t] | `cash_open[t] + доходы с income_timing=EARLY_CONFIRMED`. |
 | R-DEF-19 | cash_after_scheduled[t] | `cash_after_early_income[t] − scheduled obligations без pay_after_income − planned ONEOFF с Lifecycle CONFIRMED/PLANNED`. |
@@ -2689,6 +2689,8 @@ H_emergency = DD.MM.YYYY; boundary audit: FAIL; solvency proof: FAIL
 
 ### 14.2. Полный дашборд — по запросу «доклад»
 
+Правило ширины и переноса строк доклада: потолок ширины 88 знаков с подстройкой под реальную ширину окна терминала (`shutil.get_terminal_size` с запасным значением `(88, 24)`), минимальный предел 40. Перенос по словам через стандартный `textwrap` (`break_long_words=False`, `break_on_hyphens=False`) без разрыва содержимого квадратных скобок `[...]`, пробелов тысяч внутри сумм и пробела перед знаком `₽`. Строки счетчика, даты, заморозки и футера гарантии выводятся с отступом 2 пробела, шаги плана - с отступом 4 пробела; строки конвертов и блока подушки с колонкой подписи 32 знака и строки футера нормы дня не переносятся. Промежуточная строка `Остается` в блоке конвертов не выводится.
+
 #### Деньги
 
 | Что это | Значение |
@@ -2699,18 +2701,17 @@ H_emergency = DD.MM.YYYY; boundary audit: FAIL; solvency proof: FAIL
 | Свободные деньги | AvailableCash |
 | Бонусный счёт, справочно | последнее зафиксированное Cashback и дата |
 
-#### Расходы на жизнь
+#### Прогноз по месяцам
+
+Секция с заголовком `=== Прогноз по месяцам ===` вместо бывшей секции нормативного бюджета. Проценты темпа расхода относительно `L_norm`, суммы `SpentConsumptionMTD`, `RemainingNorm` и `PrepaidInventory_now` в докладе отдельными строками не выводятся; расчет ядра от этого не меняется. Аварийный лимит выводится один раз строкой блока аварийного режима и повторно в этой секции не дублируется.
 
 | Что это | Значение |
 |---|---|
-| Средний расход на жизнь за месяц | L_norm |
-| Статус нормы | low-confidence / calibrated |
-| Полных месяцев | FullMonthsCount |
-| Норма дня базовая | daily_norm_base |
-| Норма дня с запасом | daily_norm_safe |
-| Потрачено на жизнь в этом месяце | SpentConsumptionMTD |
-| Осталось по норме до конца месяца | RemainingNorm |
-| Закуплено впрок, подтверждённое | PrepaidInventory_now без provisional |
+| Заголовок месяца | `Итог {месяц} [{начало} - {конец}]:` (для обрезанного горизонта месяца с меткой конца прогноза) |
+| Остаток на конец месяца | `Останется на счете: {amount} ₽` - `cash_close` последнего дня месяца в горизонте |
+| Сверх подушки на конец месяца | `Сверх подушки на конец месяца: {amount} ₽` при `closing >= PillowTarget` (разница `closing - PillowTarget`); строка самой цели в этом случае не выводится |
+| Цель при недостатке на конец месяца | при `closing < PillowTarget` выводится `Целевая подушка безопасности: {target} ₽` с копейками; при полном горизонте календаря ниже выводятся `До цели не хватает {gap} ₽.` и советы `print_month_gap` с суммами и дневным лимитом с копейками от `PillowTarget` (для последующих месяцев запас делится на все дни месяца) |
+| Пояснение учтенных доходов | последняя строка всего помесячного блока в квадратных скобках: `[Учтены доходы 'планируется' и 'подтверждаю'; 'ориентировочно' - нет.]` |
 
 #### Подушка безопасности
 
@@ -2719,6 +2720,7 @@ H_emergency = DD.MM.YYYY; boundary audit: FAIL; solvency proof: FAIL
 | Подушка накопительная | Current_Floor |
 | Цель подушки безопасности | PillowTarget |
 | Статус подушки безопасности | сформирована / не сформирована |
+| Сверх конвертов и подушки | счетчик сверх `PillowTarget` по худшему `day_min` (`view["counter"]`), включая значение 0.00 при недостатке |
 
 #### Прогноз
 
@@ -2771,9 +2773,6 @@ H_emergency = DD.MM.YYYY; boundary audit: FAIL; solvency proof: FAIL
 | L_norm | Средний расход на жизнь за месяц |
 | daily_norm_base | Норма дня базовая |
 | daily_norm_safe | Норма дня с запасом |
-| SpentConsumptionMTD | Потрачено на жизнь в этом месяце |
-| RemainingNorm | Осталось по норме до конца месяца |
-| PrepaidInventory_now | Закуплено впрок, остаток |
 | Current_Floor | Подушка накопительная |
 | PillowTarget | Цель подушки безопасности |
 | PillowStatus | Статус подушки безопасности |
@@ -2784,7 +2783,7 @@ H_emergency = DD.MM.YYYY; boundary audit: FAIL; solvency proof: FAIL
 | residual_worst | Арифметическая сходимость worst |
 | DebtFreshness | Данные о долгах: Свежие / Устарели / Не требуется |
 | P1_Status | Можно ли гасить досрочно |
-| MaxPrepayPossible | Сколько максимум можно досрочно |
+| MaxPrepayPossible | Доступно для досрочного погашения долга сверх подушки безопасности / Сверх конвертов и подушки |
 | Cashback | Бонусный счёт, справочно |
 | Open HIGH in Layer D | Открытые проблемы, высокий приоритет |
 | emergency_solvency_proof | Подтверждение solvency аварийных лимитов |

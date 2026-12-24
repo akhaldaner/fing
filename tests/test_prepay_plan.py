@@ -167,6 +167,13 @@ class PureCalcTest(unittest.TestCase):
 class BlockRenderTest(unittest.TestCase):
     """Текст дашборда: заголовок дохода, подушка, план, очередь столбиком."""
 
+    def setUp(self):
+        p = mock.patch("shutil.get_terminal_size",
+            return_value=SimpleNamespace(columns=88),
+        )
+        p.start()
+        self.addCleanup(p.stop)
+
     def _model(self):
         return {
             "pil_critical": "0",
@@ -285,7 +292,7 @@ class BlockRenderTest(unittest.TestCase):
         self.assertIn(
             "После внесения этой суммы в день с минимальной кассой [13.01.2027] "
             "подушка безопасности не опускается ниже целевой [60 000.00 ₽].",
-            out,
+            " ".join(out.split()),
         )
         self.assertNotIn("досрочк", out.lower())
         self.assertNotIn("→", out)
@@ -373,6 +380,11 @@ class RunPrepayFlowTest(unittest.TestCase):
         (self.root / "data").mkdir()
         self.src = self.root / "data" / "user_data.md"
         self.lines = JOURNAL + CREDITS + MODEL_SECTION
+        p = mock.patch("shutil.get_terminal_size",
+            return_value=SimpleNamespace(columns=88),
+        )
+        p.start()
+        self.addCleanup(p.stop)
         self.model = {
             "debt_freshness": "FRESH",
             "balance_scope": "CONFIRMED",
@@ -554,3 +566,61 @@ class RunPrepayFlowTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WrapWordsTest(unittest.TestCase):
+    """Перенос по словам: ширина с отступом, целые скобки и суммы, без меток."""
+
+    def test_respects_width_including_indent(self):
+        text = (
+            "После внесения этой суммы в день с минимальной кассой подушка "
+            "безопасности не опускается ниже целевой суммы"
+        )
+        lines = dashboard.wrap_words(text, width=50, indent="  ")
+        self.assertGreater(len(lines), 1)
+        for line in lines:
+            self.assertTrue(line.startswith("  "))
+            self.assertLessEqual(len(line), 50)
+        self.assertEqual(" ".join(" ".join(lines).split()), text)
+
+    def test_keeps_brackets_and_thousands_intact_without_sentinel(self):
+        text = (
+            "Целевая подушка [62 598.79 ₽] в день [13.01.2027] и сумма 62 598.79 "
+            "не должны разрываться при переносе строки на узком экране"
+        )
+        lines = dashboard.wrap_words(text, width=44, indent="  ")
+        joined = "\n".join(lines)
+        self.assertEqual(sum("[62 598.79 ₽]" in line for line in lines), 1)
+        self.assertEqual(sum("[13.01.2027]" in line for line in lines), 1)
+        self.assertIn("62 598.79", joined)
+        self.assertFalse(any(line.rstrip().endswith("62") for line in lines))
+        self.assertFalse(any(line.strip().startswith("598.79") for line in lines))
+        self.assertNotIn(chr(0), joined)
+
+    def test_no_long_word_or_hyphen_split(self):
+        long_token = "сверхдлинный-термин-проверки-переноса"
+        text = f"начало {long_token} конец и длинное_слово_без_дефисов_которое_не_рубится"
+        lines = dashboard.wrap_words(text, width=34, indent="  ")
+        self.assertEqual(sum(long_token in line for line in lines), 1)
+        joined = " ".join(lines)
+        self.assertIn(long_token, joined)
+        self.assertFalse(any(line.rstrip().endswith("проверки-") for line in lines))
+
+    def test_prepay_block_lines_fit_explicit_narrow_width(self):
+        helper = BlockRenderTest("test_print_prepay_block_positive_partial_and_footer")
+        ctx = helper._ctx()
+        model = helper._model()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            dashboard.print_prepay_block(ctx, model, width=70)
+        out = buf.getvalue()
+        lines = out.splitlines()
+        self.assertTrue(lines)
+        for line in lines:
+            self.assertLessEqual(len(line), 70, line)
+        self.assertFalse(any(line.strip().startswith("₽") for line in lines))
+        self.assertIn(
+            "После внесения этой суммы в день с минимальной кассой [13.01.2027] "
+            "подушка безопасности не опускается ниже целевой [60 000.00 ₽].",
+            " ".join(out.split()),
+        )
