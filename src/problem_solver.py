@@ -389,7 +389,13 @@ def _current_cash(rows):
 def _run_cash_dialog(root, context):
     while True:
         options = [((key,), label, key) for key, label in cash_options(context)]
-        print(messages.SOLVER_CAUSE_MENU_TITLE)
+        print(
+            messages.SOLVER_CAUSE_MENU_TITLE.format(
+                calc=_money2(context["current"]),
+                bank=_money2(context["bank"]),
+                diff=_money2(context["diff"]),
+            )
+        )
         key = cli.choose(options, exit_label=messages.MENU_BACK)
         if key is None:
             return 1
