@@ -282,15 +282,25 @@ class OpenLayerCreationLiveTest(unittest.TestCase):
             src = root / "data" / "user_data.md"
             src.write_text(text, encoding="utf-8")
             out = io.StringIO()
-            with mock.patch("builtins.input", return_value="1040.00"), mock.patch(
+            with mock.patch(
+                "builtins.input",
+                side_effect=["1040.00", "н", "да"],
+            ), mock.patch(
                 "confirm._publish", return_value=0
+            ), mock.patch(
+                "publication.publish", return_value=0
             ), contextlib.redirect_stdout(out):
                 code = confirm.run(root)
             self.assertEqual(code, 0)
             result = src.read_text(encoding="utf-8")
             self.assertIn("### 4.2", result)
-            self.assertIn("cash-check", result)
             self.assertIn("Создан раздел", out.getvalue())
+            records = confirm.open_d_records(result.splitlines())
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["Class"], "CASH")
+            self.assertEqual(records[0]["Severity"], "MEDIUM")
+            self.assertIn("Проблемы", records[0]["Action"])
+            self.assertEqual(len(confirm.journal_rows(result.splitlines())), 2)
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ import confirm  # noqa: E402
 import correct  # noqa: E402
 import entry  # noqa: E402
 import messages  # noqa: E402
+import problem_solver  # noqa: E402
 import validate  # noqa: E402
 
 
@@ -275,62 +276,114 @@ class RunFixBalanceFlowTest(unittest.TestCase):
 
     def test_accept_bank_positive_delta_writes_recon(self):
         rows = self._rows_with_tail()
-        out = io.StringIO()
-        with mock.patch.object(
-            correct, "_load", return_value=(MagicMock(), (rows, rows))
-        ), mock.patch.object(correct, "_publish", return_value=0) as pub, mock.patch(
-            "builtins.input", side_effect=["о", "2802.78", "д"]
-        ), redirect_stdout(
-            out
-        ):
-            code = correct.run_fix(ROOT)
-        self.assertEqual(code, 0)
-        self.assertTrue(pub.called)
-        new_lines = pub.call_args[0][4]
-        self.assertEqual(len(new_lines), 1)
-        cells = confirm.fields(new_lines[0])
-        self.assertEqual(cells[3], "RECON")
-        self.assertEqual(cells[2], "+")
-        self.assertEqual(cells[6], "4.00")
-        self.assertEqual(cells[9], "2802.78")
-        self.assertIn("2 798.78", out.getvalue())
-        self.assertIn(messages.RECON_HINT_SMALL, out.getvalue())
+        plan_box = {}
 
-    def test_accept_bank_negative_delta_and_zero_pad(self):
-        rows = self._rows_with_tail()
-        out = io.StringIO()
-        with mock.patch.object(
-            correct, "_load", return_value=(MagicMock(), (rows, rows))
-        ), mock.patch.object(correct, "_publish", return_value=0) as pub, mock.patch(
-            "builtins.input", side_effect=["2", "2600", "да"]
-        ), redirect_stdout(
-            out
-        ):
-            code = correct.run_fix(ROOT)
-        self.assertEqual(code, 0)
-        cells = confirm.fields(pub.call_args[0][4][0])
-        self.assertEqual(cells[2], "-")
-        self.assertEqual(cells[6], "198.78")
-        self.assertEqual(cells[9], "2600.00")
-        self.assertIn(messages.RECON_HINT_LARGE, out.getvalue())
+        def capture(root, plan):
+            plan_box["plan"] = plan
+            return 0
 
-    def test_decline_acceptance_records_problem_without_changing_cash(self):
-        rows = self._rows_with_tail()
         with mock.patch.object(
             correct, "_load", return_value=(MagicMock(), (rows, rows))
         ), mock.patch.object(
-            correct, "_publish", return_value=0
-        ) as pub, mock.patch.object(
-            correct, "record_open_balance_gap", return_value=0, create=True
-        ) as gap_mock, mock.patch(
-            "builtins.input", side_effect=["о", "3000", "н"]
+            correct, "ask_fix_target", return_value="balance"
+        ), mock.patch.object(
+            correct, "_publish"
+        ) as old_publish, mock.patch.object(
+            correct, "record_open_balance_gap"
+        ) as gap_mock, mock.patch.object(
+            problem_solver, "_load_model", return_value={}
+        ), mock.patch.object(
+            problem_solver, "run_plan", side_effect=capture
+        ), mock.patch(
+            "builtins.input", side_effect=["2802.78", "5", "2", "да"]
         ), redirect_stdout(
             io.StringIO()
         ):
             code = correct.run_fix(ROOT)
+
         self.assertEqual(code, 0)
-        self.assertTrue(gap_mock.called)
-        pub.assert_not_called()
+        self.assertIn("plan", plan_box)
+        plan = plan_box["plan"]
+        self.assertEqual(plan["outcome"], "accepted_unknown")
+        self.assertEqual(len(plan["journal"]), 1)
+        cells = confirm.fields(plan["journal"][0])
+        self.assertEqual(cells[3], "RECON")
+        self.assertEqual(cells[2], "+")
+        self.assertEqual(cells[6], "4.00")
+        self.assertEqual(cells[9], "2802.78")
+        self.assertEqual(plan["d_add"], [])
+        self.assertEqual(plan["d_update"], [])
+        old_publish.assert_not_called()
+        gap_mock.assert_not_called()
+
+    def test_accept_bank_negative_delta_and_zero_pad(self):
+        rows = self._rows_with_tail()
+        plan_box = {}
+
+        def capture(root, plan):
+            plan_box["plan"] = plan
+            return 0
+
+        with mock.patch.object(
+            correct, "_load", return_value=(MagicMock(), (rows, rows))
+        ), mock.patch.object(
+            correct, "ask_fix_target", return_value="balance"
+        ), mock.patch.object(
+            problem_solver, "_load_model", return_value={}
+        ), mock.patch.object(
+            problem_solver, "run_plan", side_effect=capture
+        ), mock.patch(
+            "builtins.input", side_effect=["2600", "4", "2", "да"]
+        ), redirect_stdout(
+            io.StringIO()
+        ):
+            code = correct.run_fix(ROOT)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(plan_box["plan"]["outcome"], "accepted_unknown")
+        cells = confirm.fields(plan_box["plan"]["journal"][0])
+        self.assertEqual(cells[3], "RECON")
+        self.assertEqual(cells[2], "-")
+        self.assertEqual(cells[6], "198.78")
+        self.assertEqual(cells[9], "2600.00")
+        self.assertEqual(len(plan_box["plan"]["journal"]), 1)
+
+    def test_decline_acceptance_records_problem_without_changing_cash(self):
+        rows = self._rows_with_tail()
+        plan_box = {}
+
+        def capture(root, plan):
+            plan_box["plan"] = plan
+            return 0
+
+        with mock.patch.object(
+            correct, "_load", return_value=(MagicMock(), (rows, rows))
+        ), mock.patch.object(
+            correct, "ask_fix_target", return_value="balance"
+        ), mock.patch.object(
+            correct, "_publish"
+        ) as old_publish, mock.patch.object(
+            correct, "record_open_balance_gap"
+        ) as gap_mock, mock.patch.object(
+            problem_solver, "_load_model", return_value={}
+        ), mock.patch.object(
+            problem_solver, "run_plan", side_effect=capture
+        ), mock.patch(
+            "builtins.input", side_effect=["3000", "5", "1", "да"]
+        ), redirect_stdout(
+            io.StringIO()
+        ):
+            code = correct.run_fix(ROOT)
+
+        self.assertEqual(code, 0)
+        plan = plan_box["plan"]
+        self.assertEqual(plan["outcome"], "deferred")
+        self.assertEqual(plan["journal"], [])
+        self.assertEqual(len(plan["d_add"]), 1)
+        self.assertEqual(plan["d_add"][0]["Severity"], "MEDIUM")
+        self.assertIn("Проблемы", plan["d_add"][0]["Action"])
+        old_publish.assert_not_called()
+        gap_mock.assert_not_called()
 
     def test_real_record_open_balance_gap_writes_medium_without_journal_change(self):
         model_text = (

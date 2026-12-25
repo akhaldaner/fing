@@ -24,6 +24,7 @@ import entry
 import messages
 import plan
 import prepay
+import problem_solver
 import update
 import view
 
@@ -152,7 +153,7 @@ JOURNAL_DISPATCH = {
     "перекласс": correct.run_reclass,
     "просмотр": view.run_journal,
     "период": view.run_periods,
-    "проблемы": confirm.run_problems,
+    "проблемы": problem_solver.run_problems,
 }
 
 DASHBOARD_MENU = [
@@ -295,7 +296,7 @@ def run_command(command):
     if command == "досрочка":
         return prepay.run(ROOT)
     if command == "проблемы":
-        return confirm.run_problems(ROOT)
+        return problem_solver.run_problems(ROOT)
     if command == "период":
         return view.run_periods(ROOT)
     if command in ("закрой", "закрыть"):

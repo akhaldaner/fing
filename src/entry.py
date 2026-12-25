@@ -596,6 +596,22 @@ def append_and_publish(root, src, lines, rows, new_line):
     return publication.publish(root)
 
 
+def run_cash_followup(root, new_balance, model, source, lines):
+    """После записи: мягкие полосы по-прежнему, крупная находка в разбор."""
+    d_record, soft_delta = confirm.ask_cash_check(new_balance, model)
+    if d_record is not None and soft_delta is None and d_record.get("_cash_facts"):
+        import problem_solver
+
+        return problem_solver.resolve_new_finding(
+            root, d_record, model=model, source=source
+        )
+    if d_record is not None or soft_delta is not None:
+        src = root / "data" / SOURCE_NAME
+        updated = confirm.apply_cash_result(lines, d_record, soft_delta, model)
+        storage.write_atomic(src, updated)
+    return 0
+
+
 def run(root):
     src = root / "data" / SOURCE_NAME
     if not src.exists():
@@ -703,17 +719,9 @@ def run(root):
         comment=comment,
     )
     code = append_and_publish(root, src, lines, rows, new_line)
-    if code == 0:
-        # сверка кассы с банком после записи за сегодня (день в день): общий
-        # контроль из confirm.ask_cash_check; Enter - пропуск, находка - в слой D.
-        # Валидация находки - автоподготовкой следующей команды (Г.1.9).
-        # При записи прошедшей датой банк сравнивается только после дозаписи
-        # остальных операций периода - промежуточный баланс с ним не сравниваем.
-        cells = confirm.fields(new_line)
-        if op_date == today and len(cells) > 9 and cells[9]:
-            d_record, soft_delta = confirm.ask_cash_check(cells[9], model)
-            if d_record is not None or soft_delta is not None:
-                lines2 = src.read_text(encoding="utf-8").splitlines()
-                lines2 = confirm.apply_cash_result(lines2, d_record, soft_delta, model)
-                storage.write_atomic(src, lines2)
+    if code != 0:
+        return code
+    cells = confirm.fields(new_line)
+    if op_date == today and len(cells) > 9 and cells[9]:
+        return run_cash_followup(root, cells[9], model, cells, lines)
     return code

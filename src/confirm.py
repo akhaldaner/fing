@@ -297,6 +297,10 @@ def _cash_record(balance, bank, shown, severity):
         "Action": messages.BANK_ACTION,
         "Due": "",
         "Resolution": "",
+        "_cash_facts": {
+            "current": str(balance),
+            "bank": str(bank),
+        },
     }
 
 
@@ -412,8 +416,14 @@ def run(root):
         f"NO_TRANSACTIONS_FROM={from_day} TO={today_s}; BALANCE_UNCHANGED={today_s} |"
     )
 
+    to_solver = (
+        d_record is not None
+        and soft_delta is None
+        and bool(d_record.get("_cash_facts"))
+    )
     lines.insert(lines.index(rows[-1]) + 1, new_line)
-    lines = apply_cash_result(lines, d_record, soft_delta, model)
+    if not to_solver:
+        lines = apply_cash_result(lines, d_record, soft_delta, model)
     storage.write_atomic(src, lines)
     print(messages.CONFIRMED_ADDED)
     print(
@@ -425,7 +435,14 @@ def run(root):
     )
 
     # финальный шаг - общая публикация: конвертация, валидация, свежий прогноз
-    return _publish(root)
+    code = _publish(root)
+    if code == 0 and to_solver:
+        import problem_solver
+
+        return problem_solver.resolve_new_finding(
+            root, d_record, model=model, source=None
+        )
+    return code
 
 
 def read_open_d(root):

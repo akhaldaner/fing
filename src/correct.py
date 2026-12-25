@@ -45,6 +45,14 @@ def is_correction(cells):
     return bool(ref) and ref != "-"
 
 
+def _comment_with_provisional(orig, comment):
+    """Сохранить тег неизвестного периода при замене комментария."""
+    tag = consumption.PROVISIONAL_TAG
+    if len(orig) > 12 and tag in orig[12]:
+        return f"{comment} {tag}"
+    return comment
+
+
 def reverse_line(orig, row_id):
     """Строка reverse: тот же тип/категории/сумма, противоположный знак,
     экономическая дата исходной, пустой Balance, Ref на исходную (§9.7)."""
@@ -60,7 +68,7 @@ def reverse_line(orig, row_id):
         period=orig[7],
         start=orig[8],
         ref=orig[0],
-        comment="отмена ошибочной записи",
+        comment=_comment_with_provisional(orig, "отмена ошибочной записи"),
     )
 
 
@@ -79,7 +87,7 @@ def corrected_line(orig, row_id, amount):
         period=orig[7],
         start=orig[8],
         ref=orig[0],
-        comment="корректная запись",
+        comment=_comment_with_provisional(orig, "корректная запись"),
     )
 
 
@@ -425,9 +433,7 @@ def recon_line(row_id, day, current_cash, bank_amount):
     bank = Decimal(str(bank_amount).strip().replace(",", ".")).quantize(
         TWOPLACES, rounding=ROUND_HALF_UP
     )
-    current = Decimal(str(current_cash)).quantize(
-        TWOPLACES, rounding=ROUND_HALF_UP
-    )
+    current = Decimal(str(current_cash)).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
     delta = bank - current
     sign = "-" if delta < 0 else "+"
     return entry.build_line(
@@ -514,11 +520,7 @@ def choose_fix_row(rows, today):
                 return None
             date_from = resolve_measure_date(raw_from, today)
             date_to = resolve_measure_date(raw_to, today)
-            if (
-                date_from is None
-                or date_to is None
-                or date_from > date_to
-            ):
+            if date_from is None or date_to is None or date_from > date_to:
                 print(messages.FIX_RANGE_BAD)
                 continue
             current = fix_candidates(
@@ -554,53 +556,10 @@ def _ask_bank_amount():
 
 
 def _fix_balance(root, src, lines, rows, today):
-    """Сверка остатка с банком: RECON при Д или открытая задача слоя D при Н."""
-    balance_dicts = []
-    for line in rows:
-        cells = confirm.fields(line)
-        balance_dicts.append(
-            {"balance": cells[9], "sign": cells[2], "amount": cells[6]}
-        )
-    current = dates.effective_balance(balance_dicts)
-    if current is None:
-        current = Decimal("0.00")
-    current = current.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+    """Сверка остатка идет через общий разбор, без быстрого RECON."""
+    import problem_solver
 
-    bank = _ask_bank_amount()
-    if bank is None:
-        return 1
-    diff = bank - current
-
-    print(messages.RECON_COMPARE_CALC.format(calc=_money2(current)))
-    print(
-        messages.RECON_COMPARE_BANK.format(
-            bank=_money2(bank), diff=_money2(diff)
-        )
-    )
-    if diff != 0 and abs(diff) <= Decimal("15"):
-        print(messages.RECON_HINT_SMALL)
-    elif diff != 0:
-        print(messages.RECON_HINT_LARGE)
-
-    while True:
-        answer = input(messages.RECON_CONFIRM_PROMPT)
-        if cli.is_back(answer):
-            return 1
-        choice = cli.resolve_yes_no(answer)
-        if choice is None:
-            print(messages.YES_NO_BAD)
-            continue
-        break
-
-    if choice == "yes":
-        line = recon_line(
-            entry.next_id(rows, today), today.isoformat(), current, bank
-        )
-        rc = _publish(root, src, lines, rows, [line])
-        if rc == 0:
-            print(messages.RECON_DONE)
-        return rc
-    return record_open_balance_gap(root, src, lines, rows, current, bank)
+    return problem_solver.run_balance_check(root, src=src, lines=lines, rows=rows)
 
 
 def record_open_balance_gap(root, src, lines, rows, current, bank):

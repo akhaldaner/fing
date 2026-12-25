@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 import schema
+import messages
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
@@ -331,6 +332,13 @@ def write_outputs(
     return model
 
 
+def print_open_d_notice(open_layer_d):
+    """Короткое уведомление без сырых полей; вопросов не задает."""
+    if open_layer_d:
+        print()
+        print(messages.CONVERT_OPEN_D_NOTICE.format(count=len(open_layer_d)))
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -364,12 +372,7 @@ def main() -> None:
         f"календарь - {len(calendar_rows)}, кредиты - {len(credits_rows)}."
     )
 
-    if open_layer_d:
-        print()
-        print("Внимание: в журнале проблем есть открытые записи:")
-        for item in open_layer_d:
-            print(f"- {item.get('id')} ({item.get('status')}): {item.get('event')}")
-        print("Расчеты продолжают работать, но расхождение стоит разобрать.")
+    print_open_d_notice(open_layer_d)
 
 
 if __name__ == "__main__":
