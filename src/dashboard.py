@@ -17,6 +17,7 @@ import dates
 import emergency
 import forecast
 import messages
+import monthly_budget
 
 TWOPLACES = Decimal("0.01")
 
@@ -344,6 +345,103 @@ def blocker_advice(gate, h_emergency, horizon=None, open_d=None):
     return None
 
 
+def build_monthly_dashboard(
+    journal, model, buffer, as_of, cash, by_date, pillow_target, need_fn, income_date,
+    calendar_rows=None,
+):
+    """Месячные конверты жизни и обязательств, статус подушки и два потолка на одной ленте.
+
+    При существующей записи BUDGET бюджет берется из нее и не пересчитывается.
+    Отсутствие записи допускает только неперсистентный расчет для совместимости
+    старых вызовов gather; запись на диск выполняет budget_service.
+    """
+    month = monthly_budget.month_key(as_of)
+    month_end = as_of.replace(day=consumption.days_in_month(as_of))
+    start = dates.forecast_start_day(as_of)
+    record = monthly_budget.find_budget(journal, month)
+    if record is not None:
+        opening = Decimal(str(record["amount"]))
+    else:
+        opening = monthly_budget.monthly_opening_budget(
+            consumption.l_norm_from_model(model), buffer
+        )
+    spent = monthly_budget.life_spent(journal, month, model, as_of)
+    obligations = monthly_budget.obligations_for_month(by_date, month_end)
+    state = monthly_budget.budget_state(
+        opening, spent, cash, obligations, pillow_target
+    )
+
+    if calendar_rows is not None:
+        obl_plan = Decimal("0")
+        for r in calendar_rows:
+            if (r.get("type") or "").strip() not in {"ESSENT", "DEBT", "ONEOFF"}:
+                continue
+            if (r.get("lifecycle") or "").strip() not in {"PLANNED", "CONFIRMED", "CONSUMED"}:
+                continue
+            if str(r.get("date") or "")[:7] != month:
+                continue
+            obl_plan += abs(Decimal(str(r["amount"]).strip()))
+    else:
+        obl_plan = obligations
+    paired = monthly_budget.obligation_plan_fact(
+        journal, calendar_rows, month, as_of
+    )
+    obl_plan_done = paired["plan_done"]
+    obl_paid = paired["obl_paid"]
+    obl_overrun = max(Decimal("0"), obl_paid - obl_plan_done)
+
+    pillow_d = Decimal(str(pillow_target))
+    fact_pillow = Decimal(str(cash)) - obligations - state["remaining"]
+    fact_pillow_gap = max(Decimal("0"), pillow_d - fact_pillow)
+    fact_pillow_formed = fact_pillow >= pillow_d
+    sources = monthly_budget.overrun_breakdown(
+        cash, obligations, state["remaining"], pillow_target,
+        state["overrun"], obl_overrun,
+    )
+
+    schedule = monthly_budget.life_outflow_schedule(
+        state["remaining"], month_end, start, month_end, need_fn
+    )
+
+    def life_outflow(day):
+        return schedule.get(day, need_fn(day))
+
+    liquidity = monthly_budget.liquidity_plan(
+        cash, by_date, start, income_date, life_outflow, pillow_target
+    )
+    combined = monthly_budget.combined_free(
+        state["envelope_free"], liquidity["headroom"]
+    )
+    return {
+        "month": month,
+        "opening_budget": state["opening_budget"],
+        "life_spent": state["life_spent"],
+        "remaining": state["remaining"],
+        "overrun": state["overrun"],
+        "obligations": obligations,
+        "obl_plan": obl_plan,
+        "obl_plan_done": obl_plan_done,
+        "obl_paid": obl_paid,
+        "obl_overrun": obl_overrun,
+        "fact_pillow": fact_pillow,
+        "fact_pillow_gap": fact_pillow_gap,
+        "fact_pillow_formed": fact_pillow_formed,
+        "life_from_extra": sources["life_from_extra"],
+        "life_from_pillow": sources["life_from_pillow"],
+        "obl_from_extra": sources["obl_from_extra"],
+        "obl_from_pillow": sources["obl_from_pillow"],
+        "envelope_free": state["envelope_free"],
+        "liquidity_free": liquidity["headroom"],
+        "liquidity_minimum": liquidity["minimum"],
+        "liquidity_minimum_date": liquidity["minimum_date"],
+        "available": combined["available"],
+        "shortfall": combined["shortfall"],
+        "source": combined["source"],
+        "life_schedule": schedule,
+        "life_outflow": life_outflow,
+    }
+
+
 def gather(model, journal, calendar_rows, credits_rows, open_d):
     """Собрать все показатели дашборда в один словарь-контекст."""
     as_of = dates.data_as_of_date(model, journal)
@@ -428,7 +526,6 @@ def gather(model, journal, calendar_rows, credits_rows, open_d):
         monthly_obligations(events, next_month(as_of.year, as_of.month)),
         l_norm_total,
     )
-
     # Б.5: бронь обязательств (R-DEF-08) и риски просрочки - чистые функции
     reserved = reserved_outflows(events, start, h_forecast)
     overdue = overdue_risks(events, worksheet)
@@ -472,6 +569,11 @@ def gather(model, journal, calendar_rows, credits_rows, open_d):
         "target_floor": target_floor,
         "credits": active,
         "pillow_target": pillow_target_value,
+        "monthly": build_monthly_dashboard(
+            journal, model, buffer, as_of, reported, by_date,
+            pillow_target_value, need_fn, income_date,
+            calendar_rows=calendar_rows,
+        ),
         "has_debts": bool(active),
         "reserved": reserved,
         "overdue_risks": overdue,
@@ -654,6 +756,25 @@ def _default_pillow_target(ctx):
     return pillow_target(oblig, norm_dec)
 
 
+def envelope_forecast_worksheet(ctx):
+    """Worksheet с распределением остатка L в текущем месяце."""
+    monthly = ctx.get("monthly")
+    if not monthly:
+        return ctx.get("worksheet") or []
+    schedule = monthly.get("life_schedule") or {}
+    need_fn = ctx.get("need_fn") or (lambda day: Decimal("0"))
+    life_outflow = monthly.get("life_outflow") or (
+        lambda day: schedule.get(day, need_fn(day))
+    )
+    return forecast.build_worksheet(
+        ctx["start"],
+        ctx["h_forecast"],
+        ctx.get("by_date") or {},
+        ctx["available"],
+        living_need_fn=life_outflow,
+    )
+
+
 def resolve_prepay_view(ctx, model):
     """Единый расчет блока досрочного погашения для дашборда и команды."""
     target_day = ctx.get("as_of") or ctx.get("start")
@@ -665,8 +786,11 @@ def resolve_prepay_view(ctx, model):
         if raw_target is not None
         else _default_pillow_target(ctx)
     )
-    worksheet = ctx.get("worksheet") or []
+    monthly = ctx.get("monthly")
+    worksheet = envelope_forecast_worksheet(ctx)
     counter = prepay_counter(worksheet, target_day, target)
+    if monthly:
+        counter = min(counter, Decimal(str(monthly["available"])))
     formed = pillow_formed(worksheet, target_day, target)
     raw_as_of = str(model.get("debt_as_of_date") or "").strip()
     try:
@@ -700,10 +824,21 @@ def print_prepay_block(ctx, model, view=None, width=None):
     w = width if width is not None else _terminal_width()
     view = view if view is not None else resolve_prepay_view(ctx, model)
     if view["counter"] <= 0 or not view["steps"]:
-        for line in wrap_words(messages.PREPAY_UNAVAILABLE_LINE, width=w, indent="  "):
+        m = ctx.get("monthly") or {}
+        shortfall = Decimal(str(m.get("shortfall", Decimal("0"))))
+        if shortfall > 0:
+            text = messages.PREPAY_HOLD_PILLOW.format(gap=fmt(money(shortfall)))
+            lines = wrap_words(text, width=w, indent="  ")
+        elif m and Decimal(str(m.get("available", Decimal("1")))) == 0:
+            lines = wrap_words(messages.PREPAY_HOLD_NO_EXTRA, width=w, indent="  ")
+        else:
+            lines = wrap_words(messages.PREPAY_UNAVAILABLE_LINE, width=w, indent="  ")
+        for line in lines:
             print(line)
         return view
-    available = messages.PREPAY_AVAILABLE_LINE.format(amount=fmt(money(view["counter"])))
+    available = messages.PREPAY_AVAILABLE_LINE.format(
+        amount=fmt(money(view["counter"]))
+    )
     for line in wrap_words(available, width=w, indent="  "):
         print(line)
     date_line = messages.PREPAY_DATE_LINE.format(date=view["target_date_text"])
@@ -745,7 +880,6 @@ def format_queue_lines(credits_rows):
         name = str(loan.get("no") or "").strip()
         lines.append(f"  №{name} [{fmt(bal)} ₽]{arrow}")
     return lines
-
 
 
 def print_living_daily_block(ctx, model, plan, width=None):
@@ -830,6 +964,155 @@ def print_living_daily_block(ctx, model, plan, width=None):
         )
         for line in wrap_words(note, width=w, indent="  "):
             print(line)
+
+
+def print_monthly_budget_block(ctx):
+    """Печать конвертов жизни и обязательств, подушки и одного состояния денег."""
+    p = ctx.get("monthly")
+    pillow = Decimal(str(ctx.get("pillow_target", ctx.get("target_floor", Decimal("0")))))
+    if p is None:
+        p = {
+            "opening_budget": Decimal("0"),
+            "life_spent": Decimal("0"),
+            "remaining": Decimal("0"),
+            "overrun": Decimal("0"),
+            "obligations": Decimal("0"),
+            "obl_plan": Decimal("0"),
+            "obl_paid": Decimal("0"),
+            "obl_overrun": Decimal("0"),
+            "available": ctx.get("available", Decimal("0")),
+            "shortfall": Decimal("0"),
+            "source": "envelope",
+        }
+    as_of = ctx["as_of"]
+    income_date = ctx.get("income_date") or as_of
+    income_text = f"{income_date:%d.%m.%Y}"
+    width = _terminal_width()
+
+    def emit_wrap(text):
+        for line in wrap_words(text, width=width):
+            print(line)
+
+    def emit_row(label, amount):
+        print(f"  {label:32s} {fmt(money(amount))} ₽")
+
+    def emit_sources(total, fe, fp, key_extra, key_both, key_pillow):
+        fe = Decimal(str(fe))
+        fp = Decimal(str(fp))
+        if fe > 0 and fp > 0:
+            text = key_both.format(
+                overrun=fmt(money(total)),
+                from_extra=fmt(money(fe)),
+                from_pillow=fmt(money(fp)),
+            )
+        elif fe > 0:
+            text = key_extra.format(overrun=fmt(money(total)))
+        else:
+            text = key_pillow.format(overrun=fmt(money(total)))
+        emit_wrap(text)
+
+    title = messages.MONTHLY_TITLE.format(
+        month_name=messages.MONTHS_ACC[as_of.month],
+        year=as_of.year,
+    )
+    print(title)
+    emit_row(messages.MONTHLY_ACCOUNT, ctx["available"])
+    emit_row(messages.MONTHLY_OPENING, p["opening_budget"])
+
+    if p["life_spent"] > 0:
+        emit_row(messages.MONTHLY_SPENT, p["life_spent"])
+    else:
+        emit_wrap(messages.MONTHLY_SPENT_NONE)
+
+    overrun = Decimal(str(p.get("overrun", Decimal("0"))))
+    if p["remaining"] > 0:
+        emit_row(messages.MONTHLY_REMAINING, p["remaining"])
+    elif overrun > 0:
+        emit_sources(
+            overrun, p.get("life_from_extra", 0), p.get("life_from_pillow", 0),
+            messages.MONTHLY_LIFE_OVER_EXTRA, messages.MONTHLY_LIFE_OVER_BOTH,
+            messages.MONTHLY_LIFE_OVER_PILLOW,
+        )
+    else:
+        emit_wrap(messages.MONTHLY_ENV_EMPTY)
+
+    emit_row(messages.MONTHLY_OBL_PLAN, p.get("obl_plan", p["obligations"]))
+    obl_paid = Decimal(str(p.get("obl_paid", Decimal("0"))))
+    if obl_paid > 0:
+        emit_row(messages.MONTHLY_OBL_PAID, obl_paid)
+    else:
+        emit_wrap(messages.MONTHLY_OBL_PAID_NONE)
+    if p["obligations"] > 0:
+        emit_row(messages.MONTHLY_OBL_LEFT, p["obligations"])
+    else:
+        emit_wrap(messages.MONTHLY_OBL_NONE)
+
+    obl_over = Decimal(str(p.get("obl_overrun", Decimal("0"))))
+    if obl_over > 0:
+        emit_sources(
+            obl_over, p.get("obl_from_extra", 0), p.get("obl_from_pillow", 0),
+            messages.MONTHLY_OBL_OVER_EXTRA, messages.MONTHLY_OBL_OVER_BOTH,
+            messages.MONTHLY_OBL_OVER_PILLOW,
+        )
+
+    shortfall = Decimal(str(p.get("shortfall", Decimal("0"))))
+    fact_formed = p.get("fact_pillow_formed")
+    if fact_formed is None:
+        fact_formed = shortfall <= 0
+    fact_pillow = p.get("fact_pillow")
+    fact_gap = Decimal(str(p.get("fact_pillow_gap", Decimal("0"))))
+
+    if fact_formed:
+        emit_row(messages.MONTHLY_PILLOW_FORMED, pillow)
+    elif fact_pillow is not None and Decimal(str(fact_pillow)) > 0:
+        emit_row(messages.MONTHLY_PILLOW_UNFORMED, Decimal(str(fact_pillow)))
+    else:
+        emit_wrap(messages.MONTHLY_PILLOW_UNFORMED)
+
+    def emit_pillow_steps(gap_amount):
+        emit_wrap(messages.PILLOW_STEP1.format(
+            gap=fmt(money(gap_amount)), income=income_text
+        ))
+        emit_wrap(messages.PILLOW_STEP2)
+        emit_wrap(messages.PILLOW_STEP3)
+
+    if not fact_formed:
+        if fact_gap > 0:
+            emit_wrap(messages.MONTHLY_FACT_PILLOW_GAP.format(
+                target=fmt(money(pillow)), gap=fmt(money(fact_gap))
+            ))
+        emit_wrap(messages.PILLOW_UNFORMED_PLAN_TITLE)
+        emit_pillow_steps(max(fact_gap, shortfall))
+    elif shortfall > 0:
+        min_date = p.get("liquidity_minimum_date") or income_date
+        emit_wrap(messages.PILLOW_RISK_NOTE.format(
+            date=f"{min_date:%d.%m.%Y}", gap=fmt(money(shortfall))
+        ))
+        emit_wrap(messages.PILLOW_RISK_PLAN_TITLE)
+        emit_pillow_steps(shortfall)
+    elif Decimal(str(p["available"])) > 0:
+        emit_row(messages.MONTHLY_AVAILABLE, p["available"])
+        if p.get("source") == "liquidity":
+            min_date = p.get("liquidity_minimum_date") or income_date
+            emit_wrap(messages.MONTHLY_AVAIL_WHY_LIQ.format(
+                date=f"{min_date:%d.%m.%Y}",
+                minimum=fmt(money(p.get("liquidity_minimum", pillow))),
+                target=fmt(money(pillow)),
+                amount=fmt(money(p["available"])),
+            ))
+        else:
+            emit_wrap(messages.MONTHLY_AVAIL_WHY_ENV)
+    else:
+        emit_wrap(messages.MONTHLY_NO_EXTRA_TITLE)
+        if p.get("source") == "liquidity":
+            min_date = p.get("liquidity_minimum_date") or income_date
+            emit_wrap(messages.MONTHLY_NO_EXTRA_LIQ.format(
+                date=f"{min_date:%d.%m.%Y}",
+                target=fmt(money(pillow)),
+                income=income_text,
+            ))
+        else:
+            emit_wrap(messages.MONTHLY_NO_EXTRA_ENV)
 
 
 def print_envelope_block(ctx, model, plan, prepay_day=None):
@@ -961,7 +1244,9 @@ def print_month_gap(ctx, m, days_in_month, days_left, norm_total, width=None):
         texts.append(messages.PILLOW_GAP_NO_LIFE)
     else:
         per_day_raw = headroom / days_left if days_left > 0 else Decimal("0")
-        texts.append(messages.PILLOW_GAP_TIGHTEN.format(per_day=fmt(money(per_day_raw))))
+        texts.append(
+            messages.PILLOW_GAP_TIGHTEN.format(per_day=fmt(money(per_day_raw)))
+        )
         norm_day_raw = norm_total / days_in_month
         if days_left <= 0 or per_day_raw * 2 < norm_day_raw:
             texts.append(messages.PILLOW_GAP_STRUCTURAL)
@@ -978,8 +1263,11 @@ def print_next_section(ctx, width=None):
     days_in_month = consumption.days_in_month(as_of)
     days_left = days_in_month - as_of.day
     norm_total = ctx["month_norm_total"]
-    first = date.fromisoformat(ctx["worksheet"][0]["date"])
-    for m in monthly_rollout(ctx["worksheet"], target):
+    worksheet = envelope_forecast_worksheet(ctx)
+    for line in wrap_words(messages.MONTH_FORECAST_NOTE, width=w):
+        print(line)
+    first = date.fromisoformat(worksheet[0]["date"])
+    for m in monthly_rollout(worksheet, target):
         if m["truncated"]:
             end = messages.MONTH_TRUNCATED.format(day=f"{m['last_day']:%d.%m.}")
         else:
@@ -998,13 +1286,20 @@ def print_next_section(ctx, width=None):
         closing = messages.MONTH_CLOSING_LINE.format(amount=fmt(money(m["closing"])))
         for line in wrap_words(closing, width=w, indent="    "):
             print(line)
-        if m["closing"] >= target:
-            over = messages.MONTH_OVER_LINE.format(amount=fmt(money(m["closing"] - target)))
+        if m["closing"] > target:
+            over = messages.MONTH_OVER_LINE.format(
+                amount=fmt(money(m["closing"] - target))
+            )
             for line in wrap_words(over, width=w, indent="    "):
                 print(line)
-        else:
+        elif m["closing"] < target:
             floor = messages.MONTH_FLOOR_LINE.format(amount=fmt(money(target)))
             for line in wrap_words(floor, width=w, indent="    "):
+                print(line)
+            text = messages.MONTH_FORECAST_UNFORMED.format(
+                gap=fmt(money(target - m["closing"]))
+            )
+            for line in wrap_words(text, width=w, indent="    "):
                 print(line)
             if not ctx["horizon"].incomplete:
                 if m["year"] == as_of.year and m["month"] == as_of.month:
@@ -1013,6 +1308,9 @@ def print_next_section(ctx, width=None):
                     m_days = consumption.days_in_month(date(m["year"], m["month"], 1))
                     m_left = m_days
                 print_month_gap(ctx, m, m_days, m_left, norm_total, width=w)
+        else:
+            for line in wrap_words(messages.MONTH_FORECAST_EXACT, width=w, indent="    "):
+                print(line)
     note = f"[{messages.NEXT_NOTE}]"
     for line in wrap_words(note, width=w, indent="    "):
         print(line)
@@ -1135,16 +1433,8 @@ def quick_dashboard(ctx, model):
     gate = first_failed_gate(
         model, ctx["em_active"], ctx["horizon"].incomplete, ctx["open_d"]
     )
-    plan = money_until_income(
-        ctx["available"],
-        ctx["by_date"],
-        ctx["need_fn"],
-        ctx["start"],
-        ctx["income_date"],
-    )
-
     print(f"{messages.DATA_AS_OF}: {ctx['as_of']:%d.%m.%Y}")
-    print_envelope_block(ctx, model, plan)
+    print_monthly_budget_block(ctx)
     print_debt_block(ctx, model, gate)
     if ctx["pillow_worst"] < 0:
         print_worst_day_advice(ctx)
@@ -1191,16 +1481,8 @@ def full_report(ctx, model, problems=None):
     gate = first_failed_gate(
         model, ctx["em_active"], ctx["horizon"].incomplete, ctx["open_d"]
     )
-    plan = money_until_income(
-        ctx["available"],
-        ctx["by_date"],
-        ctx["need_fn"],
-        ctx["start"],
-        ctx["income_date"],
-    )
-
     print(f"\n=== {messages.REPORT_TITLE.format(date=f'{ctx['as_of']:%d.%m.%Y}')} ===")
-    print_envelope_block(ctx, model, plan)
+    print_monthly_budget_block(ctx)
     if ctx["pillow_worst"] < 0:
         print_worst_day_advice(ctx)
     if ctx["em_active"]:

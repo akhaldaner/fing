@@ -32,6 +32,7 @@ ALLOWED_JOURNAL_TYPES = {
     "INFO",
     "RECLASS",
     "RECON",
+    "BUDGET",
 }
 
 ALLOWED_CALENDAR_TYPES = {
@@ -425,8 +426,23 @@ def overdue_calendar_warnings(
     return problems
 
 
+def _is_budget_month_key(raw):
+    """Проверка ключа месяца YYYY-MM с существующим номером месяца."""
+    parts = raw.split("-")
+    if len(parts) != 2 or len(parts[0]) != 4 or len(parts[1]) != 2:
+        return False
+    if not all(part.isdigit() for part in parts):
+        return False
+    try:
+        date(int(parts[0]), int(parts[1]), 1)
+    except ValueError:
+        return False
+    return True
+
+
 def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
     ids: set[str] = set()
+    budget_months: set[str] = set()
 
     if not rows:
         return ids
@@ -467,16 +483,30 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
         if typ not in ALLOWED_JOURNAL_TYPES:
             error(f"{context}: недопустимый type: {typ}")
 
-        if sign not in {"+", "-"} and typ != "RECLASS":
+        if sign not in {"+", "-"} and typ not in {"RECLASS", "BUDGET"}:
             error(f"{context}: sign должен быть '+' или '-' (у RECLASS - пустой)")
 
         if amount is not None:
             if typ in {"INFO", "RECLASS", "RECON"}:
                 if amount < 0:
                     error(f"{context}: amount для {typ} не должен быть отрицательным")
+            elif typ != "BUDGET" and amount <= 0:
+                error(f"{context}: amount должен быть больше 0")
+
+        if typ == "BUDGET":
+            start = str(row.get("start") or "").strip()
+            if sign:
+                error(f"{context}: BUDGET: Sign должен быть пустым")
+            if str(row.get("balance") or "").strip():
+                error(f"{context}: BUDGET: Balance должен быть пустым")
+            if amount is not None and amount < 0:
+                error(f"{context}: BUDGET: Amount не должен быть отрицательным")
+            if not _is_budget_month_key(start):
+                error(f"{context}: BUDGET: Start должен иметь формат YYYY-MM")
+            elif start in budget_months:
+                error(f"{context}: BUDGET: повторный бюджет за {start}")
             else:
-                if amount <= 0:
-                    error(f"{context}: amount должен быть больше 0")
+                budget_months.add(start)
 
         if typ in {"REG", "STOCK", "RARE"} and not eff_category:
             error(f"{context}: для type={typ} обязателен eff_category")

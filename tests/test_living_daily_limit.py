@@ -487,10 +487,14 @@ class LivingDailyOutputTest(unittest.TestCase):
                 else:
                     fn(ctx, model)
             out = buf.getvalue()
-            self.assertEqual(out.count("На жизнь в день"), 1)
-            self.assertRegex(out, r"  На жизнь в день +[0-9 ]+\.[0-9]{2} ₽")
-            self.assertNotIn("Норма дня с запасом", out)
-            self.assertNotIn("Дней до конца месяца", out)
+            self.assertEqual(out.count("Доступно для дополнительных расходов"), 1)
+            self.assertRegex(
+                out,
+                r"Доступно для дополнительных расходов +[0-9 ]+\.[0-9]{2} ₽",
+            )
+            self.assertIn("Остаток конверта жизни", out)
+            self.assertNotIn("На жизнь в день", out)
+            self.assertNotIn("На жизнь по норме", out)
 
 
 if __name__ == "__main__":

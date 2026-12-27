@@ -14,6 +14,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import budget_service
 import cli
 import closing
 import confirm
@@ -192,7 +193,14 @@ def run_journal_menu():
 
 
 def run_dashboard(command):
-    """прогноз/доклад: загрузка данных, предупреждение о срезе, вывод."""
+    """прогноз/доклад: бюджет месяца, загрузка данных и вывод."""
+    model, journal, calendar_rows, credits_rows = load_data()
+    open_d = confirm.read_open_d(ROOT)
+    code, _created = budget_service.ensure_root_budget(
+        ROOT, model, journal, open_d
+    )
+    if code != 0:
+        return code
     model, journal, calendar_rows, credits_rows = load_data()
     warn_if_stale(model, journal)
     open_d = confirm.read_open_d(ROOT)

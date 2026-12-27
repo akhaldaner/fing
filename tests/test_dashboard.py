@@ -472,12 +472,15 @@ class ForecastOutputTest(unittest.TestCase):
 
     def test_emergency_limit_and_total_texts(self):
         out = self._run(self._frozen_ctx(), self._model())
-        self.assertIn("Не больше 1 258 ₽/день до 30.01.2027.", out)
-        self.assertIn("Доступно до дохода ≈ 18 870 ₽ на 15 дней.", out)
+        flat = " ".join(out.split())
+        self.assertIn("Конверт на жизнь", out)
+        self.assertIn("Не больше 1 258 ₽/день до 30.01.2027.", flat)
+        self.assertNotIn("Доступно до дохода", out)
+        self.assertNotIn("18 870", out)
         self.assertIn(
             "Лимит рассчитан только на повседневные траты. Обязательные "
             "платежи до дохода уже зарезервированы и будут оплачены в срок.",
-            out,
+            flat,
         )
 
     def test_footer_only_bonus_line_shown_without_norm_or_days(self):
@@ -602,29 +605,31 @@ class ForecastOutputTest(unittest.TestCase):
         )
 
     def test_envelope_days_word_and_shortage_no_note(self):
+        monthly = {
+            "opening_budget": Decimal("5000"),
+            "life_spent": Decimal("1000"),
+            "remaining": Decimal("4000"),
+            "obligations": Decimal("3500"),
+            "available": Decimal("0"),
+            "shortfall": Decimal("8500"),
+            "source": "envelope",
+        }
         ctx = self._ctx(
             available=Decimal("1000"),
-            income_date=date(2027, 1, 17),
-            by_date={
-                "2027-01-16": [
-                    {"date": "2027-01-16", "amount": "-3500", "type": "ESSENT"}
-                ]
-            },
-            need_fn=lambda day: Decimal("600"),
+            monthly=monthly,
         )
         out = self._run(ctx, self._model())
-        self.assertIn(
-            "Деньги до 17.01.2027 [доход в календаре не указан, расчет на 2 дня]:",
-            out,
-        )
-        self.assertNotIn(
-            "Деньги до ближайшего дохода [доход в календаре не указан",
-            out,
-        )
-        self.assertIn("На жизнь по норме", out)
-        self.assertNotIn("На жизнь [", out)
-        self.assertNotIn("закроет доход", out)
-        self.assertRegex(out, r"  Не хватает\s+3 700\.00 ₽")
+        flat = " ".join(out.split())
+        self.assertIn("Конверт на жизнь [январь 2027]", out)
+        self.assertIn("Остаток конверта жизни", out)
+        self.assertIn("Остаток к оплате обязательств", out)
+        self.assertIn("Подушка безопасности [не сформирована]", out)
+        self.assertNotRegex(out, r"(?<!\d)0\.00 ₽")
+        self.assertIn("8 500.00 ₽", flat)
+        self.assertIn("меню Календарь -> Просмотр", flat)
+        self.assertNotIn("Доступно для дополнительных расходов", out)
+        self.assertNotIn("На жизнь по норме", out)
+        self.assertNotIn("Резерв на обычные расходы", out)
 
 
 class ReportOutputTest(unittest.TestCase):
@@ -950,6 +955,17 @@ class ReportOutputTest(unittest.TestCase):
                 "living_need": Decimal("0"),
             }
         ]
+        protected = {
+            "start_day": date(2026, 12, 24),
+            "end_day": date(2026, 12, 31),
+            "today_need_left": Decimal("0"),
+            "living": Decimal("0"),
+            "obligations": Decimal("0"),
+            "minimum": Decimal("80000"),
+            "minimum_date": date(2026, 12, 25),
+            "available": Decimal("30000"),
+            "pillow_risk": Decimal("0"),
+        }
         ctx = self._ctx(
             available=Decimal("100000.00"),
             as_of=date(2026, 12, 24),
@@ -959,12 +975,23 @@ class ReportOutputTest(unittest.TestCase):
             need_fn=lambda day: Decimal("0"),
             worksheet=rows_ws,
             pillow_target=Decimal("50000.00"),
+            protected=protected,
+            monthly={
+                "opening_budget": Decimal("20000"),
+                "life_spent": Decimal("20000"),
+                "remaining": Decimal("0"),
+                "obligations": Decimal("0"),
+                "available": Decimal("30000"),
+                "shortfall": Decimal("0"),
+                "source": "envelope",
+            },
         )
         out = self._run(ctx, self._model())
-        self.assertIn(f"  {'Сверх конвертов и подушки':32s} 30 000.00 ₽", out)
-        self.assertNotIn("  Остается ", out)
-        self.assertIn("На жизнь по норме за период", out)
-        self.assertNotIn("На жизнь по норме до дохода", out)
+        self.assertRegex(out, r"Доступно для дополнительных расходов +30 000\.00 ₽")
+        self.assertIn("израсходован", " ".join(out.split()))
+        self.assertNotIn("Остаток конверта жизни", out)
+        self.assertNotIn("Сверх конвертов и подушки", out)
+        self.assertNotIn("На жизнь по норме", out)
 
 
 class PrepaySmallCounterTest(unittest.TestCase):
