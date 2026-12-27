@@ -485,7 +485,7 @@ def propose_next_month(lines, target_year, target_month):
         if (when.year, when.month) != (prev.year, prev.month):
             continue
         new_dt = date(target_year, target_month, min(when.day, last_day)).isoformat()
-        if find_duplicate(rows, new_dt, cells[1], typ) is not None:
+        if find_duplicate(rows + proposals, new_dt, cells[1], typ) is not None:
             skipped.append(row)
             continue
         new_lifecycle = "CONFIRMED" if lifecycle == "CONFIRMED" else "PLANNED"
@@ -1179,10 +1179,31 @@ def run_prolong(root):
         print(messages.PROLONG_NOTHING_TAKEN)
         return 1
 
+    kept = []
+    skipped_dup = 0
+    base_rows = calendar_rows(lines)
     for line in accepted:
+        cells = confirm.fields(line)
+        if (
+            cells[4].strip().upper() in {"PLANNED", "CONFIRMED"}
+            and find_duplicate(base_rows + kept, cells[0], cells[1], cells[3]) is not None
+        ):
+            skipped_dup += 1
+            continue
+        kept.append(line)
+
+    if not kept:
+        if skipped_dup:
+            print(messages.PROLONG_DUP_SKIPPED.format(n=skipped_dup))
+        print(messages.PROLONG_NOTHING_TAKEN)
+        return 1
+
+    for line in kept:
         lines = add_plan_line(lines, line)
     storage.write_atomic(src, lines)
-    print(messages.PROLONG_DONE.format(n=len(accepted)))
-    for line in accepted:
+    print(messages.PROLONG_DONE.format(n=len(kept)))
+    for line in kept:
         print(f"  {line.strip()}")
+    if skipped_dup:
+        print(messages.PROLONG_DUP_SKIPPED.format(n=skipped_dup))
     return _publish(root)
