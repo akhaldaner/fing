@@ -288,10 +288,10 @@ class MonthlyBlockUnifiedOutputTest(unittest.TestCase):
         ))
         text = run_print(dashboard.print_monthly_budget_block, ctx)
         norm = norm_text(text)
-        expected_row = f"  {dashboard.messages.MONTHLY_LIFE_OVER_LABEL:40s} 2 000.00 ₽"
+        expected_row = f"  {dashboard.messages.MONTHLY_LIFE_OVER_LABEL:50s} 2 000.00 ₽"
         self.assertIn(expected_row, text.splitlines())
         self.assertIn(
-            "[Покрыт из дополнительных средств, целевая подушка безопасности не задета]",
+            "[покрыт из дополнительных средств, целевая подушка безопасности не задета]",
             norm,
         )
         self.assertNotIn("Перерасход месячного бюджета на жизнь:", text)
@@ -304,7 +304,7 @@ class MonthlyBlockUnifiedOutputTest(unittest.TestCase):
         ))
         norm = norm_text(run_print(dashboard.print_monthly_budget_block, ctx))
         self.assertIn(
-            "Из дополнительных средств: 1 500.00 ₽, из подушки: 1 000.00 ₽",
+            "из дополнительных средств: 1 500.00 ₽, из подушки: 1 000.00 ₽",
             norm,
         )
 
@@ -316,13 +316,14 @@ class MonthlyBlockUnifiedOutputTest(unittest.TestCase):
         text = run_print(dashboard.print_monthly_budget_block, ctx)
         norm = norm_text(text)
         self.assertIn("Месячный план обязательных платежей", text)
-        self.assertIn("Оплачено обязательств по плану", text)
+        self.assertIn("Факт оплат уже закрытых счетов по обязательствам", text)
+        self.assertNotIn("Оплачено обязательств по плану", text)
         self.assertIn("Остаток обязательств к оплате", text)
         self.assertNotIn("Остаток к оплате обязательств", text)
-        expected_row = f"  {dashboard.messages.MONTHLY_OBL_OVER_LABEL:40s} 500.00 ₽"
+        expected_row = f"  {dashboard.messages.MONTHLY_OBL_OVER_LABEL:50s} 500.00 ₽"
         self.assertIn(expected_row, text.splitlines())
         self.assertIn(
-            "[Покрыт из дополнительных средств, целевая подушка безопасности не задета]",
+            "[покрыт из дополнительных средств, целевая подушка безопасности не задета]",
             norm,
         )
 

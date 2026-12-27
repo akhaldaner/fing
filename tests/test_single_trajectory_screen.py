@@ -25,7 +25,7 @@ MONTH_END = date(2027, 1, 31)
 INCOME_IN_MONTH = date(2027, 1, 25)
 H_FORECAST = date(2027, 3, 31)
 
-OVER_EXTRA_TEXT = "[Покрыт из дополнительных средств, целевая подушка безопасности не задета]"
+OVER_EXTRA_TEXT = "[покрыт из дополнительных средств, целевая подушка безопасности не задета]"
 
 
 def norm_text(text):
@@ -189,7 +189,7 @@ class MonthlyNewLabelsOutputTest(unittest.TestCase):
         for new_label in (
             "Месячный бюджет на жизнь по статистике",
             "Месячный план обязательных платежей",
-            "Оплачено обязательств по плану",
+            "Факт оплат уже закрытых счетов по обязательствам",
             "Остаток обязательств к оплате",
             "Остаток конверта жизни",
         ):
@@ -211,7 +211,7 @@ class MonthlyNewLabelsOutputTest(unittest.TestCase):
             line = next(l for l in lines if l.startswith("  " + label))
             rest = line[2 + len(label):]
             positions.append(len(line) - len(rest.lstrip(" ")))
-        self.assertEqual(len(set(positions)), 1, positions)
+        self.assertEqual(positions, [53] * len(positions))
 
     def test_life_overrun_extra_amount_row_and_bracket_source(self):
         m = monthly_value(
@@ -230,7 +230,7 @@ class MonthlyNewLabelsOutputTest(unittest.TestCase):
             life_from_extra=D("500"), life_from_pillow=D("1500"),
         )
         norm_both = norm_text(run_out(dashboard.print_monthly_budget_block, report_ctx(monthly=m_both)))
-        self.assertIn("[Из дополнительных средств: 500.00 ₽, из подушки: 1 500.00 ₽]", norm_both)
+        self.assertIn("[из дополнительных средств: 500.00 ₽, из подушки: 1 500.00 ₽]", norm_both)
         self.assertRegex(run_out(dashboard.print_monthly_budget_block, report_ctx(monthly=m_both)), r"Перерасход месячного бюджета на жизнь +2 000\.00 ₽")
 
         m_pil = monthly_value(
@@ -238,7 +238,7 @@ class MonthlyNewLabelsOutputTest(unittest.TestCase):
             life_from_extra=D("0"), life_from_pillow=D("2000"),
         )
         norm_pil = norm_text(run_out(dashboard.print_monthly_budget_block, report_ctx(monthly=m_pil)))
-        self.assertIn("[Весь перерасход взят из подушки безопасности]", norm_pil)
+        self.assertIn("[весь перерасход взят из подушки безопасности]", norm_pil)
 
     def test_obligation_overrun_same_pair_format(self):
         m = monthly_value(

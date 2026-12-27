@@ -109,10 +109,10 @@ class MonthlyDashboardGatherTest(unittest.TestCase):
             dashboard.print_monthly_budget_block(ctx)
         text = out.getvalue()
         norm = " ".join(text.split())
-        self.assertIn("В самый трудный день", norm)
+        self.assertIn("[свободная сумма ограничена минимумом кассы 20.01.2027]", norm)
         self.assertIn("20.01.2027", text)
-        self.assertIn("6 000.00 ₽", norm)
-        self.assertIn("5 000.00 ₽", norm)
+        self.assertNotIn("В самый трудный день", norm)
+        self.assertNotIn("6 000.00 ₽", norm)
 
 
 if __name__ == "__main__":

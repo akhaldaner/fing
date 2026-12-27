@@ -367,9 +367,6 @@ def build_monthly_dashboard(
         )
     spent = monthly_budget.life_spent(journal, month, model, as_of)
     obligations = monthly_budget.obligations_for_month(by_date, month_end)
-    state = monthly_budget.budget_state(
-        opening, spent, cash, obligations, pillow_target
-    )
 
     if calendar_rows is not None:
         obl_plan = Decimal("0")
@@ -389,21 +386,44 @@ def build_monthly_dashboard(
     obl_plan_done = paired["plan_done"]
     obl_paid = paired["obl_paid"]
     obl_overrun = max(Decimal("0"), obl_paid - obl_plan_done)
+    unverified = monthly_budget.unverified_consumed_reserve(
+        journal, calendar_rows, as_of
+    )
+    obl_unverified = unverified["total"]
+    open_current = [
+        r for r in (calendar_rows or [])
+        if (r.get("type") or "").strip() in {"ESSENT", "DEBT", "ONEOFF"}
+        and (r.get("lifecycle") or "").strip() in {"PLANNED", "CONFIRMED"}
+        and str(r.get("date") or "")[:7] == month
+    ]
+    savings = max(Decimal("0"), obl_plan_done - obl_paid)
+    settled = (
+        calendar_rows is not None
+        and not open_current
+        and unverified["by_month"].get(month, Decimal("0")) == 0
+    )
+    obl_hold = Decimal("0") if settled else savings
+    extra_obl_reserve = obl_hold + obl_unverified
+    obl_protected = obligations + extra_obl_reserve
+    state = monthly_budget.budget_state(
+        opening, spent, cash, obligations, pillow_target, extra_obl_reserve
+    )
 
     pillow_d = Decimal(str(pillow_target))
-    fact_pillow = Decimal(str(cash)) - obligations - state["remaining"]
+    fact_pillow = Decimal(str(cash)) - obligations - extra_obl_reserve - state["remaining"]
     fact_pillow_gap = max(Decimal("0"), pillow_d - fact_pillow)
     fact_pillow_formed = fact_pillow >= pillow_d
     sources = monthly_budget.overrun_breakdown(
-        cash, obligations, state["remaining"], pillow_target,
+        cash, obl_protected, state["remaining"], pillow_target,
         state["overrun"], obl_overrun,
     )
 
     liquidity = monthly_budget.liquidity_plan(
         cash, by_date, start, income_date, need_fn, pillow_target
     )
+    liquidity_free = liquidity["headroom"] - extra_obl_reserve
     combined = monthly_budget.combined_free(
-        state["envelope_free"], liquidity["headroom"]
+        state["envelope_free"], liquidity_free
     )
     return {
         "month": month,
@@ -416,6 +436,9 @@ def build_monthly_dashboard(
         "obl_plan_done": obl_plan_done,
         "obl_paid": obl_paid,
         "obl_overrun": obl_overrun,
+        "obl_savings_hold": obl_hold,
+        "obl_unverified_reserve": obl_unverified,
+        "obl_protected": obl_protected,
         "fact_pillow": fact_pillow,
         "fact_pillow_gap": fact_pillow_gap,
         "fact_pillow_formed": fact_pillow_formed,
@@ -424,7 +447,7 @@ def build_monthly_dashboard(
         "obl_from_extra": sources["obl_from_extra"],
         "obl_from_pillow": sources["obl_from_pillow"],
         "envelope_free": state["envelope_free"],
-        "liquidity_free": liquidity["headroom"],
+        "liquidity_free": liquidity_free,
         "liquidity_minimum": liquidity["minimum"],
         "liquidity_minimum_date": liquidity["minimum_date"],
         "available": combined["available"],
@@ -980,7 +1003,7 @@ def print_monthly_budget_block(ctx):
             print(line)
 
     def emit_row(label, amount):
-        print(f"  {label:40s} {fmt(money(amount))} ₽")
+        print(f"  {label:50s} {fmt(money(amount))} ₽")
 
     def emit_sources(total, fe, fp, label_over):
         fe = Decimal(str(fe))
@@ -1024,14 +1047,28 @@ def print_monthly_budget_block(ctx):
 
     emit_row(messages.MONTHLY_OBL_PLAN, p.get("obl_plan", p["obligations"]))
     obl_paid = Decimal(str(p.get("obl_paid", Decimal("0"))))
+    plan_done = Decimal(str(p.get("obl_plan_done", obl_paid)))
     if obl_paid > 0:
         emit_row(messages.MONTHLY_OBL_PAID, obl_paid)
     else:
         emit_wrap(messages.MONTHLY_OBL_PAID_NONE)
+    saving = plan_done - obl_paid
+    if obl_paid > 0 and saving > 0:
+        text = messages.MONTHLY_SAVINGS.format(amount=fmt(money(saving)))
+        for line in wrap_words(text, width=width, indent="  "):
+            print(line)
     if p["obligations"] > 0:
         emit_row(messages.MONTHLY_OBL_LEFT, p["obligations"])
     else:
         emit_wrap(messages.MONTHLY_OBL_NONE)
+    obl_protected = Decimal(str(p.get("obl_protected", p["obligations"])))
+    if obl_protected > 0:
+        emit_row(messages.MONTHLY_OBL_PROTECTED, obl_protected)
+    obl_unverified = Decimal(str(p.get("obl_unverified_reserve", Decimal("0"))))
+    if obl_unverified > 0:
+        text = messages.MONTHLY_OBL_UNVERIFIED.format(amount=fmt(money(obl_unverified)))
+        for line in wrap_words(text, width=width, indent="  "):
+            print(line)
 
     obl_over = Decimal(str(p.get("obl_overrun", Decimal("0"))))
     if obl_over > 0:
@@ -1079,12 +1116,11 @@ def print_monthly_budget_block(ctx):
         emit_row(messages.MONTHLY_AVAILABLE, p["available"])
         if p.get("source") == "liquidity":
             min_date = p.get("liquidity_minimum_date") or income_date
-            emit_wrap(messages.MONTHLY_AVAIL_WHY_LIQ.format(
+            text = messages.MONTHLY_AVAIL_WHY_LIQ.format(
                 date=f"{min_date:%d.%m.%Y}",
-                minimum=fmt(money(p.get("liquidity_minimum", pillow))),
-                target=fmt(money(pillow)),
-                amount=fmt(money(p["available"])),
-            ))
+            )
+            for line in wrap_words(text, width=width, indent="  "):
+                print(line)
         else:
             emit_wrap(messages.MONTHLY_AVAIL_WHY_ENV)
     else:

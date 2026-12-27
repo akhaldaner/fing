@@ -26,7 +26,7 @@ def monthly_opening_budget(l_norm, buffer):
     return total * (Decimal("1") + Decimal(str(buffer)))
 
 
-def budget_state(opening_budget, life_spent, cash, obligations, pillow_target):
+def budget_state(opening_budget, life_spent, cash, obligations, pillow_target, extra_reserve=0):
     """Остаток конверта, перерасход, свободный остаток и его дефицит.
 
     opening_budget - зафиксированный бюджет месяца; life_spent - полная
@@ -41,6 +41,7 @@ def budget_state(opening_budget, life_spent, cash, obligations, pillow_target):
     envelope_free = (
         Decimal(str(cash))
         - Decimal(str(obligations))
+        - Decimal(str(extra_reserve))
         - remaining
         - Decimal(str(pillow_target))
     )
@@ -150,6 +151,54 @@ def obligation_plan_fact(journal, calendar_rows, month, as_of):
         plan_done += group_plan
         obl_paid += sum(found, Decimal("0"))
     return {"plan_done": plan_done, "obl_paid": obl_paid}
+
+
+def unverified_consumed_reserve(journal, calendar_rows, as_of):
+    """Возвращает план CONSUMED-позиций без найденной оплаты: всего и по месяцам."""
+    as_of = as_of if isinstance(as_of, date) else date.fromisoformat(str(as_of))
+    types3 = {"ESSENT", "DEBT", "ONEOFF"}
+    rows = [
+        r for r in (calendar_rows or [])
+        if (r.get("type") or "").strip() in types3
+        and (r.get("lifecycle") or "").strip() == "CONSUMED"
+    ]
+    groups = {}
+    direct = []
+    for row in rows:
+        link = (row.get("journal_ref") or "").strip()
+        if link:
+            groups.setdefault(link, []).append(row)
+        else:
+            direct.append(row)
+    upto = [
+        row for row in journal
+        if date.fromisoformat((row.get("date") or "").strip()) <= as_of
+    ]
+    excluded = consumption.correction_excluded_ids(upto)
+    found = set()
+    for row in upto:
+        rid = (row.get("id") or "").strip()
+        ref = (row.get("ref") or "").strip()
+        if rid in excluded or (row.get("type") or "").strip().upper() not in types3:
+            continue
+        if not (row.get("amount") or "").strip():
+            continue
+        if rid in groups:
+            found.add(rid)
+        elif ref and ref in groups:
+            found.add(ref)
+    missing = list(direct)
+    for link, group in groups.items():
+        if link not in found:
+            missing.extend(group)
+    by_month = {}
+    total = Decimal("0")
+    for row in missing:
+        amount = abs(Decimal(str(row["amount"]).strip()))
+        key = str(row.get("date") or "")[:7]
+        by_month[key] = by_month.get(key, Decimal("0")) + amount
+        total += amount
+    return {"total": total, "by_month": by_month}
 
 
 def overrun_breakdown(cash, obligations_left, life_remaining, pillow_target, life_overrun, obl_overrun):
