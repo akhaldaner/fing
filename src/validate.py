@@ -527,6 +527,11 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
         error(problem)
 
     # 3. Поля и подготовка для балансовой цепочки
+    try:
+        as_of_limit = dates_data_as_of(model, rows)
+    except (KeyError, TypeError, ValueError):
+        as_of_limit = None
+
     prepared = []
 
     for row in rows:
@@ -540,7 +545,17 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
         category = str(row.get("category") or "").strip()
         period = str(row.get("period") or "").strip()
 
-        parse_date(row.get("date"), "date", context)
+        day = parse_date(row.get("date"), "date", context)
+        if (
+            day is not None
+            and as_of_limit is not None
+            and day > as_of_limit
+            and typ not in {"RECLASS", "BUDGET"}
+        ):
+            error(
+                f"{context}: Date {day.isoformat()} позже DataAsOfDate "
+                f"{as_of_limit.isoformat()} без подтверждения Balance (VAL-DATE-05)"
+            )
         amount = parse_decimal(row.get("amount"), "amount", context)
         balance = parse_decimal(row.get("balance"), "balance", context, optional=True)
 

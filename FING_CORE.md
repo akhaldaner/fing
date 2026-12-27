@@ -3,7 +3,7 @@
 
 # FINANCIAL CONFIG
 
-Версия:  v11.17 (2026-12-27, canonical working master; RECLASS chain inheritance and composition with money fixes)
+Версия:  v11.18 (2026-12-27, canonical working master; DataAsOfDate anchor floor and future-date journal guard)
 
 Роль ИИ:  Аудитор / Ментор / Финансовый директор.
 Режим ответа:  Кратко, по делу. Развернутый доклад - только по запросу "доклад".
@@ -286,7 +286,7 @@ PREPAID, FORECAST, INTRADAY, EMERG, GATE, OUTPUT, ARITH
 |---|---|---|
 | R-DEF-01 | LatestBalanceRow | Строка `JOURNAL` с максимальной `Date` среди строк с непустым `Balance`. При равенстве `Date` используется последняя внесенная строка / наибольший ID. |
 | R-DEF-02 | ReportedBalance | Эффективный остаток на срез: значение `Balance` строки `LatestBalanceRow` плюс суммы со знаком всех следующих за ней по порядку записи строк `JOURNAL` с пустым `Balance` и `Sign` равным `+` или `-` (включая корректирующие пары `reverse+new`). Каждая новая непустая `Balance` задает новую точку отсчета и сбрасывает хвост; строки `RECLASS` и служебные строки с пустым `Sign` остаток не меняют. Сам `LatestBalanceRow.Balance` в файле не переписывается. |
-| R-DEF-03 | DataAsOfDate | `MODEL.DataAsOfDate`, если задан явно; иначе `LatestBalanceRow.Date`. |
+| R-DEF-03 | DataAsOfDate | Если `MODEL.DataAsOfDate` задан явно - не раньше `LatestBalanceRow.Date` (при явном значении позже даты снимка берется явное значение); иначе `LatestBalanceRow.Date`. |
 | R-DEF-04 | ForecastStartDay | `DataAsOfDate + 1` календарный день. |
 | R-DEF-05 | CommittedCash | `ReservedPremiumPocket + PlannedOneoffReserve + TargetedReserves`. |
 | R-DEF-06 | AvailableCash | `ReportedBalance − CommittedCash`. |
@@ -361,7 +361,7 @@ Mapping в статус данных:
 | INV-DOC-05 | UNIVERSAL CORE не ссылается на DD-ID из USER DATA как на нормативный источник | CONFLICT | R-DOC-05 |
 | INV-DOC-06 | RC-версия не объявляется CANONICAL_MASTER без явного промоушена | CONFLICT | R-DOC-06 |
 | INV-DATE-01 | ForecastStartDay = DataAsOfDate + 1 | NEEDS_INPUT / CONFLICT | R-DATE-01 |
-| INV-DATE-02 | В JOURNAL нет future-dated фактических строк относительно DataAsOfDate без плана | CONFLICT | VAL-DATE-03 |
+| INV-DATE-02 | В JOURNAL нет строк с Date позже DataAsOfDate (кроме RECLASS и BUDGET) | CONFLICT | VAL-DATE-05 |
 | INV-JOURNAL-01 | JOURNAL неизменяем; исправления только корректирующими записями | CONFLICT | R-JOURNAL-01 |
 | INV-JOURNAL-02 | Каждая корректирующая запись с Ref ссылается на существующий ID | CONFLICT / NEEDS_INPUT | R-JOURNAL-03 |
 | INV-JOURNAL-03 | REG / STOCK / RARE имеют EffCategory | NEEDS_INPUT / CONFLICT | R-JOURNAL-02 |
@@ -1993,7 +1993,7 @@ arithmetic residual (worst): X.XX ₽
 Обозначения и базовые формулы:
 
 - `B` - начальный бюджет месяца (`OpeningBudget`, R-DEF-44): `B = (Σ L_norm[c] по четырем компонентам) × (1 + buffer)` на момент создания записи `BUDGET`. При наличии записи `BUDGET` за месяц `M` в `B` берется строго ее `Amount` и внутри месяца не пересчитывается.
-- `S` - фактический расход жизни месяца (`LifeSpentMonth`, R-DEF-45). Сначала журнал ограничивается строками с `Date <= as_of`, затем вычисляются `correction_excluded_ids` на этом срезе. Учитываются полные `Amount` эффективных строк типов `REG`, `STOCK` и `RARE` с `Date` внутри `M`, кроме `RARE-service`. Строки `sign = "-"` увеличивают сумму, неисключенные строки `sign = "+"` уменьшают ее. Будущая коррекция с датой позже `as_of` прошлый срез не меняет. Типы `ONEOFF`, `ESSENT`, `DEBT`, `INFO`, `RECLASS`, `RECON`, `BUDGET` в `S` не входят.
+- `S` - фактический расход жизни месяца (`LifeSpentMonth`, R-DEF-45). Сначала журнал ограничивается строками с `Date <= as_of`, затем вычисляются `correction_excluded_ids` на этом срезе. Учитываются полные `Amount` эффективных строк типов `REG`, `STOCK` и `RARE` с `Date` внутри `M`, кроме `RARE-service`. Строки `sign = "-"` увеличивают сумму, неисключенные строки `sign = "+"` уменьшают ее. Предел `as_of` здесь - экономическая дата строк, а не момент внесения: поздно внесенное исправление операции с `Date <= as_of` применяется к `S` сразу, так же как оно сразу входит в эффективный `ReportedBalance` (R-DEF-02), поэтому одна и та же правка не создает разрыва между кассой `C` и расходом `S`. Типы `ONEOFF`, `ESSENT`, `DEBT`, `INFO`, `RECLASS`, `RECON`, `BUDGET` в `S` не входят.
 - `L` и `life_overrun` - остаток и перерасход конверта жизни: `L = max(0, min(B, B - S))` (`EnvelopeRemaining`, R-DEF-46), `life_overrun = overrun = max(0, S - B)`.
 - `O` (`L_obl`) - остаток к оплате обязательств: сумма модулей `amount` активных официальных событий календаря (`Lifecycle` в `PLANNED`/`CONFIRMED`, результат `forecast.active_events`) типов `ESSENT`, `DEBT`, `ONEOFF` с датой `<= month_end` (последний день месяца `M`). Нижней границы по `as_of` нет: просроченные непогашенные обязательства с датами раньше `as_of` включены в `O`. События следующего месяца в `O` не входят.
 - `C` - касса на срез (эффективный остаток `reported`, равный `AvailableCash` при `CommittedCash = 0`); на экране выводится строкой `На счете сейчас`.
@@ -3258,7 +3258,7 @@ Config status: RELEASE_CANDIDATE
 - VAL-DATE-02: Есть `LatestBalanceRow`.
 - VAL-DATE-03: Есть `DataAsOfDate`.
 - VAL-DATE-04: `ForecastStartDay = DataAsOfDate + 1`. Нарушение → INV-DATE-01.
-- VAL-DATE-05: Нет future-dated фактических строк в `JOURNAL` относительно `DataAsOfDate` без явного статуса плана. Нарушение → INV-DATE-02.
+- VAL-DATE-05: В `JOURNAL` нет строк (кроме `RECLASS` и неденежного `BUDGET`) с `Date` позже `DataAsOfDate`. Строка с непустым `Balance` сама входит в `LatestBalanceRow` и этот предел по построению не нарушает. Нарушение → INV-DATE-02.
 - VAL-DATE-06: Если добавлена балансно-влияющая корректировка с `Date < DataAsOfDate` и новый остаток не подтвержден, статус `STALE_DATA`. Нарушение → §7.4.
 - VAL-JOURNAL-01: `JOURNAL` неизменяем; ошибки исправлены корректирующими записями. Нарушение → INV-JOURNAL-01.
 - VAL-JOURNAL-02: Все `REG` / `STOCK` / `RARE` имеют `EffCategory`. Нарушение → INV-JOURNAL-03.
@@ -3544,7 +3544,7 @@ amount / period_months / 31 × days_H
 | 122 | Запись `BUDGET` с непустым `Sign` или `Balance`, отрицательным `Amount` или невалидным месяцем `Start` (включая несуществующий месяц года) | Валидация журнала отклоняет файл (`VAL-JOURNAL-06`) |
 | 123 | Две записи `BUDGET` с одинаковым `Start` в одном месяце | Валидация журнала отклоняет дубль; чтение бюджета не выбирает строку молча |
 | 124 | Существующая запись `BUDGET` месяца при повторном запуске дашборда | Исходный `user_data.md` побайтово не меняется, публикация не вызывается, дубль не создается |
-| 125 | Строка `BUDGET` присутствует в `JOURNAL` | Касса `C`, цепочка `Balance`, `L_fact`, `L_norm` и расход `S` не меняются; дата `Date` строки не равна первому числу месяца при создании в середине месяца, а `entry.last_date` не откатывается назад |
+| 125 | Строка `BUDGET` присутствует в `JOURNAL` | Касса `C`, цепочка `Balance`, `L_fact`, `L_norm` и расход `S` не меняются; дата `Date` строки не равна первому числу месяца при создании в середине месяца, а `entry.last_journal_date` не откатывается назад |
 | 126 | Новая калибровка `L_norm` или изменение `buffer` после создания `BUDGET` месяца | `B` и `BUDGET.Amount` остаются прежними; меняется только `L` через фактический `S` |
 | 127 | Покупка `REG`, `STOCK` или `RARE-consumable` суммой `X <= L` | `L` уменьшается на `X`, конвертный запас `F_env` (`envelope_free`) не меняется; общий `MonthlyAvailable` равен `max(0, min(F_env, LiquidityHeadroom))` и может уменьшиться на `X` через потолок ликвидности, считающий `need_fn` от уменьшенной кассы; `Period` покупки на расход конверта текущего месяца не влияет |
 | 128 | Покупка суммой `X > L` при нулевом прежнем перерасходе | `L` становится `0`, `overrun` равен `X − L_before`, `F_env` уменьшается ровно на `X − L_before`; повторного вычитания `overrun` из кассы нет |

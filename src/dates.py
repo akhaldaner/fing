@@ -47,11 +47,16 @@ def effective_balance(journal_rows):
 
 
 def data_as_of_date(model, journal_rows):
-    """R-DEF-03: DataAsOfDate из MODEL, если задан; иначе дата LatestBalanceRow."""
+    """R-DEF-03: DataAsOfDate из MODEL, не раньше даты LatestBalanceRow."""
+    row = latest_balance_row(journal_rows)
     explicit = (model.get("data_as_of_date") or "").strip()
     if explicit:
-        return date.fromisoformat(explicit)
-    row = latest_balance_row(journal_rows)
+        value = date.fromisoformat(explicit)
+        if row is not None:
+            latest = date.fromisoformat(row["date"])
+            if latest > value:
+                return latest
+        return value
     return date.fromisoformat(row["date"])
 
 

@@ -212,6 +212,19 @@ def next_id(rows, today):
     return f"{prefix}{(max(numbers) if numbers else 0) + 1:02d}"
 
 
+def last_journal_date(rows):
+    """Максимальная экономическая Date среди строк журнала; None если пусто."""
+    days = []
+    for row in rows:
+        cells = confirm.fields(row)
+        if len(cells) > 1:
+            try:
+                days.append(date.fromisoformat(cells[1].strip()))
+            except ValueError:
+                continue
+    return max(days) if days else None
+
+
 def last_balance(rows):
     """Эффективный остаток журнала строкой через dates.effective_balance."""
     journal_dicts = []
@@ -628,7 +641,7 @@ def run(root):
     if op_type is None:
         return 1
 
-    last_date = date.fromisoformat(confirm.fields(rows[-1])[1]) if rows else date.min
+    last_date = last_journal_date(rows) or date.min
     closed_raw = debt.get_param(lines, "### 4.1", "LnormCompletedFullMonths")
     op_date = ask_operation_date(
         last_date,
