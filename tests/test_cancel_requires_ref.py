@@ -86,8 +86,7 @@ class CancelRequiresRefTest(unittest.TestCase):
 
 
 class ReadersAgreementTest(unittest.TestCase):
-    """Ссылка есть - ридеры сходятся; ссылки нет - расходятся, и это
-    основание стража: такой ввод не должен доходить до расчета."""
+    """Ссылка есть - ридеры сходятся; без ссылки оба суммируют по знаку."""
 
     def _chain(self, cancel_ref):
         return [
@@ -105,13 +104,14 @@ class ReadersAgreementTest(unittest.TestCase):
         self.assertEqual(fact["COMP_FOOD"], Decimal("40"))
         self.assertEqual(consumed["COMP_FOOD"], Decimal("40"))
 
-    def test_refless_chain_readers_disagree(self):
+    def test_refless_chain_readers_agree(self):
+        """Без Ref оба ридера дают нетто-расход 40 по знакам строк."""
         rows = self._chain("")
         fact, _marks = rollover.month_fact(rows, MODEL, 2026, 11)
         consumed, _rest, _total = consumption.remaining_norm(
             rows, MODEL, date(2026, 11, 30)
         )
-        self.assertEqual(fact["COMP_FOOD"], Decimal("140"))
+        self.assertEqual(fact["COMP_FOOD"], Decimal("40"))
         self.assertEqual(consumed["COMP_FOOD"], Decimal("40"))
 
 

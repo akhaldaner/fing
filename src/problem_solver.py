@@ -11,6 +11,7 @@ from pathlib import Path
 
 import cli
 import confirm
+import consumption
 import correct
 import entry
 import messages
@@ -231,6 +232,12 @@ def plan_amount_correction(context, orig, amount):
     if fixed <= 0:
         return None
     rows = list(context["rows"])
+    if (
+        (orig[3] or "").strip().upper() not in consumption.MONEY_CORRECTION_TYPES
+        or correct.is_correction(orig)
+        or correct.has_correction(rows, orig[0])
+    ):
+        return None
     today = date.today()
     rev_id = entry.next_id(rows, today)
     rev = correct.reverse_line(orig, rev_id)
@@ -431,6 +438,15 @@ def _run_cash_dialog(root, context):
                 context["rows"], date.today()
             )
             if orig is None:
+                continue
+            if correct.is_correction(orig):
+                print(messages.CORRECT_IS_CORRECTION.format(rid=orig[0]))
+                continue
+            if (orig[3] or "").strip().upper() not in consumption.MONEY_CORRECTION_TYPES:
+                print(messages.CORRECT_BAD_TYPE.format(typ=orig[3]))
+                continue
+            if correct.has_correction(context["rows"], orig[0]):
+                print(messages.CORRECT_ALREADY_FIXED.format(rid=orig[0]))
                 continue
             amount = _ask_decimal(messages.SOLVER_AMOUNT_PROMPT)
             if amount is None:

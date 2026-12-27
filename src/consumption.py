@@ -10,7 +10,7 @@
 
 import calendar
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 # Машинные имена компонентов - как в спеке (§10.5).
 # LABELS - часть контракта данных: EffCategory в JOURNAL хранится на русском,
@@ -145,31 +145,85 @@ def is_rare_service(row, model):
     return False
 
 
+MONEY_CORRECTION_TYPES = frozenset(
+    {"INCOME", "ESSENT", "DEBT", "REG", "STOCK", "RARE", "ONEOFF"}
+)
+
+
+def _decimal_or_none(raw):
+    try:
+        return Decimal((raw or "").strip())
+    except InvalidOperation:
+        return None
+
+
+def chain_root_id(row, by_id):
+    """ID исходной строки цепочки по Ref; для корня - ее собственный ID."""
+    rid = (row.get("id") or "").strip()
+    current = row
+    seen = set()
+    while True:
+        current_id = (current.get("id") or "").strip()
+        if current_id in seen:
+            return rid
+        seen.add(current_id)
+        if (current.get("type") or "").strip().upper() not in MONEY_CORRECTION_TYPES:
+            return rid
+        ref = (current.get("ref") or "").strip()
+        if not ref or ref == current_id:
+            return current_id
+        if ref not in by_id:
+            return ref
+        current = by_id[ref]
+
+
 def correction_excluded_ids(journal_rows):
     """ID, выведенные из расчета цепочками корректировок (D-021 (цепочке корректировок)).
 
-    Отмена - строка со знаком "+": она исключается сама и выводит
-    своего адресата (Ref), если он существует. Эффективная запись -
-    последняя в цепочке; новая запись ссылается на исходную через Ref (correct.corrected_line, correct.stock_period_fix_pair).
-    RECLASS знака не меняет - он переназначает категорию (§9.7).
+    Полное точное сторно (Ref на более раннюю строку того же типа, обратный
+    знак и та же Amount) гасит и себя, и цель один раз. Прочие строки
+    остаются действующими и суммируются по знаку. RECLASS не трогается.
     """
-    ids = set()
-    for row in journal_rows:
+    by_id = {}
+    pos_by_id = {}
+    for pos, row in enumerate(journal_rows):
         rid = (row.get("id") or "").strip()
-        if rid:
-            ids.add(rid)
+        if rid and rid not in by_id:
+            by_id[rid] = row
+            pos_by_id[rid] = pos
     excluded = set()
-    for row in journal_rows:
-        if (row.get("type") or "").strip().upper() == "RECLASS":
-            continue
-        if (row.get("sign") or "").strip() != "+":
-            continue
-        rid = (row.get("id") or "").strip()
-        if rid:
-            excluded.add(rid)
+    for pos, row in enumerate(journal_rows):
+        typ = (row.get("type") or "").strip().upper()
         ref = (row.get("ref") or "").strip()
-        if ref in ids:
-            excluded.add(ref)
+        rid = (row.get("id") or "").strip()
+        sign = (row.get("sign") or "").strip()
+        if (
+            typ not in MONEY_CORRECTION_TYPES
+            or sign not in ("+", "-")
+            or not ref
+            or ref not in by_id
+            or ref == rid
+            or pos_by_id[ref] >= pos
+            or ref in excluded
+            or rid in excluded
+        ):
+            continue
+        target = by_id[ref]
+        ttyp = (target.get("type") or "").strip().upper()
+        tsign = (target.get("sign") or "").strip()
+        if (
+            ttyp not in MONEY_CORRECTION_TYPES
+            or tsign not in ("+", "-")
+            or sign == tsign
+            or typ != ttyp
+        ):
+            continue
+        amount = _decimal_or_none(row.get("amount"))
+        tamount = _decimal_or_none(target.get("amount"))
+        if amount is None or not amount.is_finite() or amount != tamount:
+            continue
+        excluded.add(rid)
+        excluded.add(ref)
     return excluded
 
 

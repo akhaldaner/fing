@@ -328,6 +328,69 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
                     f"фиксировать Balance - пустой (§9.7, D-019 (всегда с пустым Balance))"
                 )
 
+    # Денежный Ref: цель выше в журнале того же типа, полное сторно или замена,
+    # не больше одного сторно и одной замены на цель. Сет типов продублирован
+    # намеренно: валидатор остается независимым стражем расчета.
+    by_id = {}
+    pos_by_id = {}
+    for pos, item in enumerate(rows):
+        item_id = str(item.get("id") or "").strip()
+        if item_id and item_id not in by_id:
+            by_id[item_id] = item
+            pos_by_id[item_id] = pos
+    money_types = {"INCOME", "ESSENT", "DEBT", "REG", "STOCK", "RARE", "ONEOFF"}
+    reversals = {}
+    replacements = {}
+    for pos, row in enumerate(rows):
+        typ = str(row.get("type") or "").strip().upper()
+        rid = str(row.get("id") or "").strip()
+        ref = str(row.get("ref") or "").strip()
+        if not ref or ref not in by_id or typ == "RECLASS":
+            continue
+        if typ not in money_types:
+            problems.append(
+                f"JOURNAL {rid}: Ref допустим только у денежной операции или RECLASS"
+            )
+            continue
+        target = by_id[ref]
+        ttyp = str(target.get("type") or "").strip().upper()
+        tsign = str(target.get("sign") or "").strip()
+        sign = str(row.get("sign") or "").strip()
+        if (
+            pos_by_id[ref] >= pos
+            or ttyp not in money_types
+            or typ != ttyp
+            or tsign not in ("+", "-")
+        ):
+            problems.append(
+                f"JOURNAL {rid}: некорректная цель Ref={ref} (тип, знак или порядок строк)"
+            )
+            continue
+        try:
+            amount = Decimal(str(row.get("amount") or "").strip())
+            tamount = Decimal(str(target.get("amount") or "").strip())
+        except InvalidOperation:
+            continue
+        if not amount.is_finite() or not tamount.is_finite():
+            continue
+        if sign == tsign:
+            replacements.setdefault(ref, []).append(rid)
+        elif amount == tamount:
+            reversals.setdefault(ref, []).append(rid)
+        else:
+            problems.append(
+                f"JOURNAL {rid}: сторно по Ref={ref} должно полностью повторять Amount цели"
+            )
+
+    for ref in set(reversals) | set(replacements):
+        rev_count = len(reversals.get(ref, []))
+        rep_count = len(replacements.get(ref, []))
+        if rev_count > 1 or rep_count > 1:
+            problems.append(
+                f"JOURNAL: ветвление цепочки на Ref={ref} "
+                f"(сторно {rev_count}, замен {rep_count})"
+            )
+
     return problems
 
 

@@ -118,8 +118,8 @@ class ValidatorTailInfoTest(unittest.TestCase):
     def test_only_ref_tail_gives_info_without_warning(self):
         rows = [
             vrow("A-1", "+", "2800.78", balance="2800.78"),
-            vrow("A-2", "-", "55.24", ref="A-1"),
-            vrow("A-3", "+", "53.24", ref="A-1"),
+            vrow("A-2", "-", "2800.78", ref="A-1"),
+            vrow("A-3", "+", "2798.78", ref="A-1"),
         ]
         validate.validate_journal(rows, {})
         self.assertEqual(validate.ERRORS, [])

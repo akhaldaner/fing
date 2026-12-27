@@ -125,7 +125,6 @@ class ReconLineTest(unittest.TestCase):
                         typ="INCOME",
                         amount=str(abs(tail_delta)),
                         eff="-",
-                        ref="A-1",
                     )
                 )
             lines.append(correct.recon_line("A-2", "2026-12-24", current, bank))

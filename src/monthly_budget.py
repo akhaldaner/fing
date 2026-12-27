@@ -114,11 +114,11 @@ def obligation_plan_fact(journal, calendar_rows, month, as_of):
         if date.fromisoformat((row.get("date") or "").strip()) <= as_of
     ]
     excluded = consumption.correction_excluded_ids(upto)
+    by_id = {(r.get("id") or "").strip(): r for r in upto if (r.get("id") or "").strip()}
 
     paid_by_link = {}
     for row in upto:
         rid = (row.get("id") or "").strip()
-        ref = (row.get("ref") or "").strip()
         if rid in excluded:
             continue
         if (row.get("type") or "").strip().upper() not in types3:
@@ -126,11 +126,14 @@ def obligation_plan_fact(journal, calendar_rows, month, as_of):
         raw = (row.get("amount") or "").strip()
         if not raw:
             continue
+        link = ""
         if rid in linked_ids:
             link = rid
-        elif ref and ref in linked_ids:
-            link = ref
         else:
+            root_id = consumption.chain_root_id(row, by_id)
+            if root_id in linked_ids:
+                link = root_id
+        if not link:
             continue
         amount = Decimal(raw)
         if (row.get("sign") or "").strip() == "+":
@@ -175,18 +178,20 @@ def unverified_consumed_reserve(journal, calendar_rows, as_of):
         if date.fromisoformat((row.get("date") or "").strip()) <= as_of
     ]
     excluded = consumption.correction_excluded_ids(upto)
+    by_id = {(r.get("id") or "").strip(): r for r in upto if (r.get("id") or "").strip()}
     found = set()
     for row in upto:
         rid = (row.get("id") or "").strip()
-        ref = (row.get("ref") or "").strip()
         if rid in excluded or (row.get("type") or "").strip().upper() not in types3:
             continue
         if not (row.get("amount") or "").strip():
             continue
         if rid in groups:
             found.add(rid)
-        elif ref and ref in groups:
-            found.add(ref)
+        else:
+            root_id = consumption.chain_root_id(row, by_id)
+            if root_id in groups:
+                found.add(root_id)
     missing = list(direct)
     for link, group in groups.items():
         if link not in found:
