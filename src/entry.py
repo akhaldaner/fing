@@ -737,5 +737,5 @@ def run(root):
         return code
     cells = confirm.fields(new_line)
     if op_date == today and len(cells) > 9 and cells[9]:
-        return run_cash_followup(root, cells[9], model, cells, lines)
+        return run_cash_followup(root, cells[9], model, None, lines)
     return code

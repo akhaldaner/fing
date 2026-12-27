@@ -87,11 +87,14 @@ class SingleWriterGuardTest(unittest.TestCase):
     """Изменяющие команды не пишут исходник напрямую: писарь один."""
 
     COMMAND_MODULES = (
+        "budget_service.py",
+        "closing.py",
         "confirm.py",
         "correct.py",
         "entry.py",
         "plan.py",
         "prepay.py",
+        "problem_solver.py",
         "update.py",
     )
 
