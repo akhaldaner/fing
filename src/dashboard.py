@@ -399,15 +399,8 @@ def build_monthly_dashboard(
         state["overrun"], obl_overrun,
     )
 
-    schedule = monthly_budget.life_outflow_schedule(
-        state["remaining"], month_end, start, month_end, need_fn
-    )
-
-    def life_outflow(day):
-        return schedule.get(day, need_fn(day))
-
     liquidity = monthly_budget.liquidity_plan(
-        cash, by_date, start, income_date, life_outflow, pillow_target
+        cash, by_date, start, income_date, need_fn, pillow_target
     )
     combined = monthly_budget.combined_free(
         state["envelope_free"], liquidity["headroom"]
@@ -437,8 +430,6 @@ def build_monthly_dashboard(
         "available": combined["available"],
         "shortfall": combined["shortfall"],
         "source": combined["source"],
-        "life_schedule": schedule,
-        "life_outflow": life_outflow,
     }
 
 
@@ -757,21 +748,16 @@ def _default_pillow_target(ctx):
 
 
 def envelope_forecast_worksheet(ctx):
-    """Worksheet с распределением остатка L в текущем месяце."""
-    monthly = ctx.get("monthly")
-    if not monthly:
-        return ctx.get("worksheet") or []
-    schedule = monthly.get("life_schedule") or {}
+    """Единый базовый worksheet конвертной ликвидности и погашения."""
+    if ctx.get("worksheet") is not None:
+        return ctx["worksheet"]
     need_fn = ctx.get("need_fn") or (lambda day: Decimal("0"))
-    life_outflow = monthly.get("life_outflow") or (
-        lambda day: schedule.get(day, need_fn(day))
-    )
     return forecast.build_worksheet(
         ctx["start"],
         ctx["h_forecast"],
         ctx.get("by_date") or {},
-        ctx["available"],
-        living_need_fn=life_outflow,
+        ctx.get("reported", ctx.get("available")),
+        living_need_fn=need_fn,
     )
 
 
@@ -994,22 +980,23 @@ def print_monthly_budget_block(ctx):
             print(line)
 
     def emit_row(label, amount):
-        print(f"  {label:32s} {fmt(money(amount))} ₽")
+        print(f"  {label:40s} {fmt(money(amount))} ₽")
 
-    def emit_sources(total, fe, fp, key_extra, key_both, key_pillow):
+    def emit_sources(total, fe, fp, label_over):
         fe = Decimal(str(fe))
         fp = Decimal(str(fp))
         if fe > 0 and fp > 0:
-            text = key_both.format(
-                overrun=fmt(money(total)),
+            text = messages.OVER_SOURCE_BOTH.format(
                 from_extra=fmt(money(fe)),
                 from_pillow=fmt(money(fp)),
             )
         elif fe > 0:
-            text = key_extra.format(overrun=fmt(money(total)))
+            text = messages.OVER_SOURCE_EXTRA
         else:
-            text = key_pillow.format(overrun=fmt(money(total)))
-        emit_wrap(text)
+            text = messages.OVER_SOURCE_PILLOW
+        emit_row(label_over, total)
+        for line in wrap_words(text, width=width, indent="  "):
+            print(line)
 
     title = messages.MONTHLY_TITLE.format(
         month_name=messages.MONTHS_ACC[as_of.month],
@@ -1030,8 +1017,7 @@ def print_monthly_budget_block(ctx):
     elif overrun > 0:
         emit_sources(
             overrun, p.get("life_from_extra", 0), p.get("life_from_pillow", 0),
-            messages.MONTHLY_LIFE_OVER_EXTRA, messages.MONTHLY_LIFE_OVER_BOTH,
-            messages.MONTHLY_LIFE_OVER_PILLOW,
+            messages.MONTHLY_LIFE_OVER_LABEL,
         )
     else:
         emit_wrap(messages.MONTHLY_ENV_EMPTY)
@@ -1051,8 +1037,7 @@ def print_monthly_budget_block(ctx):
     if obl_over > 0:
         emit_sources(
             obl_over, p.get("obl_from_extra", 0), p.get("obl_from_pillow", 0),
-            messages.MONTHLY_OBL_OVER_EXTRA, messages.MONTHLY_OBL_OVER_BOTH,
-            messages.MONTHLY_OBL_OVER_PILLOW,
+            messages.MONTHLY_OBL_OVER_LABEL,
         )
 
     shortfall = Decimal(str(p.get("shortfall", Decimal("0"))))
@@ -1184,136 +1169,6 @@ def print_envelope_block(ctx, model, plan, prepay_day=None):
     )
     print(f"  {messages.PILLOW_STATUS_LABEL:32s} {status}")
     print(f"  {messages.ENVELOPE_SURPLUS:32s} {fmt(money(view['counter']))} ₽")
-
-
-def monthly_rollout(worksheet, target_floor):
-    """Б.9: 'Что дальше' - помесячная раскладка по конвертам (чистая функция).
-
-    Агрегирует daily worksheet: доходы (early+regular), обязательные
-    платежи (|scheduled|+|deferred| - ESSENT/DEBT/ONEOFF, как в конвертах),
-    жизнь (living_need), остаток на последний день месяца в горизонте,
-    избыток сверх подушки (target_floor, только положительный).
-    truncated - месяц обрезан концом прогноза (последнее событие календаря).
-    """
-    months = {}
-    order = []
-    for row in worksheet:
-        d = date.fromisoformat(row["date"])
-        key = (d.year, d.month)
-        if key not in months:
-            months[key] = {
-                "income": Decimal("0"),
-                "obligations": Decimal("0"),
-                "living": Decimal("0"),
-                "closing": None,
-                "last_day": d,
-            }
-            order.append(key)
-        m = months[key]
-        m["income"] += row["early_income"] + row["regular_income"]
-        m["obligations"] += abs(row["scheduled_outflows"])
-        m["obligations"] += abs(row["deferred_outflows"])
-        m["living"] += row["living_need"]
-        m["closing"] = row["cash_close"]
-        m["last_day"] = d
-    result = []
-    for key in order:
-        m = months[key]
-        over = m["closing"] - target_floor
-        result.append(
-            {
-                **m,
-                "year": key[0],
-                "month": key[1],
-                "over": over if over > 0 else Decimal("0"),
-                "truncated": m["last_day"].day
-                != consumption.days_in_month(m["last_day"]),
-            }
-        )
-    return result
-
-
-def print_month_gap(ctx, m, days_in_month, days_left, norm_total, width=None):
-    """Разрыв до единой цели подушки месяца и дневной лимит с переносом строк."""
-    w = width if width is not None else _terminal_width()
-    target = Decimal(str(ctx["pillow_target"]))
-    gap = target - m["closing"]
-    texts = [messages.PILLOW_GAP_FACT.format(gap=fmt(money(gap)))]
-    headroom = m["closing"] + m["living"] - target
-    if headroom <= 0:
-        texts.append(messages.PILLOW_GAP_NO_LIFE)
-    else:
-        per_day_raw = headroom / days_left if days_left > 0 else Decimal("0")
-        texts.append(
-            messages.PILLOW_GAP_TIGHTEN.format(per_day=fmt(money(per_day_raw)))
-        )
-        norm_day_raw = norm_total / days_in_month
-        if days_left <= 0 or per_day_raw * 2 < norm_day_raw:
-            texts.append(messages.PILLOW_GAP_STRUCTURAL)
-    for text in texts:
-        for line in wrap_words(text, width=w, indent="    "):
-            print(line)
-
-
-def print_next_section(ctx, width=None):
-    """Прогноз по месяцам от единой цели подушки с пояснением в конце."""
-    w = width if width is not None else _terminal_width()
-    as_of = ctx["as_of"]
-    target = Decimal(str(ctx["pillow_target"]))
-    days_in_month = consumption.days_in_month(as_of)
-    days_left = days_in_month - as_of.day
-    norm_total = ctx["month_norm_total"]
-    worksheet = envelope_forecast_worksheet(ctx)
-    for line in wrap_words(messages.MONTH_FORECAST_NOTE, width=w):
-        print(line)
-    first = date.fromisoformat(worksheet[0]["date"])
-    for m in monthly_rollout(worksheet, target):
-        if m["truncated"]:
-            end = messages.MONTH_TRUNCATED.format(day=f"{m['last_day']:%d.%m.}")
-        else:
-            end = f"{m['last_day']:%d.%m.}"
-        if (m["year"], m["month"]) == (first.year, first.month):
-            start = first
-        else:
-            start = date(m["year"], m["month"], 1)
-        title = messages.MONTH_RESULT.format(
-            month=messages.MONTHS_GEN[m["month"]],
-            start=f"{start:%d.%m.}",
-            end=end,
-        )
-        for line in wrap_words(title, width=w, indent="  "):
-            print(line)
-        closing = messages.MONTH_CLOSING_LINE.format(amount=fmt(money(m["closing"])))
-        for line in wrap_words(closing, width=w, indent="    "):
-            print(line)
-        if m["closing"] > target:
-            over = messages.MONTH_OVER_LINE.format(
-                amount=fmt(money(m["closing"] - target))
-            )
-            for line in wrap_words(over, width=w, indent="    "):
-                print(line)
-        elif m["closing"] < target:
-            floor = messages.MONTH_FLOOR_LINE.format(amount=fmt(money(target)))
-            for line in wrap_words(floor, width=w, indent="    "):
-                print(line)
-            text = messages.MONTH_FORECAST_UNFORMED.format(
-                gap=fmt(money(target - m["closing"]))
-            )
-            for line in wrap_words(text, width=w, indent="    "):
-                print(line)
-            if not ctx["horizon"].incomplete:
-                if m["year"] == as_of.year and m["month"] == as_of.month:
-                    m_days, m_left = days_in_month, days_left
-                else:
-                    m_days = consumption.days_in_month(date(m["year"], m["month"], 1))
-                    m_left = m_days
-                print_month_gap(ctx, m, m_days, m_left, norm_total, width=w)
-        else:
-            for line in wrap_words(messages.MONTH_FORECAST_EXACT, width=w, indent="    "):
-                print(line)
-    note = f"[{messages.NEXT_NOTE}]"
-    for line in wrap_words(note, width=w, indent="    "):
-        print(line)
 
 
 def even_daily_cap(caps, start_day, income_date):
@@ -1476,8 +1331,7 @@ def prepaid_inventory_now(prepaid_items, start_day):
 def full_report(ctx, model, problems=None):
     """Полный дашборд §14.2 - доклад (Б.9).
 
-    Структура: конверты, подушка и предупреждения, прогноз по месяцам,
-    долги, проблемы, футер (норма дня, бонус)."""
+    Структура: месячный блок, предупреждения, долги, проблемы и футер."""
     gate = first_failed_gate(
         model, ctx["em_active"], ctx["horizon"].incomplete, ctx["open_d"]
     )
@@ -1488,9 +1342,6 @@ def full_report(ctx, model, problems=None):
     if ctx["em_active"]:
         print_emergency_instructions(ctx)
     print_overdue_risks(ctx["overdue_risks"])
-
-    print(f"\n=== {messages.MONTH_FORECAST_TITLE} ===")
-    print_next_section(ctx)
 
     if ctx["has_debts"]:
         print(f"\n=== {messages.SECTION_DEBT} ===")

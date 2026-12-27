@@ -274,45 +274,13 @@ def _days(start_day, end_day):
     return days
 
 
-def life_outflow_schedule(remaining_budget, month_end, start_day, end_day, need_fn):
-    """Распределить остаток L на текущий месяц; дальше использовать норму.
-
-    Сумма значений текущего месяца точно равна remaining_budget: последний
-    день получает остаток после вычитания предыдущих распределений.
-    """
-    remaining = Decimal(str(remaining_budget))
-    days = _days(start_day, end_day)
-    current = [day for day in days if day <= month_end]
-    result = {}
-    if current:
-        weights = {
-            day: max(Decimal("0"), Decimal(str(need_fn(day))))
-            for day in current
-        }
-        weight_sum = sum(weights.values(), Decimal("0"))
-        allocated = Decimal("0")
-        for index, day in enumerate(current):
-            if index == len(current) - 1:
-                value = remaining - allocated
-            elif weight_sum > 0:
-                value = remaining * weights[day] / weight_sum
-                allocated += value
-            else:
-                value = remaining / Decimal(len(current))
-                allocated += value
-            result[day] = max(Decimal("0"), value)
-    for day in days:
-        if day > month_end:
-            result[day] = Decimal(str(need_fn(day)))
-    return result
-
-
 def liquidity_plan(
-    cash, by_date, start_day, end_day, life_outflow, pillow_target
+    cash, by_date, start_day, end_day, life_need_fn, pillow_target
 ):
     """Минимум кассы по каноническому day_min единой ленты на окне [start_day, end_day].
 
-    Временное резервирование будущих трат life_outflow уже учитывается в
+    Жизнь в окне считается потребностью life_need_fn без расписания остатка L.
+    Временное резервирование будущих трат life_need_fn уже учитывается в
     worksheet. Поэтому это значение нельзя вычитать еще раз из minimum.
     """
     cash = Decimal(str(cash))
@@ -322,7 +290,7 @@ def liquidity_plan(
         end_day,
         by_date or {},
         cash,
-        living_need_fn=life_outflow,
+        living_need_fn=life_need_fn,
     )
     candidates = [(cash, start_day)] + [
         (Decimal(str(row["day_min"])), date.fromisoformat(row["date"]))

@@ -295,43 +295,31 @@ class EnvelopeSplitTest(unittest.TestCase):
         self.assertEqual(got["status"], "optimal")
 
 
-# --- Б.9: 'Что дальше' - помесячная раскладка ---
-class MonthlyRolloutTest(unittest.TestCase):
-    def _row(self, d, reg="0", sched="0", living="0", close="0"):
-        return {
-            "date": d,
-            "early_income": Decimal("0"),
-            "regular_income": Decimal(reg),
-            "scheduled_outflows": Decimal(sched),
-            "deferred_outflows": Decimal("0"),
-            "living_need": Decimal(living),
-            "cash_close": Decimal(close),
-        }
-
-    def test_two_months_aggregated(self):
+# --- Единый worksheet конвертной ликвидности и погашения ---
+class EnvelopeForecastWorksheetTest(unittest.TestCase):
+    def test_returns_base_worksheet_by_identity(self):
         ws = [
-            self._row("2026-11-12", reg="34800", living="100", close="34700"),
-            self._row("2026-11-30", sched="-25073.27", living="100", close="9526.73"),
-            self._row("2026-12-01", reg="500", living="100", close="9926.73"),
-            self._row("2026-12-28", living="100", close="9826.73"),
+            {
+                "date": "2027-01-16",
+                "living_need": Decimal("100"),
+                "day_min": Decimal("9000"),
+            },
         ]
-        roll = dashboard.monthly_rollout(ws, Decimal("5000"))
-        self.assertEqual(len(roll), 2)
-        nov, dec = roll
-        self.assertEqual(nov["income"], Decimal("34800"))
-        self.assertEqual(nov["obligations"], Decimal("25073.27"))
-        self.assertEqual(nov["living"], Decimal("200"))
-        self.assertEqual(nov["closing"], Decimal("9526.73"))
-        self.assertFalse(nov["truncated"])
-        self.assertEqual(nov["over"], Decimal("4526.73"))
-        self.assertEqual(dec["income"], Decimal("500"))
-        self.assertTrue(dec["truncated"])
-        self.assertEqual(dec["over"], Decimal("4826.73"))
+        ctx = {"worksheet": ws, "need_fn": lambda day: Decimal("999")}
+        self.assertIs(dashboard.envelope_forecast_worksheet(ctx), ws)
 
-    def test_over_zero_below_target(self):
-        ws = [self._row("2026-11-12", close="4000")]
-        roll = dashboard.monthly_rollout(ws, Decimal("5000"))
-        self.assertEqual(roll[0]["over"], Decimal("0"))
+    def test_fallback_worksheet_uses_need_fn(self):
+        ctx = {
+            "start": date(2027, 1, 16),
+            "h_forecast": date(2027, 1, 18),
+            "by_date": {},
+            "reported": Decimal("20000"),
+            "need_fn": lambda day: Decimal("250"),
+        }
+        rows = dashboard.envelope_forecast_worksheet(ctx)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual([r["living_need"] for r in rows], [Decimal("250")] * 3)
+        self.assertEqual(rows[-1]["cash_close"], Decimal("19250"))
 
 
 class MoneyContractTest(unittest.TestCase):
@@ -604,7 +592,7 @@ class ForecastOutputTest(unittest.TestCase):
             " ".join(out.split()),
         )
 
-    def test_envelope_days_word_and_shortage_no_note(self):
+    def test_envelope_shortage_new_labels_and_no_zero_sum(self):
         monthly = {
             "opening_budget": Decimal("5000"),
             "life_spent": Decimal("1000"),
@@ -614,21 +602,21 @@ class ForecastOutputTest(unittest.TestCase):
             "shortfall": Decimal("8500"),
             "source": "envelope",
         }
-        ctx = self._ctx(
-            available=Decimal("1000"),
-            monthly=monthly,
-        )
+        ctx = self._ctx(available=Decimal("1000"), monthly=monthly)
         out = self._run(ctx, self._model())
         flat = " ".join(out.split())
         self.assertIn("Конверт на жизнь [январь 2027]", out)
+        self.assertIn("Месячный бюджет на жизнь по статистике", out)
         self.assertIn("Остаток конверта жизни", out)
-        self.assertIn("Остаток к оплате обязательств", out)
+        self.assertIn("Месячный план обязательных платежей", out)
+        self.assertIn("Остаток обязательств к оплате", out)
         self.assertIn("Подушка безопасности [не сформирована]", out)
+        self.assertNotIn("Начальный бюджет жизни", out)
+        self.assertNotIn("Остаток к оплате обязательств", out)
         self.assertNotRegex(out, r"(?<!\d)0\.00 ₽")
         self.assertIn("8 500.00 ₽", flat)
         self.assertIn("меню Календарь -> Просмотр", flat)
         self.assertNotIn("Доступно для дополнительных расходов", out)
-        self.assertNotIn("На жизнь по норме", out)
         self.assertNotIn("Резерв на обычные расходы", out)
 
 
@@ -742,72 +730,56 @@ class ReportOutputTest(unittest.TestCase):
         base.update(over)
         return self._ctx(**base)
 
-    def test_month_forecast_block_without_norm_lines(self):
+    def test_full_report_has_no_month_forecast_section(self):
         out = self._run(self._budget_ctx(), self._model())
-        self.assertIn("=== Прогноз по месяцам ===", out)
-        self.assertIn("Итог декабря [15.12. - конец прогноза 15.12.]:", out)
-        self.assertIn("Останется на счете: 50 000.00 ₽", out)
+        self.assertIn("=== Доклад на", out)
+        self.assertIn("Конверт на жизнь [", out)
+        self.assertNotIn("Прогноз по месяцам", out)
+        self.assertNotIn("Сверх подушки на конец месяца", out)
+        self.assertNotIn("Итог декабря", out)
+        self.assertNotIn("Останется на счете:", out)
         self.assertNotIn("Бюджет в этом месяце", out)
         self.assertNotIn("Израсходовано", out)
         self.assertNotIn("Норма потребления", out)
-        self.assertNotIn("Потрачено:", out)
-        self.assertNotIn("Осталось:", out)
         self.assertNotIn("До цели не хватает", out)
         self.assertNotIn("=== Итог месяца ===", out)
 
-    def test_norm_pace_block_and_warning_not_shown(self):
+    def test_full_report_hides_norm_pace_and_month_rollout(self):
         ctx = self._budget_ctx(spent_mtd=Decimal("33000"))
         out = self._run(ctx, self._model())
         self.assertNotIn("Израсходовано 71% нормы", out)
         self.assertNotIn("Внимание: если так пойдет дальше", out)
-        self.assertIn("=== Прогноз по месяцам ===", out)
+        self.assertNotIn("Прогноз по месяцам", out)
+        self.assertNotIn("Сверх подушки", out)
+        self.assertIn("Конверт на жизнь [", out)
 
-    def test_pillow_gap_signal_with_structural_advice(self):
-        ws = [
+    def test_full_report_order_monthly_then_problems_without_months(self):
+        problems = [{
+            "ID": "P-SYN",
+            "Severity": "HIGH",
+            "Event": "проверка порядка блоков",
+            "Action": "сверить вывод",
+        }]
+        out = self._run(self._budget_ctx(), self._model(), problems=problems)
+        self.assertIn("P-SYN: проверка порядка блоков - сверить вывод", out)
+        self.assertLess(out.index("Конверт на жизнь ["), out.index("=== Проблемы ==="))
+        self.assertNotIn("Прогноз по месяцам", out)
+        self.assertNotIn("Итог декабря", out)
+
+    def test_full_report_output_independent_of_worksheet_rows(self):
+        ws_short = [self._wrow(date(2026, 12, 15), close="45070.58")]
+        ws_long = [
             self._wrow(date(2026, 12, 15), living="22128.73", close="45070.58"),
             self._wrow(date(2026, 12, 31), close="33210.58"),
+            self._wrow(date(2027, 1, 31), close="90000.00"),
         ]
-        ctx = self._budget_ctx(
-            worksheet=ws,
-            target_floor=Decimal("48361.99"),
-            pillow_target=Decimal("48361.99"),
-        )
-        out = self._run(ctx, self._model())
-        flat = " ".join(out.split())
-        self.assertIn("Итог декабря [15.12. - 31.12.]:", out)
-        self.assertIn("Целевая подушка безопасности: 48 361.99 ₽", out)
-        self.assertIn("До цели не хватает 15 151.41 ₽.", out)
-        self.assertIn(
-            "Чтобы закрыть разрыв только за счет трат, кассовые расходы "
-            "на жизнь должны быть не выше ≈ 436.08 ₽ в день.",
-            flat,
-        )
-        self.assertIn(
-            "Такой уровень трат нереальный - разрыв только тратами "
-            "не закрыть, нужен дополнительный доход или пересмотр "
-            "обязательств.",
-            flat,
-        )
-        self.assertEqual(out.count("33 210.58"), 1)
+        out_a = self._run(self._budget_ctx(worksheet=ws_short), self._model())
+        out_b = self._run(self._budget_ctx(worksheet=ws_long), self._model())
+        self.assertEqual(out_a, out_b)
+        self.assertNotIn("Останется на счете:", out_b)
+        self.assertNotIn("33 210.58", out_b)
 
-    def test_pillow_gap_moderate_tightening_only(self):
-        ws = [
-            self._wrow(date(2026, 12, 15), living="22128.73", close="45070.58"),
-            self._wrow(date(2026, 12, 31), close="33210.58"),
-        ]
-        ctx = self._budget_ctx(
-            worksheet=ws,
-            target_floor=Decimal("40000"),
-            pillow_target=Decimal("40000"),
-        )
-        out = self._run(ctx, self._model())
-        flat = " ".join(out.split())
-        self.assertIn("Целевая подушка безопасности: 40 000.00 ₽", out)
-        self.assertIn("До цели не хватает 6 789.42 ₽.", out)
-        self.assertIn("не выше ≈ 958.71 ₽ в день.", flat)
-        self.assertNotIn("Такой уровень трат нереальный", out)
-
-    def test_pillow_gap_without_headroom(self):
+    def test_full_report_never_prints_month_pillow_gap_advice(self):
         ws = [self._wrow(date(2026, 12, 15), close="10000")]
         ctx = self._budget_ctx(
             worksheet=ws,
@@ -815,37 +787,18 @@ class ReportOutputTest(unittest.TestCase):
             pillow_target=Decimal("48361.99"),
         )
         out = self._run(ctx, self._model())
-        flat = " ".join(out.split())
-        self.assertIn("До цели не хватает 38 361.99 ₽.", out)
-        self.assertIn(
-            "Даже без трат на жизнь подушка не сформируется - нужен "
-            "дополнительный доход или пересмотр обязательств.",
-            flat,
-        )
+        self.assertNotIn("До цели не хватает 38 361.99 ₽", out)
+        self.assertNotIn("Даже без трат на жизнь подушка не сформируется", out)
         self.assertNotIn("не выше ≈", out)
-        self.assertNotIn("Подушка безопасности: цель", out)
+        self.assertNotIn("Целевая подушка безопасности:", out)
 
-    def test_pillow_gap_next_month_full_month_days(self):
-        """Сигнал разрыва - в каждом блоке с разрывом: для последующих
-        месяцев запас делится на все дни месяца."""
-        ws = [
-            self._wrow(date(2026, 12, 15), close="10000"),
-            self._wrow(date(2026, 12, 31), close="10000"),
-            self._wrow(date(2027, 1, 15), living="10000", close="20000"),
-            self._wrow(date(2027, 1, 31), reg="20000", living="15000", close="30000"),
-        ]
-        ctx = self._budget_ctx(
-            worksheet=ws,
-            target_floor=Decimal("48361.99"),
-            pillow_target=Decimal("48361.99"),
-        )
+    def test_full_report_with_empty_worksheet_keeps_single_envelope_block(self):
+        ctx = self._budget_ctx(worksheet=[], pillow_target=Decimal("48361.99"))
         out = self._run(ctx, self._model())
-        flat = " ".join(out.split())
-        self.assertIn("Итог января [01.01. - 31.01.]:", out)
-        self.assertIn("До цели не хватает 18 361.99 ₽.", out)
-        self.assertIn("не выше ≈ 214.13 ₽ в день.", flat)
-        self.assertIn("Такой уровень трат нереальный", flat)
-        self.assertEqual(out.count("До цели не хватает"), 2)
+        self.assertEqual(out.count("Конверт на жизнь ["), 1)
+        self.assertIn("=== Доклад на 15.12.2026 ===", out)
+        self.assertNotIn("Итог января", out)
+        self.assertNotIn("Прогноз по месяцам", out)
 
     def test_pillow_gap_skipped_when_horizon_incomplete(self):
         ws = [self._wrow(date(2026, 12, 15), close="10000")]
@@ -862,7 +815,7 @@ class ReportOutputTest(unittest.TestCase):
         out = self._run(ctx, self._model())
         self.assertNotIn("До цели не хватает", out)
 
-    def test_month_result_block(self):
+    def test_full_report_has_no_month_result_headers(self):
         ws = [
             self._wrow(
                 date(2026, 12, 15),
@@ -875,19 +828,14 @@ class ReportOutputTest(unittest.TestCase):
             self._wrow(date(2027, 1, 15), close="53167.26"),
         ]
         out = self._run(self._budget_ctx(worksheet=ws), self._model())
+        self.assertEqual(out.count("Конверт на жизнь ["), 1)
         self.assertNotIn("=== Итог месяца ===", out)
-        self.assertIn("Итог декабря [15.12. - 31.12.]:", out)
-        self.assertIn("Останется на счете: 33 210.58 ₽", out)
-        self.assertNotIn("Целевая подушка безопасности", out)
-        self.assertIn("Сверх подушки на конец месяца: 33 210.58 ₽", out)
-        self.assertIn("Итог января [01.01. - конец прогноза 15.01.]:", out)
-        self.assertNotIn("+33 210.58", out)
+        self.assertNotIn("Итог декабря", out)
+        self.assertNotIn("Итог января", out)
+        self.assertNotIn("Останется на счете:", out)
+        self.assertNotIn("Сверх подушки на конец месяца", out)
         self.assertNotIn("Доходы:", out)
         self.assertNotIn("Обязательные платежи:", out)
-        self.assertNotIn("Жизнь:", out)
-        self.assertNotIn("Остаток на", out)
-        self.assertEqual(out.count("[Учтены доходы"), 1)
-        self.assertGreater(out.index("[Учтены доходы"), out.rindex("Сверх подушки на конец месяца:"))
 
     def test_problems_hidden_when_empty_and_shown_with_content(self):
         out = self._run(self._budget_ctx(), self._model(), problems=None)
@@ -925,22 +873,18 @@ class ReportOutputTest(unittest.TestCase):
         self.assertNotIn("Бюджет в этом месяце", out)
 
 
-    def test_month_surplus_hides_target_and_shows_exact_amount(self):
+    def test_full_report_hides_month_surplus_even_above_target(self):
         ws = [
             self._wrow(date(2026, 12, 15), close="100000.00"),
             self._wrow(date(2026, 12, 31), close="90076.43"),
             self._wrow(date(2027, 1, 31), close="104510.79"),
         ]
-        ctx = self._budget_ctx(
-            worksheet=ws,
-            pillow_target=Decimal("62598.79"),
-        )
+        ctx = self._budget_ctx(worksheet=ws, pillow_target=Decimal("62598.79"))
         out = self._run(ctx, self._model())
-        self.assertNotIn("Целевая подушка безопасности", out)
-        self.assertIn("Сверх подушки на конец месяца: 27 477.64 ₽", out)
-        self.assertIn("Сверх подушки на конец месяца: 41 912.00 ₽", out)
-        self.assertNotIn("\nУчтены доходы", out)
-        self.assertEqual(out.count("[Учтены доходы 'планируется'"), 1)
+        self.assertNotIn("Сверх подушки на конец месяца", out)
+        self.assertNotIn("27 477.64", out)
+        self.assertNotIn("41 912.00", out)
+        self.assertNotIn("Целевая подушка безопасности:", out)
 
     def test_envelope_surplus_matches_counter_and_old_left_row_hidden(self):
         rows_ws = [

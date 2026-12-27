@@ -236,16 +236,17 @@ class MonthlyDashboardFieldsTest(unittest.TestCase):
         self.assertEqual(got.get("obl_from_extra"), D("300"))
         self.assertEqual(got.get("obl_from_pillow"), D("200"))
 
-    def test_schedule_distributes_all_remaining_over_start_to_month_end(self):
+    def test_monthly_liquidity_uses_need_fn_and_drops_schedule_keys(self):
         budget = monthly_budget.budget_record("SYN-B", "2027-01", "10000", "0")
         got = self.build_with_calendar([budget], [], "100000")
-        total_window = sum(
-            (got["life_schedule"][START + timedelta(days=i)])
-            for i in range((MONTH_END - START).days + 1)
-        )
         self.assertEqual(got["remaining"], D("10000"))
-        self.assertEqual(total_window, D("10000"))
-        self.assertEqual(got["life_schedule"][date(2027, 1, 31)] >= D("0"), True)
+        self.assertNotIn("life_schedule", got)
+        self.assertNotIn("life_outflow", got)
+        expected = monthly_budget.liquidity_plan(
+            D("100000"), {}, START, INCOME, lambda day: D("1000"), D("10000")
+        )
+        self.assertEqual(got["liquidity_minimum"], expected["minimum"])
+        self.assertEqual(got["liquidity_free"], expected["headroom"])
 
     def test_liquidity_minimum_uses_one_canonical_day_min_window(self):
         budget = monthly_budget.budget_record("SYN-B", "2027-01", "10000", "0")
@@ -280,16 +281,21 @@ class MonthlyBlockUnifiedOutputTest(unittest.TestCase):
         )
         self.assertNotRegex(text, r"(?<!\d)0\.00 ₽")
 
-    def test_life_overrun_source_extra_exact_phrase(self):
+    def test_life_overrun_row_and_bracket_source_line(self):
         ctx = block_ctx(monthly=monthly_value(
             life_spent=D("12000"), remaining=D("0"), overrun=D("2000"),
             life_from_extra=D("2000"), life_from_pillow=D("0"),
         ))
-        norm = norm_text(run_print(dashboard.print_monthly_budget_block, ctx))
+        text = run_print(dashboard.print_monthly_budget_block, ctx)
+        norm = norm_text(text)
+        expected_row = f"  {dashboard.messages.MONTHLY_LIFE_OVER_LABEL:40s} 2 000.00 ₽"
+        self.assertIn(expected_row, text.splitlines())
         self.assertIn(
-            "Перерасход месячного бюджета на жизнь: 2 000.00 ₽. Покрыт из дополнительных средств, целевая подушка безопасности не задета.",
+            "[Покрыт из дополнительных средств, целевая подушка безопасности не задета]",
             norm,
         )
+        self.assertNotIn("Перерасход месячного бюджета на жизнь:", text)
+        self.assertNotRegex(text, r"(?<!\d)0\.00 ₽")
 
     def test_life_overrun_source_waterfall_amounts(self):
         ctx = block_ctx(monthly=monthly_value(
@@ -302,18 +308,21 @@ class MonthlyBlockUnifiedOutputTest(unittest.TestCase):
             norm,
         )
 
-    def test_obligation_envelope_overrun_source_printed(self):
+    def test_obligation_new_labels_and_bracket_overrun_source(self):
         ctx = block_ctx(monthly=monthly_value(
             obl_plan=D("10000"), obl_paid=D("4500"), obligations=D("6000"),
             obl_overrun=D("500"), obl_from_extra=D("500"), obl_from_pillow=D("0"),
         ))
         text = run_print(dashboard.print_monthly_budget_block, ctx)
         norm = norm_text(text)
-        self.assertIn("План обязательных платежей", text)
-        self.assertIn("Оплачено по плану обязательств", text)
-        self.assertIn("Остаток к оплате обязательств", text)
+        self.assertIn("Месячный план обязательных платежей", text)
+        self.assertIn("Оплачено обязательств по плану", text)
+        self.assertIn("Остаток обязательств к оплате", text)
+        self.assertNotIn("Остаток к оплате обязательств", text)
+        expected_row = f"  {dashboard.messages.MONTHLY_OBL_OVER_LABEL:40s} 500.00 ₽"
+        self.assertIn(expected_row, text.splitlines())
         self.assertIn(
-            "Перерасход по обязательным платежам: 500.00 ₽. Покрыт из дополнительных средств, целевая подушка безопасности не задета.",
+            "[Покрыт из дополнительных средств, целевая подушка безопасности не задета]",
             norm,
         )
 
@@ -399,40 +408,44 @@ class PrepayHoldTextTest(unittest.TestCase):
         self.assertNotIn("0.00", text)
 
 
-class MonthForecastEnvelopeAlgorithmTest(unittest.TestCase):
-    def run_month_section(self, cash, life_need, target):
+class UnifiedWorksheetPrepayWindowTest(unittest.TestCase):
+    def window_ctx(self, cash, life_need):
         by_date = {}
         worksheet = forecast.build_worksheet(
-            START, date(2027, 1, 31), by_date, D(str(cash)),
+            START, MONTH_END, by_date, D(str(cash)),
             living_need_fn=lambda day: D(str(life_need)),
         )
-        ctx = {
-            "as_of": AS_OF,
+        return {
             "start": START,
-            "h_forecast": date(2027, 1, 31),
+            "h_forecast": MONTH_END,
             "available": D(str(cash)),
+            "reported": D(str(cash)),
             "by_date": by_date,
             "need_fn": lambda day: D(str(life_need)),
-            "pillow_target": D(str(target)),
-            "horizon": SimpleNamespace(incomplete=False),
-            "month_norm_total": D("15000"),
             "worksheet": worksheet,
-            "monthly": {"life_schedule": {}, "life_outflow": lambda day: D(str(life_need))},
         }
-        return norm_text(run_print(dashboard.print_next_section, ctx, width=88))
 
-    def test_closing_above_target_shows_surplus_row(self):
-        # касса 50000, 16 дней по 500 = 8000 -> closing 42000, цель 10000
-        norm = self.run_month_section("50000", "500", "10000")
-        self.assertIn("Останется на счете: 42 000.00 ₽", norm)
-        self.assertIn("Сверх подушки на конец месяца: 32 000.00 ₽", norm)
+    def test_prepay_counter_uses_base_window_min_day(self):
+        ctx = self.window_ctx("50000", "500")
+        ws = dashboard.envelope_forecast_worksheet(ctx)
+        self.assertIs(ws, ctx["worksheet"])
+        counter = dashboard.prepay_counter(ws, date(2027, 1, 16), D("10000"))
+        self.assertEqual(counter, D("32000"))
+        self.assertEqual(
+            dashboard.prepay_counter(ws, date(2027, 2, 1), D("10000")),
+            D("0"),
+        )
 
-    def test_closing_below_target_shows_unformed_not_surplus(self):
-        # касса 15000, 16 дней по 500 = 8000 -> closing 7000, цель 10000
-        norm = self.run_month_section("15000", "500", "10000")
-        self.assertIn("не сформирована", norm)
-        self.assertIn("3 000.00 ₽", norm)
-        self.assertNotIn("Сверх подушки на конец месяца", norm)
+    def test_prepay_counter_zero_when_below_target(self):
+        ctx = self.window_ctx("15000", "500")
+        ws = dashboard.envelope_forecast_worksheet(ctx)
+        self.assertFalse(
+            dashboard.pillow_formed(ws, date(2027, 1, 16), D("10000"))
+        )
+        self.assertEqual(
+            dashboard.prepay_counter(ws, date(2027, 1, 16), D("10000")),
+            D("0"),
+        )
 
 
 if __name__ == "__main__":

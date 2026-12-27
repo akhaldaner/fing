@@ -59,30 +59,33 @@ class MonthlyOutputTest(unittest.TestCase):
             dashboard.print_monthly_budget_block(ctx)
         return out.getvalue()
 
-    def test_output_shows_envelope_facts_and_available(self):
+    def test_output_shows_new_labels_envelope_facts_and_available(self):
         text = self.run_block(context())
         norm = " ".join(text.split())
         self.assertIn("Конверт на жизнь [январь 2027]", text)
-        self.assertIn("Начальный бюджет жизни", text)
+        self.assertIn("Месячный бюджет на жизнь по статистике", text)
         self.assertIn("Потрачено из конверта", text)
         self.assertIn("Бюджет жизни на этот месяц израсходован", norm)
-        self.assertIn("Остаток к оплате обязательств", text)
+        self.assertIn("Остаток обязательств к оплате", text)
         self.assertIn("Подушка безопасности [сформирована]", text)
+        self.assertNotIn("Начальный бюджет жизни", text)
+        self.assertNotIn("Остаток к оплате обязательств", text)
         self.assertNotIn("[не использовать]", text)
         self.assertRegex(text, r"Доступно для дополнительных расходов +1 000\.00 ₽")
         self.assertNotIn("На жизнь по норме", text)
         self.assertNotIn("Резерв на обычные расходы", text)
-        self.assertLess(text.index("Остаток к оплате обязательств"), text.index("Доступно для дополнительных расходов"))
+        self.assertLess(text.index("Остаток обязательств к оплате"), text.index("Доступно для дополнительных расходов"))
 
-    def test_month_forecast_uses_life_schedule_and_states_not_spendable(self):
-        ctx = context(
-            monthly=monthly_value(life_schedule={date(2027, 1, 16): Decimal("250")}),
-            need_fn=lambda day: Decimal("1000"),
-        )
-        worksheet = dashboard.envelope_forecast_worksheet(ctx)
-        self.assertEqual(worksheet[0]["living_need"], Decimal("250"))
-        self.assertEqual(worksheet[1]["living_need"], Decimal("1000"))
-        self.assertIn("Не сумма для расхода сейчас", messages.MONTH_FORECAST_NOTE)
+    def test_envelope_forecast_worksheet_uses_need_fn_not_life_schedule(self):
+        base = context(need_fn=lambda day: Decimal("1000"))
+        base.pop("worksheet", None)
+        ws = dashboard.envelope_forecast_worksheet(base)
+        self.assertEqual(ws[0]["living_need"], Decimal("1000"))
+        self.assertEqual(ws[1]["living_need"], Decimal("1000"))
+
+        base["worksheet"] = ws
+        self.assertIs(dashboard.envelope_forecast_worksheet(base), ws)
+        self.assertFalse(hasattr(messages, "MONTH_FORECAST_NOTE"))
 
     def test_shortfall_is_visible_with_next_step(self):
         ctx = context(monthly=monthly_value(
@@ -100,7 +103,7 @@ class MonthlyOutputTest(unittest.TestCase):
         self.assertNotIn("Ограничена", text)
         self.assertNotIn("Доступно для дополнительных расходов", text)
 
-    def test_quick_and_full_use_monthly_block_not_old_protected_block(self):
+    def test_quick_and_full_use_monthly_block_and_months_section_removed(self):
         ctx = context()
         ctx.update(
             {
@@ -122,13 +125,13 @@ class MonthlyOutputTest(unittest.TestCase):
             }
         )
         model = {"debt_freshness": "FRESH", "balance_scope": "CONFIRMED"}
+        self.assertFalse(hasattr(dashboard, "print_next_section"))
+        self.assertFalse(hasattr(dashboard, "monthly_rollout"))
         with mock.patch.object(
             dashboard, "print_monthly_budget_block"
         ) as new_block, mock.patch.object(
             dashboard, "print_envelope_block"
-        ) as old_block, mock.patch.object(
-            dashboard, "print_next_section"
-        ):
+        ) as old_block:
             dashboard.quick_dashboard(ctx, model)
             dashboard.full_report(ctx, model)
         self.assertEqual(new_block.call_count, 2)

@@ -69,26 +69,29 @@ def build(journal, cash):
 
 
 class MonthlyDashboardStateTest(unittest.TestCase):
-    def test_stock_inside_envelope_keeps_available(self):
+    def test_stock_inside_envelope_keeps_envelope_free_changes_available(self):
         before = build(budget_journal(), "100000")
         after_journal = budget_journal() + [spend_row("STOCK", "5000")]
         after = build(after_journal, "95000")
         self.assertEqual(after["remaining"], Decimal("5000"))
         self.assertEqual(after["life_spent"], Decimal("5000"))
-        self.assertEqual(
-            dashboard.money(after["available"]),
-            dashboard.money(before["available"]),
-        )
+        self.assertEqual(dashboard.money(before["envelope_free"]), Decimal("80000"))
+        self.assertEqual(dashboard.money(after["envelope_free"]), Decimal("80000"))
+        self.assertEqual(dashboard.money(before["available"]), Decimal("80000"))
+        self.assertEqual(dashboard.money(after["available"]), Decimal("75000"))
 
-    def test_overrun_reduces_available_only_by_excess(self):
+    def test_overrun_reduces_envelope_free_only_by_excess(self):
         before = build(budget_journal(), "100000")
         after_journal = budget_journal() + [spend_row("REG", "12000")]
         after = build(after_journal, "88000")
         self.assertEqual(after["remaining"], Decimal("0"))
+        self.assertEqual(after["overrun"], Decimal("2000"))
         self.assertEqual(
-            dashboard.money(before["available"] - after["available"]),
+            dashboard.money(before["envelope_free"] - after["envelope_free"]),
             Decimal("2000"),
         )
+        self.assertEqual(dashboard.money(after["envelope_free"]), Decimal("78000"))
+        self.assertEqual(dashboard.money(after["available"]), Decimal("68000"))
 
     def test_existing_budget_is_fixed_and_missing_budget_uses_memory_fallback(self):
         fixed = build(budget_journal(), "100000")

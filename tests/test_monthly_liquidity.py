@@ -1,4 +1,4 @@
-"""Проверки распределения остатка конверта и ликвидного лимита."""
+"""Проверки ликвидного лимита по потребности дня и обязательств месяца."""
 
 import importlib
 from datetime import date
@@ -20,22 +20,32 @@ D31 = date(2027, 1, 31)
 F02 = date(2027, 2, 2)
 
 
-class LifeOutflowScheduleTest(unittest.TestCase):
-    def test_current_month_sums_to_remaining_and_next_uses_norm(self):
+class LiquidityPlanNeedFnTest(unittest.TestCase):
+    def test_liquidity_plan_uses_daily_need_fn_values(self):
         m = subject()
-        got = m.life_outflow_schedule("900", D31, D29, F02, lambda day: Decimal("100"))
-        self.assertEqual(
-            sum((got[date(2027, 1, day)] for day in (29, 30, 31)), Decimal("0")),
-            Decimal("900"),
+        needs = {
+            D29: Decimal("1000"),
+            date(2027, 1, 30): Decimal("3000"),
+            D31: Decimal("500"),
+        }
+        got = m.liquidity_plan(
+            "100000", {}, D29, D31, lambda day: needs[day], "60000"
         )
-        self.assertEqual(got[date(2027, 2, 1)], Decimal("100"))
-        self.assertEqual(got[F02], Decimal("100"))
+        self.assertEqual(got["minimum"], Decimal("95500"))
+        self.assertEqual(got["minimum_date"], D31)
+        self.assertEqual(got["headroom"], Decimal("35500"))
 
-    def test_schedule_handles_zero_daily_weights(self):
+    def test_liquidity_plan_empty_by_date_and_empty_window(self):
         m = subject()
-        got = m.life_outflow_schedule("1000.01", D31, D29, D31, lambda day: Decimal("0"))
-        self.assertEqual(sum(got.values(), Decimal("0")), Decimal("1000.01"))
-        self.assertTrue(all(value >= Decimal("0") for value in got.values()))
+        got = m.liquidity_plan("50000", None, D29, D31, lambda day: Decimal("0"), "10000")
+        self.assertEqual(got["minimum"], Decimal("50000"))
+        self.assertEqual(got["minimum_date"], D29)
+        self.assertEqual(got["headroom"], Decimal("40000"))
+        empty = m.liquidity_plan(
+            "50000", {}, D31, D29, lambda day: Decimal("1000"), "10000"
+        )
+        self.assertEqual(empty["minimum"], Decimal("50000"))
+        self.assertEqual(empty["headroom"], Decimal("40000"))
 
 
 class LiquidityAndObligationsTest(unittest.TestCase):
