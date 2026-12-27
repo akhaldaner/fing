@@ -288,7 +288,7 @@ class ObligationProtectionOutputTest(unittest.TestCase):
         idx = lines.index(expected)
         self.assertEqual(norm(lines[idx + 1]), "[дешевле плана на 1 000.00 ₽]")
         self.assertTrue(lines[idx + 2].startswith("  Остаток обязательств к оплате"))
-        self.assertIn("  Защищено на обязательства", text)
+        self.assertIn("  Защищено до исполнения всех обязательств ", text)
         self.assertIn("11 000.00 ₽", text)
         self.assertNotIn("Оплачено обязательств по плану", text)
 

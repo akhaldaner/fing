@@ -1063,7 +1063,12 @@ def print_monthly_budget_block(ctx):
         emit_wrap(messages.MONTHLY_OBL_NONE)
     obl_protected = Decimal(str(p.get("obl_protected", p["obligations"])))
     if obl_protected > 0:
-        emit_row(messages.MONTHLY_OBL_PROTECTED, obl_protected)
+        emit_row(
+            messages.MONTHLY_OBL_PROTECTED.format(
+                month_name=messages.MONTHS_GEN[as_of.month]
+            ),
+            obl_protected,
+        )
     obl_unverified = Decimal(str(p.get("obl_unverified_reserve", Decimal("0"))))
     if obl_unverified > 0:
         text = messages.MONTHLY_OBL_UNVERIFIED.format(amount=fmt(money(obl_unverified)))
@@ -1313,6 +1318,7 @@ def print_footer(ctx):
     Норма дня и дни до конца месяца из футера убраны (условность слоя вывода);
     без даты бонуса футер ничего не печатает."""
     if ctx["cashback_date"]:
+        print()
         print(f"{messages.BONUS_LINE} {fmt(money(ctx['cashback']))}")
 
 

@@ -484,7 +484,7 @@ class ForecastOutputTest(unittest.TestCase):
         buf = io.StringIO()
         with redirect_stdout(buf):
             dashboard.print_footer(ctx)
-        self.assertEqual(buf.getvalue(), "Бонусный счет 683.63\n")
+        self.assertEqual(buf.getvalue(), "\nБонусный счет 683.63\n")
 
     def test_footer_empty_without_bonus_even_with_norms(self):
         ctx = self._ctx(
