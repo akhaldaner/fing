@@ -116,6 +116,25 @@ def write_csv(path: Path, rows: list[dict[str, str]], columns: list[str]) -> Non
             writer.writerow({column: row.get(column, "") for column in columns})
 
 
+def source_structure_errors(text: str) -> list[str]:
+    """Проверяет обязательный каркас из четырех секций USER DATA."""
+    found = []
+    for line in text.splitlines():
+        match = re.match(r"^##\s+(\d+)\.", line.strip())
+        if match:
+            found.append(int(match.group(1)))
+    expected = [1, 2, 3, 4]
+    if found == expected:
+        return []
+    names = {1: "JOURNAL", 2: "CREDITS", 3: "CALENDAR", 4: "MODEL"}
+    missing = [f"{n} ({names[n]})" for n in expected if n not in found]
+    parts = ["обязательный каркас USER DATA нарушен"]
+    if missing:
+        parts.append("отсутствуют секции: " + ", ".join(missing))
+    parts.append("порядок и количество секций: " + str(found))
+    return ["; ".join(parts)]
+
+
 def parse_user_data(
     text: str,
 ) -> tuple[list[dict], list[dict], list[dict], dict, dict, list[dict]]:
@@ -348,6 +367,9 @@ def main() -> None:
         return
 
     text = INPUT_FILE.read_text(encoding="utf-8")
+    structure_errors = source_structure_errors(text)
+    if structure_errors:
+        raise SystemExit("ОШИБКА: " + "; ".join(structure_errors))
 
     (
         journal_rows,

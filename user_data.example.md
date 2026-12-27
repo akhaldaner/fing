@@ -28,6 +28,16 @@
 | ---|---|---|---|---|---|---|---|---|---|---|---|
 | A-20261209-01|2026-12-09|-|REG|food|Еда|100.00| | |1000.00| | | |
 
+## 2. CREDITS
+
+| No|Balance|Payment|Rate|NextPaymentDate|EndDate|PrepayEffect|Status|Comment|
+| ---|---|---|---|---|---|---|---|---|
+
+## 3. CALENDAR
+
+| Date|Event|Amount|Type|Lifecycle|Flag|JournalRef|Comment|
+| ---|---|---|---|---|---|---|---|
+
 ## 4. MODEL
 
 ### 4.1. Параметры
