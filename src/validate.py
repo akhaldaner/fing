@@ -515,6 +515,18 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
                         f"{context}: INFO: Cashback должен быть конечным неотрицательным числом"
                     )
 
+        if typ == "RECON":
+            if balance is None:
+                error(f"{context}: RECON: Balance обязателен")
+            if str(row.get("ref") or "").strip():
+                error(f"{context}: RECON: Ref должен быть пустым")
+            if eff_category != "-":
+                error(f"{context}: RECON: EffCategory должен быть '-'")
+            if amount is not None and amount != 0 and amount.as_tuple().exponent < -2:
+                error(f"{context}: RECON: Amount округляется до 0.01")
+            if amount == 0 and sign != "+":
+                error(f"{context}: RECON: при нулевой дельте Sign должен быть '+'")
+
         if typ == "BUDGET":
             start = str(row.get("start") or "").strip()
             if sign:
@@ -625,6 +637,13 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
         else:
             if signed is not None:
                 pending += signed
+
+            if item["type"] == "RECON" and balance is not None:
+                recon_expected = last_balance + pending
+                if balance != recon_expected:
+                    error(
+                        f"JOURNAL {rid}: RECON Balance должен быть равен расчетному остатку {recon_expected}"
+                    )
 
             if balance is not None:
                 expected = last_balance + pending
