@@ -268,11 +268,19 @@ def measurement_fix_pair(orig, rev_id, new_id, period, start):
 
 
 def has_correction(rows, rid):
-    """На строку rid уже ссылается корректировка (Ref == rid, §9.7) -
-    повторная правка запрещена: исправляем только исходные операции."""
+    """Строка rid уже отменена или заменена денежной корректировкой (§9.7).
+
+    RECLASS не считается денежной правкой и исправления суммы не блокирует.
+    """
+    if not rid:
+        return False
     for line in rows:
         cells = confirm.fields(line)
-        if len(cells) > 11 and cells[11].strip() == rid:
+        if (
+            len(cells) > 11
+            and cells[3].strip().upper() != "RECLASS"
+            and cells[11].strip() == rid
+        ):
             return True
     return False
 
@@ -459,7 +467,11 @@ def fix_candidates(rows, limit=15, date_from=None, date_to=None):
     parsed = []
     for pos, row in enumerate(rows):
         cells = confirm.fields(row)
-        if len(cells) > 11 and cells[11].strip():
+        if (
+            len(cells) > 11
+            and cells[3] != "RECLASS"
+            and cells[11].strip()
+        ):
             ref_ids.add(cells[11].strip())
         parsed.append((pos, cells))
     result = []
@@ -681,6 +693,23 @@ def _fix_period(root, src, lines, rows, orig, today):
     return _publish(root, src, lines, rows, list(pair))
 
 
+def _chain_root_cells(rows, cells):
+    """Корневая строка цепочки по Ref; для строки без Ref - она сама."""
+    current = cells
+    seen = set()
+    while (
+        current[3] != "RECLASS"
+        and is_correction(current)
+        and current[0] not in seen
+    ):
+        seen.add(current[0])
+        parent = find_row(rows, current[11].strip())
+        if parent is None:
+            break
+        current = parent
+    return current
+
+
 def run_reclass(root):
     """'перекласс': RECLASS для ошибки категории (§9.7, §17-21/36)."""
     src, data = _load(root)
@@ -690,18 +719,18 @@ def run_reclass(root):
     today = date.today()
 
     rid = input(messages.RECLASS_ID_PROMPT).strip()
-    orig = find_row(rows, rid)
-    if orig is None:
+    found = find_row(rows, rid)
+    if found is None:
         print(messages.CORRECT_NOT_FOUND.format(rid=rid))
         return 1
-    if is_correction(orig):
-        print(messages.CORRECT_IS_CORRECTION.format(rid=rid))
-        return 1
+    if is_correction(found):
+        parent = find_row(rows, found[11].strip())
+        if parent is None or found[2] != parent[2]:
+            print(messages.CORRECT_IS_CORRECTION.format(rid=found[0]))
+            return 1
+    orig = _chain_root_cells(rows, found)
     if orig[3] not in ("REG", "STOCK", "RARE"):
         print(messages.RECLASS_BAD_TYPE.format(typ=orig[3]))
-        return 1
-    if has_correction(rows, orig[0]):
-        print(messages.CORRECT_ALREADY_FIXED.format(rid=orig[0]))
         return 1
 
     options = "/".join(consumption.LABELS.values())
@@ -710,7 +739,17 @@ def run_reclass(root):
     if idx is None:
         return 1
     new_eff = labels[idx]
-    if new_eff == orig[5]:
+    current_eff = orig[5]
+    for line in rows:
+        cells = confirm.fields(line)
+        if (
+            len(cells) > 11
+            and cells[3] == "RECLASS"
+            and cells[11].strip() == orig[0]
+            and cells[5]
+        ):
+            current_eff = cells[5]
+    if new_eff == current_eff:
         print(messages.RECLASS_SAME_EFF)
         return 1
 

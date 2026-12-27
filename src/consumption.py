@@ -80,20 +80,31 @@ def resolve_component(row, model):
 
 
 def reclass_overrides(journal_rows):
-    """§9.7: {id исходной строки: EffCategory последнего RECLASS}.
+    """§9.7: {id строки цепочки: EffCategory последнего RECLASS на ее корень}.
 
-    RECLASS не трогает деньги - он переназначает категорию, которую модель
-    использует для L_fact. Порядок журнала = порядок внесения: на одну
-    исходную строку побеждает последний RECLASS.
+    RECLASS ссылается на исходную строку (корень цепочки). Последний RECLASS
+    на корень побеждает и действует для всех замен этой цепочки.
     """
-    overrides = {}
+    by_id = {}
+    for row in journal_rows:
+        rid = (row.get("id") or "").strip()
+        if rid and rid not in by_id:
+            by_id[rid] = row
+    root_overrides = {}
     for row in journal_rows:
         if (row.get("type") or "").strip().upper() != "RECLASS":
             continue
         ref = (row.get("ref") or "").strip()
         eff = (row.get("eff_category") or "").strip()
-        if ref and eff:
-            overrides[ref] = eff
+        if not ref or not eff:
+            continue
+        root_id = chain_root_id(by_id[ref], by_id) if ref in by_id else ref
+        root_overrides[root_id] = eff
+    overrides = dict(root_overrides)
+    for rid, row in by_id.items():
+        root_id = chain_root_id(row, by_id)
+        if root_id in root_overrides:
+            overrides[rid] = root_overrides[root_id]
     return overrides
 
 

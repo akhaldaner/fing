@@ -248,8 +248,8 @@ class CorrectionGuardsTest(unittest.TestCase):
             rc = correct.run_fix(ROOT)
         self.assertEqual(rc, 1)
 
-    def test_reclass_after_fix_refused(self):
-        """Перекласс уже исправленной строки - отказ [§9.7]."""
+    def test_reclass_after_fix_allowed(self):
+        """Перекласс после денежного исправления публикуется по Ref корня [§9.7]."""
         orig_line = entry.build_line(
             row_id="SYN-001",
             day="2027-01-10",
@@ -266,13 +266,18 @@ class CorrectionGuardsTest(unittest.TestCase):
         src = MagicMock()
         with patch.object(
             correct, "_load", return_value=(src, (rows, rows))
-        ), patch.object(correct, "_publish", return_value=0), patch.object(
+        ), patch.object(correct, "_publish", return_value=0) as pub, patch.object(
             correct.cli, "choose", return_value=0
         ), patch(
             "builtins.input", return_value="SYN-001"
         ):
             rc = correct.run_reclass(ROOT)
-        self.assertEqual(rc, 1)
+        self.assertEqual(rc, 0)
+        pub.assert_called_once()
+        new_lines = pub.call_args.args[4]
+        self.assertEqual(len(new_lines), 1)
+        cells_new = confirm.fields(new_lines[0])
+        self.assertEqual((cells_new[3], cells_new[11]), ("RECLASS", "SYN-001"))
 
 
 class PublishSeamTest(unittest.TestCase):
