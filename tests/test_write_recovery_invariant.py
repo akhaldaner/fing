@@ -115,7 +115,7 @@ class PreflightPolicyTest(unittest.TestCase):
         self.assertEqual(code_plan, 1)
         plan_mock.assert_not_called()
 
-    def test_credits_menu_respects_prepare_failure(self):
+    def test_credits_menu_update_blocked_and_poprav_repair_open(self):
         upd_mock = mock.Mock(return_value=0)
         fix_mock = mock.Mock(return_value=0)
         with mock.patch.object(fing, "prepare_data", return_value=False), \
@@ -127,9 +127,9 @@ class PreflightPolicyTest(unittest.TestCase):
                 code_upd = fing.run_credits_menu()
             with mock.patch.object(fing.cli, "run_menu", return_value="поправь"):
                 code_fix = fing.run_credits_menu()
-        self.assertEqual((code_upd, code_fix), (1, 1))
+        self.assertEqual((code_upd, code_fix), (1, 0))
         upd_mock.assert_not_called()
-        fix_mock.assert_not_called()
+        fix_mock.assert_called_once_with(fing.ROOT)
 
 
 class RepairHealsJournalTest(unittest.TestCase):

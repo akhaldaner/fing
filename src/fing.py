@@ -97,6 +97,8 @@ def prepare_data():
 
 
 JOURNAL_REPAIR_ITEMS = frozenset({"подтверди", "исправить"})
+CALENDAR_REPAIR_ITEMS = frozenset({"редактируй", "удали"})
+CREDITS_REPAIR_ITEMS = frozenset({"поправь"})
 
 
 def run_checked(handler, repair=False):
@@ -196,7 +198,7 @@ def run_calendar_menu():
     cmd = cli.run_menu(None, CALENDAR_MENU, messages.MENU_BACK)
     if cmd is None:
         return 0
-    return run_checked(CALENDAR_DISPATCH[cmd])
+    return run_checked(CALENDAR_DISPATCH[cmd], repair=cmd in CALENDAR_REPAIR_ITEMS)
 
 
 def run_journal_menu():
@@ -240,7 +242,7 @@ def run_credits_menu():
     cmd = cli.run_menu(None, CREDITS_MENU, messages.MENU_BACK)
     if cmd is None:
         return 0
-    return run_checked(CREDITS_DISPATCH[cmd])
+    return run_checked(CREDITS_DISPATCH[cmd], repair=cmd in CREDITS_REPAIR_ITEMS)
 
 
 def run_close_menu():
@@ -311,9 +313,9 @@ def run_command(command):
     if command == "продли":
         return run_checked(plan.run_prolong)
     if command == "удали":
-        return run_checked(plan.run_delete)
+        return run_checked(plan.run_delete, repair=True)
     if command in ("статус", "редактируй", "правь"):
-        return run_checked(plan.run_edit)
+        return run_checked(plan.run_edit, repair=True)
     if command == "обнови":
         return run_checked(update.run_update)
     if command == "досрочка":

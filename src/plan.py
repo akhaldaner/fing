@@ -1025,9 +1025,7 @@ def run_consume(root):
         print(f"  - {conf_row.strip()}")
 
     cells = confirm.fields(chosen)
-    last_date = (
-        date.fromisoformat(confirm.fields(journal[-1])[1]) if journal else date.min
-    )
+    last_date = entry.last_journal_date(journal) or date.min
     closed_raw = debt.get_param(lines, "### 4.1", "LnormCompletedFullMonths")
     op_date = entry.ask_operation_date(
         last_date,
