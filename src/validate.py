@@ -474,6 +474,7 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
         typ = str(row.get("type") or "").strip().upper()
         sign = str(row.get("sign") or "").strip()
         eff_category = str(row.get("eff_category") or "").strip()
+        category = str(row.get("category") or "").strip()
         period = str(row.get("period") or "").strip()
 
         parse_date(row.get("date"), "date", context)
@@ -492,6 +493,27 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
                     error(f"{context}: amount для {typ} не должен быть отрицательным")
             elif typ != "BUDGET" and amount <= 0:
                 error(f"{context}: amount должен быть больше 0")
+
+        if typ == "INFO":
+            if amount is not None and amount != 0:
+                error(f"{context}: INFO: Amount должен быть 0.00")
+            if category == "balance_confirmation":
+                if balance is None:
+                    error(f"{context}: INFO balance_confirmation: Balance обязателен")
+            else:
+                cashback_raw = str(row.get("cashback") or "").strip()
+                try:
+                    cashback_value = Decimal(cashback_raw) if cashback_raw else None
+                except InvalidOperation:
+                    cashback_value = None
+                if (
+                    cashback_value is None
+                    or not cashback_value.is_finite()
+                    or cashback_value < 0
+                ):
+                    error(
+                        f"{context}: INFO: Cashback должен быть конечным неотрицательным числом"
+                    )
 
         if typ == "BUDGET":
             start = str(row.get("start") or "").strip()
@@ -535,6 +557,8 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
                 "signed": signed,
                 "balance": balance,
                 "ref": str(row.get("ref") or "").strip(),
+                "type": typ,
+                "category": category,
             }
         )
 
@@ -575,6 +599,13 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
 
         if not started:
             if balance is not None:
+                if (
+                    item["type"] == "INFO"
+                    and item["category"] != "balance_confirmation"
+                ):
+                    error(
+                        f"JOURNAL {rid}: бонусный INFO не может задавать стартовый Balance"
+                    )
                 # accept_history=true (policy.json): доверенная история - молча.
                 # При false - warning: граница доверия зафиксирована в policy,
                 # а не дублируется в каждом прогоне.
@@ -597,6 +628,14 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
 
             if balance is not None:
                 expected = last_balance + pending
+                if (
+                    item["type"] == "INFO"
+                    and item["category"] != "balance_confirmation"
+                    and balance != expected
+                ):
+                    error(
+                        f"JOURNAL {rid}: бонусный INFO Balance должен сохранять текущий остаток {expected}"
+                    )
                 diff = balance - expected
                 abs_diff = abs(diff)
 
