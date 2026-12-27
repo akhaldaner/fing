@@ -622,6 +622,7 @@ def run_cash_followup(root, new_balance, model, source, lines):
         src = root / "data" / SOURCE_NAME
         updated = confirm.apply_cash_result(lines, d_record, soft_delta, model)
         storage.write_atomic(src, updated)
+        return publication.publish(root)
     return 0
 
 

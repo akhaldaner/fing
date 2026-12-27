@@ -96,6 +96,21 @@ def prepare_data():
     return True
 
 
+JOURNAL_REPAIR_ITEMS = frozenset({"подтверди", "исправить"})
+
+
+def run_checked(handler, repair=False):
+    """Вызвать обработчик с единой политикой prepare_data.
+
+    Ремонтные команды читают исходник и завершаются общей публикацией,
+    поэтому предварительная автоподготовка им не требуется. Остальные
+    команды запускаются только после успешной prepare_data.
+    """
+    if not repair and not prepare_data():
+        return 1
+    return handler(ROOT)
+
+
 ROOT_MENU = [
     (("календарь",), messages.MENU_CALENDAR, "календарь"),
     (("журнал",), messages.MENU_JOURNAL, "журнал"),
@@ -181,7 +196,7 @@ def run_calendar_menu():
     cmd = cli.run_menu(None, CALENDAR_MENU, messages.MENU_BACK)
     if cmd is None:
         return 0
-    return CALENDAR_DISPATCH[cmd](ROOT)
+    return run_checked(CALENDAR_DISPATCH[cmd])
 
 
 def run_journal_menu():
@@ -189,7 +204,7 @@ def run_journal_menu():
     cmd = cli.run_menu(None, JOURNAL_MENU, messages.MENU_BACK)
     if cmd is None:
         return 0
-    return JOURNAL_DISPATCH[cmd](ROOT)
+    return run_checked(JOURNAL_DISPATCH[cmd], repair=cmd in JOURNAL_REPAIR_ITEMS)
 
 
 def run_dashboard(command):
@@ -225,7 +240,7 @@ def run_credits_menu():
     cmd = cli.run_menu(None, CREDITS_MENU, messages.MENU_BACK)
     if cmd is None:
         return 0
-    return CREDITS_DISPATCH[cmd](ROOT)
+    return run_checked(CREDITS_DISPATCH[cmd])
 
 
 def run_close_menu():
@@ -277,38 +292,40 @@ def run_command(command):
         print(messages.USAGE)
         print(messages.UNKNOWN_COMMAND.format(cmd=command))
         return 2
-    if not prepare_data():
-        return 1
     if command == "дашборд":
+        if not prepare_data():
+            return 1
         return run_dashboard_menu()
     if command == "подтверди":
-        return confirm.run(ROOT)
+        return run_checked(confirm.run, repair=True)
     if command == "исполнено":
-        return plan.run_consume(ROOT)
+        return run_checked(plan.run_consume)
     if command == "запись":
-        return entry.run(ROOT)
+        return run_checked(entry.run)
     if command == "исправь":
-        return correct.run_fix(ROOT)
+        return run_checked(correct.run_fix, repair=True)
     if command == "перекласс":
-        return correct.run_reclass(ROOT)
+        return run_checked(correct.run_reclass)
     if command == "запланируй":
-        return plan.run_plan(ROOT)
+        return run_checked(plan.run_plan)
     if command == "продли":
-        return plan.run_prolong(ROOT)
+        return run_checked(plan.run_prolong)
     if command == "удали":
-        return plan.run_delete(ROOT)
+        return run_checked(plan.run_delete)
     if command in ("статус", "редактируй", "правь"):
-        return plan.run_edit(ROOT)
+        return run_checked(plan.run_edit)
     if command == "обнови":
-        return update.run_update(ROOT)
+        return run_checked(update.run_update)
     if command == "досрочка":
-        return prepay.run(ROOT)
+        return run_checked(prepay.run)
     if command == "проблемы":
-        return problem_solver.run_problems(ROOT)
+        return run_checked(problem_solver.run_problems)
     if command == "период":
-        return view.run_periods(ROOT)
+        return run_checked(view.run_periods)
     if command in ("закрой", "закрыть"):
-        return closing.run_close_month(ROOT)
+        return run_checked(closing.run_close_month)
+    if not prepare_data():
+        return 1
     return run_dashboard(command)
 
 

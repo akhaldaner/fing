@@ -35,6 +35,7 @@ def publish(root):
     root = Path(root)
     code = confirm.convert_and_validate(root)
     if code != 0:
+        print(messages.PUBLISH_CHECK_FAIL_AFTER_WRITE)
         return code
     model, journal, calendar_rows, credits_rows = load_published(root)
     open_d = confirm.read_open_d(root)

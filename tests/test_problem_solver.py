@@ -363,11 +363,14 @@ class EntryFollowupRoutingTest(unittest.TestCase):
             entry.confirm, "apply_cash_result", return_value=["updated"]
         ) as apply_mock, mock.patch.object(
             entry.storage, "write_atomic"
-        ) as write_mock:
+        ) as write_mock, mock.patch.object(
+            entry.publication, "publish", return_value=0
+        ) as pub_mock:
             code = entry.run_cash_followup(ROOT, "1000.00", {}, ["A-1"], ["row"])
         self.assertEqual(code, 0)
         self.assertEqual(apply_mock.call_count, 1)
         self.assertEqual(write_mock.call_count, 1)
+        pub_mock.assert_called_once_with(ROOT)
 
 
 class NewFindingConsentTest(unittest.TestCase):
