@@ -307,14 +307,18 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
                     f"строку (R-JOURNAL-03)"
                 )
 
-        # R-JOURNAL-03: '+' у потребительского типа - отмена ошибки,
-        # ссылка обязательна. Без Ref два ридера журнала расходятся:
-        # факт месяца исключает саму строку, остаток по норме неттует
-        # по знаку. Возврат дохода вносится типом INCOME (§5).
-        if sign == "+" and typ in {"REG", "STOCK", "RARE"} and not ref:
+        # R-JOURNAL-03: '+' у REG/STOCK/RARE/ESSENT/DEBT - отмена ошибки,
+        # ссылка обязательна. ONEOFF допускает '+' без Ref как внешний
+        # непотребительский приход (реконсиляция, конвертация бонусов);
+        # ссылку календаря на такой приход ловит payment_link_errors.
+        if (
+            sign == "+"
+            and typ in {"REG", "STOCK", "RARE", "ESSENT", "DEBT"}
+            and not ref
+        ):
             problems.append(
                 f"JOURNAL {rid}: '+' у {typ} требует Ref на исходную строку "
-                f"(R-JOURNAL-03); возврат дохода вносится типом INCOME (§5)"
+                f"(R-JOURNAL-03); внешний возврат средств вносится типом INCOME"
             )
 
         if ref:
@@ -373,6 +377,15 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
             continue
         if not amount.is_finite() or not tamount.is_finite():
             continue
+        target_ref = str(target.get("ref") or "").strip()
+        if target_ref and target_ref in by_id:
+            parent_sign = str(by_id[target_ref].get("sign") or "").strip()
+            if tsign != parent_sign:
+                problems.append(
+                    f"JOURNAL {rid}: Ref={ref} указывает на строку сторно "
+                    f"(R-JOURNAL-03)"
+                )
+                continue
         if sign == tsign:
             replacements.setdefault(ref, []).append(rid)
         elif amount == tamount:
@@ -785,6 +798,40 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
     return ids
 
 
+def payment_link_errors(
+    calendar_rows: list[dict[str, str]], journal_rows: list[dict[str, str]]
+) -> list[str]:
+    """Живая пара CONSUMED типов ESSENT/DEBT/ONEOFF ссылается journal_ref на
+    оплату со знаком '-'. Ссылка на приход '+' не является оплатой плана и
+    при отсутствии живой цепочки замены давала бы искажение факта оплаты.
+    """
+    types3 = {"ESSENT", "DEBT", "ONEOFF"}
+    by_id = {}
+    for row in journal_rows:
+        rid = str(row.get("id") or "").strip()
+        if rid and rid not in by_id:
+            by_id[rid] = row
+
+    problems = []
+    for row in calendar_rows:
+        lifecycle = str(row.get("lifecycle") or "").strip().upper()
+        typ = str(row.get("type") or "").strip().upper()
+        if lifecycle != "CONSUMED" or typ not in types3:
+            continue
+        link = str(row.get("journal_ref") or "").strip()
+        if not link or link in PLACEHOLDER_VALUES or link not in by_id:
+            continue
+        target = by_id[link]
+        ttyp = str(target.get("type") or "").strip().upper()
+        tsign = str(target.get("sign") or "").strip()
+        if tsign == "+" and ttyp in types3:
+            problems.append(
+                f"CALENDAR: journal_ref {link} указывает на приход '+' типа "
+                f"{ttyp}, а не на оплату плана (R-JOURNAL-03)"
+            )
+    return problems
+
+
 def validate_calendar(
     rows: list[dict[str, str]],
     journal_ids: set[str],
@@ -796,6 +843,8 @@ def validate_calendar(
 
     # VAL-CAL-04 / INV-CAL-03: факт исполнил живой план - двойной учет
     for problem in calendar_fact_conflicts(rows, journal_rows):
+        error(problem)
+    for problem in payment_link_errors(rows, journal_rows):
         error(problem)
 
     # D-020 (просроченные планы): просроченные планы обязаны быть закрыты, а не молча игнорироваться
