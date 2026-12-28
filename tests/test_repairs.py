@@ -357,7 +357,7 @@ import convert_user  # noqa: E402
 
 class OpenDReadersAgreeTest(unittest.TestCase):
     """В.1.2: оба ридера открытого слоя D обязаны дать одинаковый
-    список id: открытые = OPEN и IN_PROGRESS [§9.5]. Читатель, который
+    список id: открытые = OPEN и IN_PROGRESS [§9.5]. Ридер, который
     выкидывает IN_PROGRESS, прячет нерешенную проблему - с экрана и
     от стража полноты."""
 
