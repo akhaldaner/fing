@@ -2,7 +2,7 @@
 
 Механические правила: типографика без запрещенной буквы, кавычек-елочек
 и длинного тире, терминология аудитории - только 'пользователь'.
-Область: README.md, ROADMAP.md, DECISIONS.md, FING_CORE.md.
+Область: README.md, ROADMAP.md, DECISIONS.md, FING_CORE.md, ARCHITECTURE.md.
 Безличность и нейтральность лексики страж не проверяет: только механику.
 """
 
@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCS = ("README.md", "ROADMAP.md", "DECISIONS.md", "FING_CORE.md")
+DOCS = ("README.md", "ROADMAP.md", "DECISIONS.md", "FING_CORE.md", "ARCHITECTURE.md")
 # Словарь запрещенной терминологии аудитории (convention/audience-terms):
 # только 'пользователь'/'пользовательский'; слова про 'человек' - запрещены.
 FORBIDDEN = (r"\bчеловек\w*", r"\bпротухш\w*")
