@@ -1,4 +1,4 @@
-"""Тесты Фазы А.4 для src/correct.py: reverse+new и RECLASS [§17-20, 21, 36]."""
+"""Тесты Фазы А.4 для src/correct.py: reverse+new и RECLASS [spec:scn-correction-reverse-new-net-and-ref, 21, 36]."""
 
 import contextlib
 import io
@@ -40,7 +40,7 @@ def cells(line):
 
 
 class ReverseNewTest(unittest.TestCase):
-    """§17-20: корректировка по ID - reverse+new, нетто корректный, Ref указан."""
+    """spec:scn-correction-reverse-new-net-and-ref: корректировка по ID - reverse+new, нетто корректный, Ref указан."""
 
     def test_reverse_negates_original(self):
         """reverse: противоположный знак, те же тип/сумма/дата,
@@ -63,7 +63,7 @@ class ReverseNewTest(unittest.TestCase):
         self.assertEqual(new[11], "SYN-001")
 
     def test_pair_net_effect_is_corrected_amount(self):
-        """§17-20 'нетто корректный': reverse[+1500] + new[−800] = −800."""
+        """spec:scn-correction-reverse-new-net-and-ref 'нетто корректный': reverse[+1500] + new[−800] = −800."""
         rev = cells(correct.reverse_line(ORIG, "SYN-C1"))
         new = cells(correct.corrected_line(ORIG, "SYN-C2", Decimal("800")))
         net = Decimal(rev[6]) - Decimal(new[6])  # +1500 и −800
@@ -93,7 +93,7 @@ class ReverseNewTest(unittest.TestCase):
 
 
 class ReclassLineTest(unittest.TestCase):
-    """§17-36: RECLASS CAT_A→CAT_B - EffCategory = новая, Amount = 0,
+    """spec:scn-reclass-cat-a-to-b-zero-amount-balance: RECLASS CAT_A→CAT_B - EffCategory = новая, Amount = 0,
     Balance не меняется."""
 
     def test_reclass_line_format(self):
@@ -172,7 +172,7 @@ ORIG_STOCK = [
 
 
 class StockPeriodFixPairTest(unittest.TestCase):
-    """Б.6 / D-021 (правка периода STOCK): пара reverse+new пересчитывает позицию целиком [§9.7]."""
+    """Б.6 / D-021 (правка периода STOCK): пара reverse+new пересчитывает позицию целиком [spec:error-corrections]."""
 
     def test_restate_pair(self):
         """30d → 60d: new = полная сумма, исходный Start, новый период;
@@ -196,7 +196,7 @@ class StockPeriodFixPairTest(unittest.TestCase):
 
 
 class HasCorrectionTest(unittest.TestCase):
-    """Б.6: одна правка на строку - повтор запрещен [§9.7]."""
+    """Б.6: одна правка на строку - повтор запрещен [spec:error-corrections]."""
 
     def test_finds_correction_by_ref(self):
         rev = correct.reverse_line(ORIG_STOCK, "SYN-C1")
@@ -225,7 +225,7 @@ class CorrectionGuardsTest(unittest.TestCase):
         self.assertFalse(correct.is_correction(orig))
 
     def test_second_fix_refused(self):
-        """Повторное 'исправь' той же строки - отказ до ввода суммы [§9.7]."""
+        """Повторное 'исправь' той же строки - отказ до ввода суммы [spec:error-corrections]."""
         orig_line = entry.build_line(
             row_id="SYN-001",
             day="2027-01-10",
@@ -249,7 +249,7 @@ class CorrectionGuardsTest(unittest.TestCase):
         self.assertEqual(rc, 1)
 
     def test_reclass_after_fix_allowed(self):
-        """Перекласс после денежного исправления публикуется по Ref корня [§9.7]."""
+        """Перекласс после денежного исправления публикуется по Ref корня [spec:error-corrections]."""
         orig_line = entry.build_line(
             row_id="SYN-001",
             day="2027-01-10",

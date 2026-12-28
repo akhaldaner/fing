@@ -1,4 +1,4 @@
-"""Совместимость RECLASS с денежными цепочками и повторный RECLASS (§9.7)."""
+"""Совместимость RECLASS с денежными цепочками и повторный RECLASS (spec:error-corrections)."""
 
 import sys
 import unittest

@@ -1,5 +1,5 @@
-"""Тесты Фазы В для src/rollover.py: факт месяца §6.2, §6.4, §17-2/5/6,
-цепочки смены периода [§9.7], пустой вход, оценочный RARE с периодом."""
+"""Тесты Фазы В для src/rollover.py: факт месяца spec:l-fact-month, spec:provisional-periods, spec:scn-stock-cross-month-day-amortization, spec:scn-provisional-stock-default-period-fact, spec:scn-provisional-stock-explicit-period-fact,
+цепочки смены периода [spec:error-corrections], пустой вход, оценочный RARE с периодом."""
 
 import sys
 import unittest
@@ -130,7 +130,7 @@ class FormatGuardTest(unittest.TestCase):
         self.assertEqual(journal[1]["period"], "30d")
 
     def test_cell_count_mismatch_fails(self):
-        """Строка с 12 ячейками отвергается парсером [контракт §9.1]."""
+        """Строка с 12 ячейками отвергается парсером [контракт spec:journal-columns]."""
         bad = (
             "| SYN-1 | 2027-01-01 | - | REG | synfood | Еда | 100.00 "
             "| | | 1000.00 | - | - |"
@@ -140,7 +140,7 @@ class FormatGuardTest(unittest.TestCase):
 
 
 class RegFactTest(unittest.TestCase):
-    """§6.2: REG месяца входят в факт, чужие типы - нет."""
+    """spec:l-fact-month: REG месяца входят в факт, чужие типы - нет."""
 
     def test_reg_sum_and_type_filter(self):
         journal = parse_journal(
@@ -180,7 +180,7 @@ class RegFactTest(unittest.TestCase):
         self.assertEqual(marks, [])
 
     def test_correction_nettos_in_fact(self):
-        """§9.7/§17-20: отмена [Sign '+'] гасит исходную строку в факте."""
+        """spec:error-corrections, spec:scn-correction-reverse-new-net-and-ref: отмена [Sign '+'] гасит исходную строку в факте."""
         journal = parse_journal(
             [
                 jline(id_="SYN-1", day="2027-01-10", amount="100.00"),
@@ -205,7 +205,7 @@ class RegFactTest(unittest.TestCase):
 
 
 class StockOverlapTest(unittest.TestCase):
-    """§17-2: STOCK через границу месяцев делится по фактическим дням."""
+    """spec:scn-stock-cross-month-day-amortization: STOCK через границу месяцев делится по фактическим дням."""
 
     def setUp(self):
         self.journal = parse_journal(
@@ -233,7 +233,7 @@ class StockOverlapTest(unittest.TestCase):
 
 
 class RareFactTest(unittest.TestCase):
-    """§6.2/§6.3: RARE тянется помесячно, целиком по месяцам покрытия."""
+    """spec:l-fact-month, spec:prepaid-coverage: RARE тянется помесячно, целиком по месяцам покрытия."""
 
     def test_three_month_rare(self):
         journal = parse_journal(
@@ -258,7 +258,7 @@ class RareFactTest(unittest.TestCase):
         self.assertEqual(apr["COMP_HEALTH"], ZERO)
 
     def test_rare_service_enters_fact_at_purchase_month(self):
-        """§10.4.2, D-066 (RARE-service в L_fact): услуга потреблена в день оплаты - вся сумма
+        """spec:rare-service-rule, D-066 (RARE-service в L_fact): услуга потреблена в день оплаты - вся сумма
         в факте месяца покупки, в следующих месяцах 0."""
         journal = parse_journal(
             [
@@ -281,8 +281,8 @@ class RareFactTest(unittest.TestCase):
 
 
 class ProvisionalFactTest(unittest.TestCase):
-    """§17-5/6: provisional входит в L_fact с указанным или дефолтным
-    периодом и пометкой low-confidence [§6.4]."""
+    """spec:scn-provisional-stock-default-period-fact, spec:scn-provisional-stock-explicit-period-fact: provisional входит в L_fact с указанным или дефолтным
+    периодом и пометкой low-confidence [spec:provisional-periods]."""
 
     def test_provisional_stock_without_period_uses_default(self):
         """Еда без периода: дефолт 21 день. 2100 ₽ с 01.01: таяние
@@ -307,7 +307,7 @@ class ProvisionalFactTest(unittest.TestCase):
         self.assertEqual(marks, ["COMP_FOOD"])
 
     def test_provisional_stock_with_period_uses_it(self):
-        """§17-6: указанный период побеждает дефолт.
+        """spec:scn-provisional-stock-explicit-period-fact: указанный период побеждает дефолт.
         2100 ₽ на 20 дней с 15.01: покрытие 15.01–03.02, январю 17 дней.
         Дефолт 21 день дал бы 2100 × 17 / 21 - тест их различает."""
         journal = parse_journal(
@@ -355,7 +355,7 @@ class ProvisionalFactTest(unittest.TestCase):
 
 
 class ReclassFactTest(unittest.TestCase):
-    """§17-21: RECLASS переносит факт в другой компонент."""
+    """spec:scn-reclass-by-id-keeps-bank-moves-category: RECLASS переносит факт в другой компонент."""
 
     def test_reclass_moves_stock_fact(self):
         journal = parse_journal(
@@ -392,7 +392,7 @@ class ReclassFactTest(unittest.TestCase):
 class CorrectionChangesPeriodTest(unittest.TestCase):
     """Единственная дорога ошибки до нормы: отмена + новая строка с
     другим периодом. Из расчета исключены обе - исходная [цель отмены]
-    и сама отмена [§9.7]: тянет только новая строка 1500/60d.
+    и сама отмена [spec:error-corrections]: тянет только новая строка 1500/60d.
     Без исключения отмен январь дал бы 3775; исключение только
     отменяющей строки - 2275; верно - 775."""
 
@@ -523,11 +523,11 @@ class ProvisionalRareWithPeriodTest(unittest.TestCase):
 
 
 class ClosePlanDeltaTest(unittest.TestCase):
-    """§13: первая дельта очереди от нормы MODEL до закрытия."""
+    """spec:monthly-rollover: первая дельта очереди от нормы MODEL до закрытия."""
 
     def test_first_delta_uses_stored_norm(self):
         """Старая норма 1000, факты 100/200/300, текущий факт 500.
-        Пересчитанная норма 200 дала бы -300; по §13 первая дельта
+        Пересчитанная норма 200 дала бы -300; по spec:monthly-rollover первая дельта
         должна быть 1000 - 500 = 500."""
         model = dict(MODEL)
         model["l_norm_food"] = "1000"
@@ -572,7 +572,7 @@ class ClosePlanGarbageMonthsTest(unittest.TestCase):
     """Мусор в списке полных месяцев останавливает закрытие."""
 
     def test_invalid_completed_month_refuses(self):
-        """§6.6: LnormCompletedFullMonths - авторитетный список; мусорную
+        """spec:lnorm-full-month: LnormCompletedFullMonths - авторитетный список; мусорную
         ячейку нельзя молча удалять вместе с записью."""
         model = dict(MODEL)
         model["lnorm_completed_full_months"] = "2026-11,NOT-A-MONTH,2026-12"
@@ -697,7 +697,7 @@ class ClosePlanProvisionalMarksTest(unittest.TestCase):
 
 
 class MonthCloseGuardTest(unittest.TestCase):
-    """В.1.2: страж полноты месяца [§6.6, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту)].
+    """В.1.2: страж полноты месяца [spec:lnorm-full-month, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту)].
 
     Страж получает журнал и открытые проблемы аргументами - один
     разбор файла на оба вызова [договор команды закрытия]."""
@@ -886,7 +886,7 @@ class MonthCloseGuardTest(unittest.TestCase):
         self.assertIn("2027-01-10", joined)
 
     def test_unresolved_rare_blocks_only_covered_months(self):
-        """§6.6: RARE относится ко всем месяцам покрытия,
+        """spec:lnorm-full-month: RARE относится ко всем месяцам покрытия,
         а не только к месяцу даты покупки."""
         journal = parse_journal(
             [

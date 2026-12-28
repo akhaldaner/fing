@@ -1,11 +1,11 @@
-"""Команды исправлений §9.7: 'исправь' (reverse+new) и 'перекласс' (RECLASS).
+"""Команды исправлений spec:error-corrections: 'исправь' (reverse+new) и 'перекласс' (RECLASS).
 
 Фаза А.4.3. Исходная строка не трогается - в конец журнала дописываются:
 - исправь: пара reverse ('отмена ошибочной записи') + new ('корректная
   запись'), обе со ссылкой Ref на ID исходной, с экономической датой
   исходной и пустым Balance (D-019 (всегда с пустым Balance)). Нетто-эффект = корректная запись;
 - перекласс: RECLASS - Sign пустой, Amount 0.00, новый EffCategory,
-  пустой Balance; последний RECLASS на строку побеждает (§9.7).
+  пустой Balance; последний RECLASS на строку побеждает (spec:error-corrections).
 
 Исправлять можно только исходные операции (Ref пуст). Публикация общая
 с 'записью'. Сборка строк - чистые
@@ -30,7 +30,7 @@ TWOPLACES = Decimal("0.01")
 
 
 def find_row(rows, rid):
-    """Ячейки строки с ID rid; None - не найдена (ищем исходную, §9.7)."""
+    """Ячейки строки с ID rid; None - не найдена (ищем исходную, spec:error-corrections)."""
     for line in rows:
         cells = confirm.fields(line)
         if cells[0] == rid:
@@ -55,7 +55,7 @@ def _comment_with_provisional(orig, comment):
 
 def reverse_line(orig, row_id):
     """Строка reverse: тот же тип/категории/сумма, противоположный знак,
-    экономическая дата исходной, пустой Balance, Ref на исходную (§9.7)."""
+    экономическая дата исходной, пустой Balance, Ref на исходную (spec:error-corrections)."""
     sign = "+" if orig[2] == "-" else "-"
     return entry.build_line(
         row_id=row_id,
@@ -73,7 +73,7 @@ def reverse_line(orig, row_id):
 
 
 def corrected_line(orig, row_id, amount):
-    """Строка new: исправленная сумма (2 знака на выводе, §6.9), остальное
+    """Строка new: исправленная сумма (2 знака на выводе, spec:money-rounding), остальное
     как у исходной, пустой Balance, Ref на исходную."""
     fixed = Decimal(amount).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
     return entry.build_line(
@@ -92,7 +92,7 @@ def corrected_line(orig, row_id, amount):
 
 
 def reclass_line(orig, row_id, new_eff):
-    """Строка RECLASS (§9.7, §17-36): Sign пустой, Amount 0.00, дата
+    """Строка RECLASS (spec:error-corrections, spec:scn-reclass-cat-a-to-b-zero-amount-balance): Sign пустой, Amount 0.00, дата
     исходной, EffCategory = новый компонент, Balance пустой,
     Category 'было→стало', Ref на исходную."""
     return entry.build_line(
@@ -109,7 +109,7 @@ def reclass_line(orig, row_id, new_eff):
 
 
 def stock_period_fix_pair(orig, rev_id, new_id, new_total_days):
-    """Пара reverse+new для правки периода STOCK (D-021 (правка периода STOCK), §9.7).
+    """Пара reverse+new для правки периода STOCK (D-021 (правка периода STOCK), spec:error-corrections).
 
     Честный пересчет всей позиции: reverse полностью гасит исходный
     график (прошлое и будущее), new вводит его заново - полная сумма,
@@ -268,7 +268,7 @@ def measurement_fix_pair(orig, rev_id, new_id, period, start):
 
 
 def has_correction(rows, rid):
-    """Строка rid уже отменена или заменена денежной корректировкой (§9.7).
+    """Строка rid уже отменена или заменена денежной корректировкой (spec:error-corrections).
 
     RECLASS не считается денежной правкой и исправления суммы не блокирует.
     """
@@ -596,7 +596,7 @@ def record_open_balance_gap(root, src, lines, rows, current, bank):
 
 
 def run_fix(root):
-    """'исправь': правка записи reverse+new или сверка остатка с банком (§9.7, §9.6)."""
+    """'исправь': правка записи reverse+new или сверка остатка с банком (spec:error-corrections, spec:cash-confirmation)."""
     src, data = _load(root)
     if src is None:
         return 1
@@ -711,7 +711,7 @@ def _chain_root_cells(rows, cells):
 
 
 def run_reclass(root):
-    """'перекласс': RECLASS для ошибки категории (§9.7, §17-21/36)."""
+    """'перекласс': RECLASS для ошибки категории (spec:error-corrections, spec:scn-reclass-by-id-keeps-bank-moves-category, spec:scn-reclass-cat-a-to-b-zero-amount-balance)."""
     src, data = _load(root)
     if src is None:
         return 1

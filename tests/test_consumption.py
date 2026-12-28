@@ -1,4 +1,4 @@
-"""Тесты Фазы А0 для src/consumption.py: сценарии §17-2, 3, 4, 60, 66."""
+"""Тесты Фазы А0 для src/consumption.py: сценарии spec:scn-stock-cross-month-day-amortization, 3, 4, 60, 66."""
 
 import sys
 import unittest
@@ -60,7 +60,7 @@ def month_drawdown_sum(items, component, year, month):
 
 
 class ProvisionalTest(unittest.TestCase):
-    """§17-4: provisional-STOCK не создает официальный prepaid."""
+    """spec:scn-provisional-stock-zero-prepaid: provisional-STOCK не создает официальный prepaid."""
 
     def test_provisional_stock_excluded(self):
         """STOCK с [provisional-period] отсутствует в active_prepaid."""
@@ -99,7 +99,7 @@ class ProvisionalTest(unittest.TestCase):
 
 
 class ComponentIsolationTest(unittest.TestCase):
-    """§17-3: prepaid одного компонента не покрывает другой."""
+    """spec:scn-prepaid-component-isolation: prepaid одного компонента не покрывает другой."""
 
     def test_food_prepaid_does_not_cover_household(self):
         """Апрель [30 дней]: норма еды 100 ₽/день, хозяйства 50 ₽/день.
@@ -127,7 +127,7 @@ class ComponentIsolationTest(unittest.TestCase):
 
 
 class StockCoverageTest(unittest.TestCase):
-    """§17-2: STOCK на 31 день пересекает январь и февраль."""
+    """spec:scn-stock-cross-month-day-amortization: STOCK на 31 день пересекает январь и февраль."""
 
     def setUp(self):
         """STOCK 6200 ₽ на 31 день с 12.01.2027: покрытие 12.01–11.02."""
@@ -164,7 +164,7 @@ class StockCoverageTest(unittest.TestCase):
 
 
 class RareCoverageTest(unittest.TestCase):
-    """§17-60 и §17-66: RARE на 3 месяца - покрытие помесячно."""
+    """spec:scn-rare-cover-months-and-zero-next-month и spec:scn-rare-monthly-days-formula-rejects-mixing: RARE на 3 месяца - покрытие помесячно."""
 
     def setUp(self):
         """RARE 3000 ₽ на 3m, куплен 20.01.2027: покрытие январь–март."""
@@ -183,7 +183,7 @@ class RareCoverageTest(unittest.TestCase):
         )
 
     def test_cover_months_and_zero_after(self):
-        """§17-60: покрытие [2027,1]…[2027,3]; в апреле prepaid = 0."""
+        """spec:scn-rare-cover-months-and-zero-next-month: покрытие [2027,1]…[2027,3]; в апреле prepaid = 0."""
         item = self.items[0]
         self.assertEqual(item["cover_start_month"], (2027, 1))
         self.assertEqual(item["cover_end_month"], (2027, 3))
@@ -191,7 +191,7 @@ class RareCoverageTest(unittest.TestCase):
         self.assertEqual(april["COMP_HEALTH"], ZERO)
 
     def test_daily_rate_uses_actual_month_days(self):
-        """§17-66: дневная ставка = 3000/3/число дней СВОЕГО месяца:
+        """spec:scn-rare-monthly-days-formula-rejects-mixing: дневная ставка = 3000/3/число дней СВОЕГО месяца:
         январь 31 день, февраль 28, март 31. Смешивание '/31 на все'
         дало бы в феврале ставку 1000/31 - сравнение точное, тест упал бы."""
         jan = consumption.prepaid_drawdown(self.items, date(2027, 1, 15))
@@ -207,7 +207,7 @@ class RareCoverageTest(unittest.TestCase):
         Точное равенство недостижимо: Decimal считает с 28 значащими
         цифрами, 1000/31 - бесконечная дробь, микроостаток накапливается
         при суммировании. Это не ошибка ядра - округление только на
-        выводе [D-002 (округление только на выводе)], накопление остатков гасит допуск §10.7.
+        выводе [D-002 (округление только на выводе)], накопление остатков гасит допуск spec:forecast-self-check.
         """
         for month in (1, 2, 3):
             with self.subTest(month=month):
@@ -219,7 +219,7 @@ class RareCoverageTest(unittest.TestCase):
 
 
 class ReclassLFactTest(unittest.TestCase):
-    """§17-21: RECLASS по ID - банк не меняется, эффективная категория меняется."""
+    """spec:scn-reclass-by-id-keeps-bank-moves-category: RECLASS по ID - банк не меняется, эффективная категория меняется."""
 
     AS_OF = date(2027, 1, 31)
 
@@ -245,7 +245,7 @@ class ReclassLFactTest(unittest.TestCase):
         self.assertEqual(total, Decimal("100"))
 
     def test_last_reclass_wins(self):
-        """§9.7: два RECLASS на одну строку - действует последний
+        """spec:error-corrections: два RECLASS на одну строку - действует последний
         по порядку внесения в JOURNAL."""
         journal = [
             dict(jrow("REG", "synfood", "Еда", "100.00", day="2027-01-10"), id="SYN-1"),
@@ -268,7 +268,7 @@ class ReclassLFactTest(unittest.TestCase):
 
     def test_reclass_moves_prepaid_drawdown(self):
         """RECLASS на STOCK: едовая закупка становится хозяйственной -
-        таяние идет уже по новому компоненту [EffCategory для L_fact, §9.7]."""
+        таяние идет уже по новому компоненту [EffCategory для L_fact, spec:error-corrections]."""
         journal = [
             dict(
                 jrow(
@@ -306,7 +306,7 @@ class FullMonthsCountFormatTest(unittest.TestCase):
 
 class ParsePeriodCyrillicTest(unittest.TestCase):
     """Ввод кириллицей: толерантный вход, канонический выход единицы.
-    Хранение в журнале остается латиницей [формат §9 заморожен],
+    Хранение в журнале остается латиницей [формат spec:input-canonical-format заморожен],
     кириллица принимается только на границе ввода."""
 
     def test_cyrillic_day(self):

@@ -96,7 +96,7 @@ MODEL_TAIL = [
 
 
 class PayoffConfirmationsEditTest(unittest.TestCase):
-    """Г.5а: 'обнови' переписывает §4.5 подтверждениями по активным кредитам."""
+    """Г.5а: 'обнови' переписывает user_data.md MODEL 4.5 подтверждениями по активным кредитам."""
 
     def test_rows_per_active_credit_stale_dropped(self):
         lines = CREDITS + MODEL_TAIL

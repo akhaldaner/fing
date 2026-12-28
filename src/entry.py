@@ -5,7 +5,7 @@
 Расход и закупка: категория опознается по алиасам MODEL (consumption);
 для закупки дополнительно спрашиваются период (21d/12m) и дата начала.
 ESSENT/ONEOFF - свободный текст; INFO: Amount=0, баланс не меняется,
-новое значение бонусного счета - в колонку Cashback (§9.2).
+новое значение бонусного счета - в колонку Cashback (spec:cashback-rules).
 Строка дописывается в data/user_data.md, затем данные публикуются.
 
 Фаза А.1: сборка строки вынесена в чистые функции build_line / next_balance /
@@ -44,7 +44,7 @@ def build_line(
     ref="",
     comment="",
 ):
-    """Собрать строку JOURNAL в каноническом формате §9.1 (чистая функция).
+    """Собрать строку JOURNAL в каноническом формате spec:journal-columns (чистая функция).
 
     Вход - значения колонок, выход - готовая строка таблицы.
     Без ввода-вывода и обращений к диску: тестируется напрямую.
@@ -396,7 +396,7 @@ def ask_amount(prompt):
 
 
 def ask_cashback():
-    """Снимок бонусного счета (§9.2); None - ввод невалиден.
+    """Снимок бонусного счета (spec:cashback-rules); None - ввод невалиден.
 
     Нуль допустим: банк вправе показать пустой бонусный счет -
     это валидный снимок. Отрицательное отвергаем.
@@ -662,13 +662,13 @@ def run(root):
         eff_category = "-"
         amount = ask_amount(messages.AMOUNT_INCOME_PROMPT)
     elif op_type in ("ESSENT", "ONEOFF"):
-        # §9: категория - свободный текст, по алиасам MODEL не опознается
+        # spec:input-canonical-format: категория - свободный текст, по алиасам MODEL не опознается
         category = input(messages.CATEGORY_PROMPT).strip()
         eff_category = "-"
         sign = "-"
         amount = ask_amount(messages.AMOUNT_PROMPT)
     elif op_type == "INFO":
-        # §9.2: Amount = 0, Balance не меняется, Cashback = новый снимок
+        # spec:cashback-rules: Amount = 0, Balance не меняется, Cashback = новый снимок
         category = "кэшбэк"
         eff_category = "-"
         cashback = ask_cashback()
@@ -709,7 +709,7 @@ def run(root):
     if is_provisional:
         comment = build_provisional_comment(comment)
 
-    # сервисные RARE не создают prepaid (§10.4.1) - предупреждение выводится,
+    # сервисные RARE не создают prepaid (spec:consumable-service) - предупреждение выводится,
     # запись все равно пишется
     if op_type == "RARE" and consumption.is_rare_service(
         {"type": "RARE", "category": category, "comment": comment}, model

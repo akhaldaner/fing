@@ -1,4 +1,4 @@
-"""Проверка модуля emergency.py на реальных данных (§11)."""
+"""Проверка модуля emergency.py на реальных данных (spec:emergency-mode)."""
 
 import csv
 import json
@@ -52,7 +52,7 @@ def need_fn(day):
     return consumption.living_need(l_norm, prepaid_items, day, buffer)[1]
 
 
-# Базовый прогноз §10.3 с living_need
+# Базовый прогноз spec:intraday-order с living_need
 worksheet = forecast.build_worksheet(
     start, h_forecast, by_date, balance_row["balance"], living_need_fn=need_fn
 )
@@ -71,7 +71,7 @@ TWOPLACES = Decimal("0.01")
 
 
 def money(value):
-    """Округление ТОЛЬКО для вывода: 2 знака, ROUND_HALF_UP (§6.9)."""
+    """Округление ТОЛЬКО для вывода: 2 знака, ROUND_HALF_UP (spec:money-rounding)."""
     return value.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
 
 

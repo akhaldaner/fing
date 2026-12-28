@@ -1,7 +1,7 @@
-"""Дашборд по §14 спецификации FING_CORE.
+"""Дашборд по spec:interface-output спецификации FING_CORE.
 
 gather() - собирает все показатели из готовых модулей (один проход по данным);
-quick_dashboard() - быстрый дашборд §14.1, выводится по умолчанию.
+quick_dashboard() - быстрый дашборд spec:dashboard-brief, выводится по умолчанию.
 Все строки - из messages.py; деньги - Decimal, округление только на выводе.
 """
 
@@ -23,7 +23,7 @@ TWOPLACES = Decimal("0.01")
 
 
 def money(value):
-    """Округление на границах ввода/вывода: 2 знака, ROUND_HALF_UP (§6.9).
+    """Округление на границах ввода/вывода: 2 знака, ROUND_HALF_UP (spec:money-rounding).
 
     Возвращает Decimal: сумма остается суммой и проверяется вычислениями.
     Для печати оборачивается в fmt()."""
@@ -98,10 +98,10 @@ def norm_pace(spent_mtd, norm_total, as_of):
 
 
 def latest_cashback(journal):
-    """Последний зафиксированный снимок бонусного счета (§9.2, DS-16).
+    """Последний зафиксированный снимок бонусного счета (spec:cashback-rules, DS-16).
 
     Пустая Cashback - 'не зафиксировано', а не ноль: такая строка не
-    затирает предыдущий снимок (§17-30: пустой не наследуется
+    затирает предыдущий снимок (spec:scn-cashback-account-snapshot-info-only: пустой не наследуется
     принудительно). Возвращает (Decimal, дата-строка); если снимков
     нет - (0, "").
     """
@@ -182,7 +182,7 @@ def money_until_income(available, by_date, need_fn, start_day, income_date):
         rows = by_date.get(day.isoformat(), [])
         if day == income_date:
             # день дохода: только то, что платится ДО поступления;
-            # события с флагом 'после дохода' (§10.3) не входят
+            # события с флагом 'после дохода' (spec:intraday-order) не входят
             _early, scheduled, _regular, _deferred = forecast.split_day(rows)
             obligations += abs(scheduled)
         else:
@@ -241,7 +241,7 @@ def living_daily_limit(available, by_date, start_day, income_date, norm_total, t
     Окно - от start_day до income_date включительно. Норма на день - norm_total
     на длину окна без промежуточного округления. Денежный потолок - максимальный
     равномерный расход наличных в день, при котором day_min каждого дня окна не
-    ниже target: учитывает порядок шагов дня (§10.3) и просроченные обязательные
+    ниже target: учитывает порядок шагов дня (spec:intraday-order) и просроченные обязательные
     платежи ранее start_day (вычитаются из стартового остатка расчета, как и в
     обязательствах конвертов). Итог округляется строго вниз до копеек. Чистая
     функция: вид результата limit, tight, structural или skip.
@@ -415,7 +415,7 @@ def gather(model, journal, calendar_rows, credits_rows, open_d):
     consumed, remaining, total_left = consumption.remaining_norm(journal, model, as_of)
     spent_mtd = sum(consumed.values(), Decimal("0"))
 
-    # бонусный счет: последняя непустая Cashback в журнале (§9.2, DS-16)
+    # бонусный счет: последняя непустая Cashback в журнале (spec:cashback-rules, DS-16)
     cashback, cashback_date = latest_cashback(journal)
 
     # нормы дня по месяцам горизонта (DS-15)
@@ -499,10 +499,10 @@ def gather(model, journal, calendar_rows, credits_rows, open_d):
 
 
 def first_failed_gate(model, em_active, incomplete, open_d):
-    """§12.1: первый проваленный hard gate по приоритету.
+    """spec:hard-gates: первый проваленный hard gate по приоритету.
 
     incomplete - признак [incomplete-calendar] из dates.horizon: горизонт
-    короче обязательного замораживает P1 (R-DEF-12/13, §10.2, приоритет 4).
+    короче обязательного замораживает P1 (R-DEF-12/13, spec:forecast-horizon, приоритет 4).
     open_d - открытый слой D, разобранный на краю: открытая HIGH
     замораживает P1 (приоритет 3, раньше календаря и аварийного режима).
     Допущения (ЖУРНАЛ): HG-00 - dashboard запускается только после PASS
@@ -522,7 +522,7 @@ def first_failed_gate(model, em_active, incomplete, open_d):
 
 
 def max_prepay_possible(current_floor, next_regular, pillow_worst, pil_safe, gate):
-    """§12.3: max(0, min(Current_Floor − Регулярка, Pillow − PIL_SAFE, payoff=0))."""
+    """spec:prepay-plan: max(0, min(Current_Floor − Регулярка, Pillow − PIL_SAFE, payoff=0))."""
     if gate is not None or current_floor < 0:
         return Decimal("0")
     return max(Decimal("0"), min(current_floor - next_regular, pillow_worst - pil_safe))
@@ -1118,7 +1118,7 @@ def print_envelope_block(ctx, model, plan, prepay_day=None):
 def even_daily_cap(caps, start_day, income_date):
     """Усредненный дневной лимит до дохода: сумма бюджетов сегментов,
     поделенная на дни окна, вниз до целого рубля
-    (D-002 (округление только на выводе)). Сегменты §11.2 остаются
+    (D-002 (округление только на выводе)). Сегменты spec:emergency-segments остаются
     машинными; пользователю выходит одно число.
     Окно бюджетов и окно усреднения - одно: дни сегмента позже дня дохода
     в бюджет не входят, иначе деньги после дохода выдавались бы за деньги
@@ -1226,7 +1226,7 @@ def print_footer(ctx):
 
 
 def quick_dashboard(ctx, model):
-    """Быстрый дашборд §14.1 - пользовательский слой (Б.7): без кодов и
+    """Быстрый дашборд spec:dashboard-brief - пользовательский слой (Б.7): без кодов и
     шифровок; каждое предупреждение - с ближайшим шагом.
     Порядок: конверты -> долговой блок -> худший день -> аварийный режим;
     статус, причина, действие читаются связным текстом (16.12)."""
@@ -1247,12 +1247,12 @@ def quick_dashboard(ctx, model):
 
 
 def prepaid_inventory_now(prepaid_items, start_day):
-    """§10.4: остаточная стоимость = Σ будущих таяний от ForecastStartDay до cover_end.
+    """spec:prepaid-inventory: остаточная стоимость = Σ будущих таяний от ForecastStartDay до cover_end.
 
     STOCK: amount/period × оставшиеся дни покрытия.
     RARE: amount/period_months × оставшиеся целые месяцы покрытия.
     Известный дефект: целые месяцы для RARE при ForecastStartDay внутри
-    месяца запрещены (§16 VAL-PREPAID-05: "Для RARE нельзя использовать
+    месяца запрещены (spec:validation VAL-PREPAID-05: "Для RARE нельзя использовать
     целые remaining_future_months, если ForecastStartDay внутри месяца.
     Нарушение -> INV-PREPAID-05"; R-PREPAID-02: дневное таяние =
     amount / period_months / days_in_month). Формула целых месяцев здесь
@@ -1274,7 +1274,7 @@ def prepaid_inventory_now(prepaid_items, start_day):
 
 
 def full_report(ctx, model, problems=None):
-    """Полный дашборд §14.2 - доклад (Б.9).
+    """Полный дашборд spec:dashboard-full - доклад (Б.9).
 
     Структура: месячный блок, предупреждения, долги, проблемы и футер."""
     gate = first_failed_gate(

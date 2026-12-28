@@ -1,7 +1,7 @@
 """Команды календаря: 'запланируй' и 'удали' (Фаза Б.3).
 
 Календарь - планы, а не факты: будущий ONEOFF/ESSENT/DEBT/INCOME до
-фактического списания живет только здесь (§9.4); факт потом закрывает план
+фактического списания живет только здесь (spec:calendar-plans); факт потом закрывает план
 через 'исполнено' (Б.4). Строка дописывается в блок ## 3. файла
 data/user_data.md; удаление допустимо только пока событие не исполнено
 (CONSUMED - доказательство с JournalRef, страж). Публикация после записи
@@ -88,7 +88,7 @@ def resolve_lifecycle(raw):
 def resolve_flag(raw):
     """Внутридневной порядок -> колонка Flag; None - ввод невалиден.
 
-    Пусто - порядок по умолчанию (§10.3). 'после дохода' - после доходов
+    Пусто - порядок по умолчанию (spec:intraday-order). 'после дохода' - после доходов
     того же дня. 'до обязательных' - доход раньше обязательств дня
     (income_timing=EARLY_CONFIRMED; нужен Lifecycle=CONFIRMED).
     Ветка 'не раньше даты' удалена: флаг никем не читался (Б.10).
@@ -159,7 +159,7 @@ def apply_edit(cells, field, value):
 def flag_value(typ, yes):
     """Да/нет -> колонка Flag (чистое ядро, Г.1.6б). Зависит от типа:
     доход 'до обязательных' - income_timing=EARLY_CONFIRMED (нужен
-    Lifecycle=CONFIRMED, §10.3); расход 'после дохода' -
+    Lifecycle=CONFIRMED, spec:intraday-order); расход 'после дохода' -
     pay_after_income=true. 'Нет' - пустой флаг (порядок по умолчанию)."""
     if not yes:
         return ""
@@ -206,12 +206,12 @@ def build_plan_line(dt, event, amount, typ, lifecycle, flag="", comment=""):
 def build_fact_line(
     cells, today, row_id, last_balance, plan_amount="", user_comment=""
 ):
-    """Факт в JOURNAL из строки CALENDAR (чистая функция, §9.4 + D-019 (машины времени)):
+    """Факт в JOURNAL из строки CALENDAR (чистая функция, spec:calendar-plans + D-019 (машины времени)):
     дата - сегодня (машины времени нет, даже для просроченного плана),
     категория - Event плана, EffCategory '-' (свободный текст)."""
     dt, event, amount_raw, typ = cells[0], cells[1], cells[2], cells[3].upper()
     sign = "+" if typ == "INCOME" else "-"
-    # Журнал хранит сумму всегда положительной (§9.1); календарь - со
+    # Журнал хранит сумму всегда положительной (spec:journal-columns); календарь - со
     # знаком: берется модуль, иначе баланс растет на платеже расхода.
     amount = abs(Decimal(amount_raw).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     balance = entry.next_balance(last_balance, sign, amount)
@@ -244,7 +244,7 @@ def build_fact_line(
 
 
 def consume_calendar_line(line, journal_ref, fact_amount=""):
-    """Строка CALENDAR как исполненная: Lifecycle=CONSUMED + JournalRef (§9.4).
+    """Строка CALENDAR как исполненная: Lifecycle=CONSUMED + JournalRef (spec:calendar-plans).
     Дата события не сдвигается (VAL-CAL-07) - меняются только ячейки.
     Г.1.5: при расхождении факта с планом в комментарий дописывается пометка
     'фактическая сумма: N' (для человека; после CONSUMED прогноз считается
@@ -620,7 +620,7 @@ def ask_flag(typ, lifecycle):
     """Порядок внутри дня - свои варианты для дохода и для расхода (Б.10).
 
     Вариант дохода 'до обязательных' ставит income_timing=EARLY_CONFIRMED,
-    а валидатор требует для него Lifecycle=CONFIRMED (§10.3) - при другом
+    а валидатор требует для него Lifecycle=CONFIRMED (spec:intraday-order) - при другом
     статусе вопрос не задается, остается порядок по умолчанию.
     """
     if typ == "INCOME":
@@ -821,7 +821,7 @@ def ask_edit_lifecycle(current):
 
 def ask_edit_flag(current):
     """Порядок внутри дня при правке: меню как в 'запланируй'; доходу
-    вариант 'до обязательных' только со статусом 'Подтверждаю' (§10.3) -
+    вариант 'до обязательных' только со статусом 'Подтверждаю' (spec:intraday-order) -
     иначе поле не меняем (None). Пустой ввод - None."""
     typ = current[3].upper()
     if typ == "INCOME" and current[4].upper() != "CONFIRMED":
@@ -835,7 +835,7 @@ def run_edit(root):
 
     Выбор строки - общий помощник (только живые: CONSUMED - доказательство,
     D-039 (удаление только живых планов)). Поля правятся по одному, строка печатается после каждой правки.
-    Файл трогаем один раз - на 'Готово', валидатор тоже один (строгость §9.7
+    Файл трогаем один раз - на 'Готово', валидатор тоже один (строгость spec:error-corrections
     вокруг ядра, не внутри диалога). Enter в меню полей = 'Готово'."""
     src = root / "data" / SOURCE_NAME
     if not src.exists():
@@ -994,7 +994,7 @@ def ask_consume_comment():
 def run_consume(root):
     """Исполнить план: факт в JOURNAL (экономическая дата операции,
     D-078 (экономическая дата операции)) + CALENDAR=CONSUMED
-    с JournalRef (§9.4). Замыкает защиту от двойного учета: план из прогноза
+    с JournalRef (spec:calendar-plans). Замыкает защиту от двойного учета: план из прогноза
     исключен, касса учтена, связь однонаправленная (CALENDAR.JournalRef).
     """
     src = root / "data" / SOURCE_NAME
@@ -1040,7 +1040,7 @@ def run_consume(root):
 
     # Г.1.5: любое 'исполнено' спрашивает фактическую сумму: развилка
     # 'как в плане?', при 'нет' - ввод с переспросом и путями из единого словаря.
-    # §8.1: факт платежа по кредиту устаряет весь портфель - MODEL в STALE.
+    # spec:debt-freshness: факт платежа по кредиту устаряет весь портфель - MODEL в STALE.
     is_debt = cells[3].upper() == "DEBT"
     # Диалог говорит на языке модуля (как журнал); знак - свойство типа:
     # для расхода факт возвращается в календарь отрицательным (его формат).

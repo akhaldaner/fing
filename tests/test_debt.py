@@ -1,4 +1,4 @@
-"""Г.1: свежесть портфеля после DEBT-события [§8.1, R-CREDIT-01].
+"""Г.1: свежесть портфеля после DEBT-события [spec:debt-freshness, R-CREDIT-01].
 
 set_freshness меняет [или добавляет] DebtFreshness в MODEL - синтетика,
 живые data/ не трогаем [D-014 (песочница: живые data/ трогают только CLI)].
@@ -86,7 +86,7 @@ class SetFreshnessTest(unittest.TestCase):
 
 
 class RollForwardTest(unittest.TestCase):
-    """§8.4.1: DebtRollForwardFunction - ожидаемый остаток, допуск,
+    """spec:debt-rollforward: DebtRollForwardFunction - ожидаемый остаток, допуск,
     FRESH/STALE. Все суммы на входе - строки [деньги из строк, D-спека]."""
 
     def test_after_payment_basis(self):
@@ -171,7 +171,7 @@ class RollForwardTest(unittest.TestCase):
         self.assertEqual(over.freshness, "STALE")
 
     def test_missing_basis_no_formula(self):
-        # §8.4.1: basis не задан - roll-forward не выполняется, NEEDS_INPUT
+        # spec:debt-rollforward: basis не задан - roll-forward не выполняется, NEEDS_INPUT
         result = debt.roll_forward(
             previous="100000.00",
             basis="",
@@ -239,7 +239,7 @@ class SetRollForwardTest(unittest.TestCase):
     def test_keeps_neighbours_untouched(self):
         result = debt.set_rollforward(self._lines(), {"DebtBankTotalBalance": "1.00"})
         self.assertIn("| DebtPreviousBalanceBasis | AFTER_PAYMENT |", result)
-        # §4.1 не трогаем: DebtAsOfDate живет там, отдельной правкой
+        # user_data.md MODEL 4.1 не трогаем: DebtAsOfDate живет там, отдельной правкой
         self.assertIn("| DebtAsOfDate | 2026-10-22 |", result)
 
     def test_pure_input_unchanged(self):

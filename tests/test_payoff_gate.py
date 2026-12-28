@@ -1,6 +1,6 @@
-"""Подтверждение остатка кредита перед досрочкой [§4.5, R-CREDIT-03,
-§12.1 HG-06]: ридер подтверждений, страж затронутых водопадом кредитов,
-отказ до записи, запись §4.5 в первом снимке. Синтетика во временном
+"""Подтверждение остатка кредита перед досрочкой [user_data.md MODEL 4.5, R-CREDIT-03,
+spec:hard-gates HG-06]: ридер подтверждений, страж затронутых водопадом кредитов,
+отказ до записи, запись user_data.md MODEL 4.5 в первом снимке. Синтетика во временном
 каталоге, живые data/ не трогаются [D-014 (песочница)].
 """
 
@@ -53,12 +53,12 @@ TAIL = ["", "=== END USER DATA ==="]
 
 
 def payoff_row(name, amount, status="CONFIRMED"):
-    """Строка подтверждения - формат §4.5."""
+    """Строка подтверждения - формат user_data.md MODEL 4.5."""
     return f"| {name}|{amount}|2026-12-01|2026-12-01|сверка с банком|{status}|"
 
 
 class PayoffConfirmedTest(unittest.TestCase):
-    """Ридер §4.5: только CONFIRMED, суммы Decimal."""
+    """Ридер user_data.md MODEL 4.5: только CONFIRMED, суммы Decimal."""
 
     def test_confirmed_row_read(self):
         lines = PAYOFF_HEADER + [payoff_row("1 в очереди", "8000.00")] + TAIL
@@ -105,7 +105,7 @@ class UnconfirmedPayoffsTest(unittest.TestCase):
 
 
 class WriterToleranceTest(unittest.TestCase):
-    """Писарь §4.5 на файле без подблока: исходник цел, не падение."""
+    """Писарь user_data.md MODEL 4.5 на файле без подблока: исходник цел, не падение."""
 
     def test_missing_section_unchanged(self):
         lines = CREDITS + ["", "## 4. MODEL", "### 4.1. Параметры"]
@@ -194,7 +194,7 @@ class PrepayGateTest(unittest.TestCase):
 
 
 class FirstSnapshotTest(unittest.TestCase):
-    """Первый снимок обнови заполняет §4.5 по активным кредитам."""
+    """Первый снимок обнови заполняет user_data.md MODEL 4.5 по активным кредитам."""
 
     def test_first_snapshot_writes_payoff(self):
         lines = (

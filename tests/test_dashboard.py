@@ -1,4 +1,4 @@
-"""Тесты Фазы А для src/dashboard.py: сценарий §17-30 [семантика Cashback §9.2]."""
+"""Тесты Фазы А для src/dashboard.py: сценарий spec:scn-cashback-account-snapshot-info-only [семантика Cashback spec:cashback-rules]."""
 
 import io
 import sys
@@ -22,7 +22,7 @@ def jrow(day, cashback):
 
 
 class LatestCashbackTest(unittest.TestCase):
-    """§17-30: Cashback = ACCOUNT_BALANCE_SNAPSHOT.
+    """spec:scn-cashback-account-snapshot-info-only: Cashback = ACCOUNT_BALANCE_SNAPSHOT.
 
     Пустая ячейка - 'не зафиксировано', а не ноль: она не затирает
     предыдущий снимок. Нуль - валидный снимок [банк честно показал 0].
@@ -42,7 +42,7 @@ class LatestCashbackTest(unittest.TestCase):
 
     def test_trailing_empty_keeps_previous(self):
         """Пустой Cashback в конце не обнуляет справочный бонусный остаток -
-        пустое ≠ ноль [§17-30: пустой не наследуется принудительно]."""
+        пустое ≠ ноль [spec:scn-cashback-account-snapshot-info-only: пустой не наследуется принудительно]."""
         journal = [jrow("2027-01-01", "100"), jrow("2027-01-02", "")]
         self.assertEqual(
             dashboard.latest_cashback(journal),

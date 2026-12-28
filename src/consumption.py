@@ -1,18 +1,18 @@
 """Нормативное потребление и живая потребность дня.
 
-§6.1.1 - маппинг категорий по алиасам;
-§6.4 / D-065 (provisional входит в L_fact) - provisional-периоды не таят в официальном прогнозе;
-§10.4 - prepaid_drawdown (STOCK: amount/period_days, RARE: amount/period_months/days_in_month);
-§6.8 - дневные нормы (safe = base × (1 + buffer));
-§10.5 - living_need[c,t] = max(0, daily_norm_safe − prepaid_drawdown).
-Деньги - только Decimal, округление только на выводе (§6.9).
+spec:l-norm-alias - маппинг категорий по алиасам;
+spec:provisional-periods / D-065 (provisional входит в L_fact) - provisional-периоды не таят в официальном прогнозе;
+spec:prepaid-inventory - prepaid_drawdown (STOCK: amount/period_days, RARE: amount/period_months/days_in_month);
+spec:lnorm-daily - дневные нормы (safe = base × (1 + buffer));
+spec:daily-living-need - living_need[c,t] = max(0, daily_norm_safe − prepaid_drawdown).
+Деньги - только Decimal, округление только на выводе (spec:money-rounding).
 """
 
 import calendar
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
-# Машинные имена компонентов - как в спеке (§10.5).
+# Машинные имена компонентов - как в спеке (spec:daily-living-need).
 # LABELS - часть контракта данных: EffCategory в JOURNAL хранится на русском,
 # поэтому эти четыре слова - не 'текст интерфейса', а формат данных (как имена колонок CSV).
 COMPONENTS = {
@@ -41,7 +41,7 @@ PROVISIONAL_TAG = "[provisional-period]"
 def parse_period(raw):
     """'21d'/'21д' -> ('d', 21); '12m'/'12м' -> ('m', 12); мусор -> None.
 
-    Вход толерантен к раскладке, выход каноничен (§9): единица всегда
+    Вход толерантен к раскладке, выход каноничен (spec:input-canonical-format): единица всегда
     латиница, кириллица живет только на границе ввода.
     """
     raw = (raw or "").strip().lower()
@@ -63,7 +63,7 @@ def add_months(year, month, n):
 
 
 def resolve_component(row, model):
-    """§6.1.1: EffCategory-компонент побеждает; иначе первый алиас-подстрока.
+    """spec:l-norm-alias: EffCategory-компонент побеждает; иначе первый алиас-подстрока.
 
     Неопределенная категория -> None: спека запрещает распределять молча.
     """
@@ -80,7 +80,7 @@ def resolve_component(row, model):
 
 
 def reclass_overrides(journal_rows):
-    """§9.7: {id строки цепочки: EffCategory последнего RECLASS на ее корень}.
+    """spec:error-corrections: {id строки цепочки: EffCategory последнего RECLASS на ее корень}.
 
     RECLASS ссылается на исходную строку (корень цепочки). Последний RECLASS
     на корень побеждает и действует для всех замен этой цепочки.
@@ -109,7 +109,7 @@ def reclass_overrides(journal_rows):
 
 
 def apply_reclass(row, overrides):
-    """Строка с eff_category последнего RECLASS (§9.7) - для L_fact."""
+    """Строка с eff_category последнего RECLASS (spec:error-corrections) - для L_fact."""
     rid = (row.get("id") or "").strip()
     if rid in overrides:
         row = dict(row)
@@ -118,11 +118,11 @@ def apply_reclass(row, overrides):
 
 
 def unresolved_rows(journal_rows, model):
-    """§6.1.1: ID строк REG/STOCK/RARE, чей компонент не определен.
+    """spec:l-norm-alias: ID строк REG/STOCK/RARE, чей компонент не определен.
 
     Молча распределять запрещено: неопознанное возвращается списком,
     вызывающий слой обязан показать его пользователю. RECLASS учитывается
-    (§9.7): EffCategory последнего RECLASS спасает строку. Цепочки
+    (spec:error-corrections): EffCategory последнего RECLASS спасает строку. Цепочки
     корректировок исключены (D-021 (цепочке корректировок)): отмененные
     строки не входят в L_fact и полноту месяца не блокируют.
     """
@@ -145,7 +145,7 @@ def is_provisional(row):
 
 
 def is_rare_service(row, model):
-    """§10.4.1: RARE-service опознается только алиасами категорий
+    """spec:consumable-service: RARE-service опознается только алиасами категорий
     из MODEL; комментарий не основание."""
     if (row.get("type") or "").strip().upper() != "RARE":
         return False
@@ -242,11 +242,11 @@ def active_prepaid(journal_rows, model, start_day, h_forecast):
     """Собрать prepaid-позиции, чье покрытие задевает окно прогноза.
 
     Фильтры: период задан, не отменено цепочкой (D-021 (цепочке корректировок)),
-    не provisional (§6.4), не RARE-service (§10.4.1),
-    категория опознана (§6.1.1), покрытие пересекается с окном прогноза.
+    не provisional (spec:provisional-periods), не RARE-service (spec:consumable-service),
+    категория опознана (spec:l-norm-alias), покрытие пересекается с окном прогноза.
     """
     items = []
-    overrides = reclass_overrides(journal_rows)  # §9.7: последний RECLASS
+    overrides = reclass_overrides(journal_rows)  # spec:error-corrections: последний RECLASS
     excluded = correction_excluded_ids(journal_rows)  # D-021 (цепочке корректировок)
     for row in journal_rows:
         if (row.get("id") or "").strip() in excluded:
@@ -260,13 +260,13 @@ def active_prepaid(journal_rows, model, start_day, h_forecast):
             continue
         component = resolve_component(apply_reclass(row, overrides), model)
         if component is None:
-            continue  # здесь по спеке вопрос пользователю; пока пропуск; вызывающий обязан проверить unresolved_rows (§6.1.1)
+            continue  # здесь по спеке вопрос пользователю; пока пропуск; вызывающий обязан проверить unresolved_rows (spec:l-norm-alias)
         amount = Decimal((row.get("amount") or "0").strip())
         unit, n = parsed
         date_raw = (row.get("date") or "").strip()
         start_raw = (row.get("start") or "").strip()
 
-        if unit == "d":  # STOCK: покрытие в днях (§6.3)
+        if unit == "d":  # STOCK: покрытие в днях (spec:prepaid-coverage)
             cover_start = (
                 date.fromisoformat(start_raw)
                 if start_raw
@@ -282,7 +282,7 @@ def active_prepaid(journal_rows, model, start_day, h_forecast):
             }
             if item["cover_end"] < start_day or cover_start > h_forecast:
                 continue
-        else:  # RARE: покрытие в целых месяцах (§6.3)
+        else:  # RARE: покрытие в целых месяцах (spec:prepaid-coverage)
             if start_raw:  # формат YYYY-MM
                 sy, sm = (int(x) for x in start_raw.split("-"))
             else:  # иначе - месяц даты покупки, целиком
@@ -305,7 +305,7 @@ def active_prepaid(journal_rows, model, start_day, h_forecast):
 
 
 def prepaid_drawdown(items, day):
-    """§10.4: дневное таяние prepaid по каждому компоненту за день day."""
+    """spec:prepaid-inventory: дневное таяние prepaid по каждому компоненту за день day."""
     per = {c: Decimal("0") for c in COMPONENTS}
     for it in items:
         if it["kind"] == "STOCK":
@@ -324,7 +324,7 @@ def full_months_list(model):
     """Список полных месяцев калибровки из MODEL: (месяцы, мусор).
 
     Формат элемента - 'YYYY-MM' (месяц 01-12). Дубли схлопываются,
-    порядок - хронологический: 'среднее последних трех' (§6.7) без
+    порядок - хронологический: 'среднее последних трех' (spec:lnorm-update) без
     порядка посчитает не то. Мусор (не тот формат) месяцем не считается,
     но и не пропадает молча - возвращается для показа пользователю.
     """
@@ -352,14 +352,14 @@ def full_months_list(model):
 
 
 def full_months_count(model):
-    """Число полных месяцев калибровки (§6.7). Правило разбора -
+    """Число полных месяцев калибровки (spec:lnorm-update). Правило разбора -
     одно, в full_months_list; здесь только счет по чистому списку."""
     months, _garbage = full_months_list(model)
     return len(months)
 
 
 def confidence_buffer(full_months, has_open_high):
-    """§6.8, D-067 (буфер доверия при открытых HIGH): ступени <3 (5%)
+    """spec:lnorm-daily, D-067 (буфер доверия при открытых HIGH): ступени <3 (5%)
     и 3-5 (2%) безусловны; стаж >=6 без открытых HIGH - 0%, с открытой
     HIGH - 2% (консервативное заполнение неопределенной ячейки).
     has_open_high - bool; источник - открытый слой D, разобранный на краю.
@@ -372,19 +372,19 @@ def confidence_buffer(full_months, has_open_high):
 
 
 def l_norm_from_model(model):
-    """Норма месяца по компонентам. Пока полных месяцев < 3 (§6.7),
+    """Норма месяца по компонентам. Пока полных месяцев < 3 (spec:lnorm-update),
     используем текущую калибровку MODEL напрямую."""
     return {c: Decimal(str(model[L_NORM_KEYS[c]])) for c in COMPONENTS}
 
 
 def daily_norm_safe(l_norm, day, buffer):
-    """§6.8: дневная безопасная норма по компонентам. Без округления."""
+    """spec:lnorm-daily: дневная безопасная норма по компонентам. Без округления."""
     d = Decimal(days_in_month(day))
     return {c: l_norm[c] / d * (1 + buffer) for c in COMPONENTS}
 
 
 def living_need(l_norm, items, day, buffer):
-    """§10.5: живая потребность дня по компонентам + итог.
+    """spec:daily-living-need: живая потребность дня по компонентам + итог.
 
     prepaid одного компонента не покрывает другой; итог не уходит в минус.
     """
@@ -400,20 +400,20 @@ def living_need(l_norm, items, day, buffer):
 
 
 def remaining_norm(journal_rows, model, as_of):
-    """Остаток по норме до конца месяца, по компонентам и итогом (§14.2).
+    """Остаток по норме до конца месяца, по компонентам и итогом (spec:dashboard-full).
 
     Остаток[c] = L_norm[c] − потребление с начала месяца среза:
     REG месяца + дневное таяние подтвержденных STOCK/RARE.
-    Provisional, RARE-service и кэшбэк не участвуют (§6.4, §10.4.1).
+    Provisional, RARE-service и кэшбэк не участвуют (spec:provisional-periods, spec:consumable-service).
 
     Возвращает (consumed, remaining, total_remaining) - словари по компонентам.
     """
     month_start = as_of.replace(day=1)
     consumed = {c: Decimal("0") for c in COMPONENTS}
 
-    # REG - прямые траты месяца (категория - с учетом RECLASS, §9.7).
+    # REG - прямые траты месяца (категория - с учетом RECLASS, spec:error-corrections).
     # Нетто по знаку (образец - entry.next_balance): "+" вычитает
-    # из потребления, остальное прибавляет; §9.7 "Нетто-эффект: -Y".
+    # из потребления, остальное прибавляет; spec:error-corrections "Нетто-эффект: -Y".
     overrides = reclass_overrides(journal_rows)
     for row in journal_rows:
         when = date.fromisoformat((row.get("date") or "").strip())

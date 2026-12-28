@@ -236,7 +236,7 @@ class HeaderMismatchRefusalTest(unittest.TestCase):
 
 
 class PayoffConfirmationsCreationTest(unittest.TestCase):
-    """Создание §4.5 через replace_records: каноническое место, круговой ридер."""
+    """Создание user_data.md MODEL 4.5 через replace_records: каноническое место, круговой ридер."""
 
     def test_creates_section_and_reader_roundtrip(self):
         lines = [
@@ -285,7 +285,7 @@ class PayoffConfirmationsCreationTest(unittest.TestCase):
 
 
 class ReplaceRecordsTest(unittest.TestCase):
-    """replace_records: замена строк §4.5 и отказы пачки до любой записи."""
+    """replace_records: замена строк user_data.md MODEL 4.5 и отказы пачки до любой записи."""
 
     def setUp(self):
         self.lines = [
@@ -340,7 +340,7 @@ class ReplaceRecordsTest(unittest.TestCase):
 
 
 class AppendRecordTest(unittest.TestCase):
-    """append_record: автономер, создание §4.3, объявление один раз."""
+    """append_record: автономер, создание user_data.md MODEL 4.3, объявление один раз."""
 
     def test_creates_decisions_section_and_announces_once(self):
         lines = [
@@ -417,7 +417,7 @@ class AppendRecordTest(unittest.TestCase):
 
 
 class CreationPolicyRefusalTest(unittest.TestCase):
-    """Права создания: update не создает; §4.1/§4.4 не создаются никогда."""
+    """Права создания: update не создает; user_data.md MODEL 4.1, 4.4 не создаются никогда."""
 
     def setUp(self):
         self.lines = ["## 4. MODEL", "", "=== END USER DATA ==="]

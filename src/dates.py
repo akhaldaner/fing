@@ -1,4 +1,4 @@
-"""Определения дат из §0.3 спецификации FING_CORE (R-DEF-01...04, R-DEF-12/13)."""
+"""Определения дат из spec:snapshot-dates спецификации FING_CORE (R-DEF-01...04, R-DEF-12/13)."""
 
 import calendar
 from collections import namedtuple
@@ -68,7 +68,7 @@ def forecast_start_day(data_as_of):
 def snapshot_staleness(data_as_of, today):
     """Устаревание среза в днях: 0 и меньше - свежий (срез вчерашний или
     сегодняшний, прогноз стартует корректно); N > 0 - столько дней между
-    срезом и сегодня не подтверждено (§5.5: live-прогноз без подтверждения
+    срезом и сегодня не подтверждено (spec:slice-freshness: live-прогноз без подтверждения
     промежуточных дней запрещен - прогноз/доклад обязаны напомнить)."""
     return (today - data_as_of).days - 1
 
@@ -83,7 +83,7 @@ def horizon(start_day, events, next_debt_date=None):
     next_debt_date - date ближайшей кредитной регулярки из CREDITS; None,
     если активных кредитов нет. Возвращает Horizon(h_forecast, h_required,
     incomplete); incomplete=True - пометка [incomplete-calendar] и заморозка
-    P1 (§10.2).
+    P1 (spec:forecast-horizon).
 
     D-077 (три полных месяца): база H_required - конец второго месяца после
     месяца старта (текущий и два последующих полных). События дальше базы

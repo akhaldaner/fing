@@ -1,4 +1,4 @@
-"""Тесты Фазы А0 для src/forecast.py: сценарии §17-7, 8, 9, 61, 63, 69."""
+"""Тесты Фазы А0 для src/forecast.py: сценарии spec:scn-same-day-obligation-before-income, 8, 9, 61, 63, 69."""
 
 import sys
 import unittest
@@ -39,14 +39,14 @@ DAY1 = date(2027, 2, 1)
 
 
 class IntradayOrderTest(unittest.TestCase):
-    """§17-7, 8, 9: порядок операций внутри дня по §10.3.
+    """spec:scn-same-day-obligation-before-income, 8, 9: порядок операций внутри дня по spec:intraday-order.
 
     Во всех трех тестах: баланс 2000, расход -1000, доход +5000.
     Меняется только порядок применения - меняется day_min.
     """
 
     def test_obligation_before_income_by_default(self):
-        """§17-7: обязательство и доход в один день без флага -
+        """spec:scn-same-day-obligation-before-income: обязательство и доход в один день без флага -
         худший момент считает обязательство до дохода."""
         events = [
             event(DAY1, "ESSENT", "-1000"),
@@ -58,7 +58,7 @@ class IntradayOrderTest(unittest.TestCase):
         self.assertEqual(row["cash_close"], Decimal("6000"))
 
     def test_pay_after_income_flag(self):
-        """§17-8: pay_after_income=true - обязательство применяется
+        """spec:scn-pay-after-income-flag-order: pay_after_income=true - обязательство применяется
         после доходов дня."""
         events = [
             event(DAY1, "ESSENT", "-1000", flag="pay_after_income=true"),
@@ -70,7 +70,7 @@ class IntradayOrderTest(unittest.TestCase):
         self.assertEqual(row["day_min"], Decimal("2000"))
 
     def test_early_confirmed_income_flag(self):
-        """§17-9: income_timing=EARLY_CONFIRMED - доход применяется
+        """spec:scn-early-confirmed-income-order: income_timing=EARLY_CONFIRMED - доход применяется
         до обязательств дня."""
         events = [
             event(DAY1, "ESSENT", "-1000"),
@@ -83,7 +83,7 @@ class IntradayOrderTest(unittest.TestCase):
 
 
 class WorstDateTest(unittest.TestCase):
-    """§17-69: равные минимумы на двух датах - WorstDate = самая ранняя."""
+    """spec:scn-equal-day-min-picks-earliest-worst-date: равные минимумы на двух датах - WorstDate = самая ранняя."""
 
     def test_equal_minima_earliest_day_wins(self):
         """День 2 [расход -500] и день 3 [доход +3000 без флага] имеют
@@ -102,7 +102,7 @@ class WorstDateTest(unittest.TestCase):
 
 
 class ArithmeticCheckTest(unittest.TestCase):
-    """§17-61/63: самопроверка §10.7 проходит на честных числах
+    """spec:scn-residual-closing-above-tolerance-not-published, spec:forecast-self-check: самопроверка spec:forecast-self-check проходит на честных числах
     и ловит подделанные."""
 
     def _three_day_events(self):
@@ -124,7 +124,7 @@ class ArithmeticCheckTest(unittest.TestCase):
 
     def test_tampered_close_fails(self):
         """Подделали cash_close последнего дня на +10 - самопроверка FAIL:
-        это доказывает, что §10.7 реально считает, а не пропускает все."""
+        это доказывает, что spec:forecast-self-check реально считает, а не пропускает все."""
         ws = worksheet_for(self._three_day_events(), DAY1, 3)
         ws[-1]["cash_close"] += Decimal("10")
         res_c, res_w, passed = forecast.arithmetic_check(ws, "2000", TOLERANCE)
@@ -134,7 +134,7 @@ class ArithmeticCheckTest(unittest.TestCase):
 
 
 class CashbackNotInForecastTest(unittest.TestCase):
-    """§17-30: бонусы не участвуют в рублевом прогнозе."""
+    """spec:scn-cashback-account-snapshot-info-only: бонусы не участвуют в рублевом прогнозе."""
 
     def test_info_event_not_a_flow(self):
         """INFO нет среди FLOW_TYPES - событие-кэшбэк даже

@@ -122,7 +122,7 @@ def add_d_record(lines, record, notify=None):
 
 def add_decision(lines, record, notify=None):
     """Писарь решений модели (### 4.3): дописать запись, номер присвоить самой.
-    Решения модели не блокируют P1 (§9.5); в открытый слой не пишутся.
+    Решения модели не блокируют P1 (spec:open-problems); в открытый слой не пишутся.
     record - словарь {имя столбца: значение}; ID генерируется писарем.
     Подблока нет - каноническое создание у единого писаря MODEL;
     создание объявляется через notify один раз.
@@ -183,7 +183,7 @@ def convert_and_validate(root):
 def open_d_records(lines):
     """Ридер слоя D (### 4.2): открытые записи по шапке таблицы.
     Возвращает список словарей {столбец: значение} для Status
-    OPEN и IN_PROGRESS (§9.5, В.1.2).
+    OPEN и IN_PROGRESS (spec:open-problems, В.1.2).
     Зеркало add_d_record: тот же подблок, те же столбцы по договору."""
     header = None
     records = []
@@ -204,7 +204,7 @@ def open_d_records(lines):
             header = cells
             continue
         record = dict(zip(header, cells))
-        # §9.5: в открытом слое остаются OPEN и IN_PROGRESS
+        # spec:open-problems: в открытом слое остаются OPEN и IN_PROGRESS
         if record.get("Status", "").strip().upper() in {"OPEN", "IN_PROGRESS"}:
             records.append(record)
     return records
@@ -216,7 +216,7 @@ DEFAULT_CASH_MEDIUM_MAX = Decimal("50.00")
 
 
 def _cash_thresholds(model):
-    """Пороги полос §9.6 из MODEL; пустой или мусорный ключ - дефолт."""
+    """Пороги полос spec:cash-confirmation из MODEL; пустой или мусорный ключ - дефолт."""
     model = model or {}
 
     def pick(key, default):
@@ -237,7 +237,7 @@ def _cash_thresholds(model):
 
 def ask_cash_check(balance, model=None):
     """Сверка кассы с банком: спросить остаток по банку и сравнить
-    с вычисленным. Enter - пропуск. Полосы §9.6 по порогам MODEL.
+    с вычисленным. Enter - пропуск. Полосы spec:cash-confirmation по порогам MODEL.
     Мягкое расхождение копится в счетчике
     (D-075 (накопление мягких расхождений)): пересечение soft_max
     за месяц наблюдения - MEDIUM-запись с накопленной суммой, счетчик
@@ -287,7 +287,7 @@ def ask_cash_check(balance, model=None):
 
 
 def _cash_record(balance, bank, shown, severity):
-    """Находка сверки кассы: запись слоя D по §9.6."""
+    """Находка сверки кассы: запись слоя D по spec:cash-confirmation."""
     return {
         "Opened": date.today().isoformat(),
         "Event": f"cash-check; computed={balance}; bank={bank}; difference={shown}",
@@ -405,7 +405,7 @@ def run(root):
     model = convert_user.build_model_json(params, rollforward)
 
     # сверка кассы с банком (D-055 (сверка кассы с банком)): необязательный контроль
-    # арифметики журнала. Enter - пропуск; полосы §9.6 - из MODEL.
+    # арифметики журнала. Enter - пропуск; полосы spec:cash-confirmation - из MODEL.
     # Общая функция: тот же контроль после «записи» (D-055 (сверка кассы с банком)).
     d_record, soft_delta = ask_cash_check(balance, model)
     from_day = (last_date + timedelta(days=1)).isoformat()
@@ -458,7 +458,7 @@ def read_open_d(root):
 
 def has_open_high(open_d):
     """Есть ли открытая HIGH: Severity HIGH и Status OPEN/IN_PROGRESS
-    (§9.5). Принимает записи любого из двух ридеров - конвертерного
+    (spec:open-problems). Принимает записи любого из двух ридеров - конвертерного
     (lowercase) и open_d_records (по шапке). Пустой список - False.
     """
     for item in open_d:
@@ -470,7 +470,7 @@ def has_open_high(open_d):
 
 
 def open_high_ids(open_d):
-    """Номера открытых HIGH-записей (§9.5) для текста отказа.
+    """Номера открытых HIGH-записей (spec:open-problems) для текста отказа.
     Принимает записи любого из двух ридеров; порядок сохраняется.
     Пустой список - пустой результат.
     """
@@ -488,7 +488,7 @@ def open_high_ids(open_d):
 
 
 def resolve_d_record(lines, rid, status, resolution):
-    """Закрыть запись открытого слоя D (§9.5): Status и Resolution
+    """Закрыть запись открытого слоя D (spec:open-problems): Status и Resolution
     обновляет писарь, строка остается в файле - история не стирается
     (D-039 (журнал не удаляется)). Ридеры открытого слоя фильтруют
     по статусу, поэтому закрытая запись из него уходит.
@@ -515,7 +515,7 @@ def resolve_d_record(lines, rid, status, resolution):
 
 
 def run_problems(root):
-    """Проблемы: закрыть открытую запись слоя D через меню (§9.5).
+    """Проблемы: закрыть открытую запись слоя D через меню (spec:open-problems).
     Отказ HG-03 и страж полноты месяца требуют закрыть запись - путь
     обязан существовать в интерфейсе (D-005 (user_data.md правит CLI)).
     Основание обязательно: закрытие без объяснения стирает смысл слоя.

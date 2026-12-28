@@ -19,7 +19,7 @@ import entry  # noqa: E402
 
 
 class BuildLineTest(unittest.TestCase):
-    """Сборка строки JOURNAL в формате §9.1."""
+    """Сборка строки JOURNAL в формате spec:journal-columns."""
 
     def test_minimal_reg_row(self):
         """Минимальная REG-строка: только обязательные колонки."""
@@ -232,8 +232,8 @@ class ResolveTypeTest(unittest.TestCase):
 
 
 class InfoEntryTest(unittest.TestCase):
-    """А.3, §17-16: INFO-кэшбэк - рублевый остаток не меняется,
-    снимок бонусов живет в своей колонке [§9.2]."""
+    """А.3, spec:scn-info-cashback-separate-from-cash: INFO-кэшбэк - рублевый остаток не меняется,
+    снимок бонусов живет в своей колонке [spec:cashback-rules]."""
 
     def test_info_aliases(self):
         """'кэшбэк' и 'бонус' опознаются как INFO."""
@@ -242,7 +242,7 @@ class InfoEntryTest(unittest.TestCase):
 
     def test_info_line_layout(self):
         """INFO-строка: Amount = 0.00, баланс прежний, Cashback = снимок,
-        13 колонок - формат совместим с парсером [§9.1]."""
+        13 колонок - формат совместим с парсером [spec:journal-columns]."""
         line = entry.build_line(
             "SYN-INFO-01",
             "2027-01-02",
@@ -262,7 +262,7 @@ class InfoEntryTest(unittest.TestCase):
         self.assertEqual(cells[10], "1234.56")  # Cashback = новый снимок
 
     def test_info_keeps_balance(self):
-        """§17-16: нулевая сумма не двигает остаток ни в одну сторону."""
+        """spec:scn-info-cashback-separate-from-cash: нулевая сумма не двигает остаток ни в одну сторону."""
         for sign in ("+", "-"):
             self.assertEqual(
                 entry.next_balance("5000.00", sign, Decimal("0.00")),
@@ -271,7 +271,7 @@ class InfoEntryTest(unittest.TestCase):
 
 
 class LastBalanceEffectiveTest(unittest.TestCase):
-    """Эффективный остаток: корректировки §9.7 [пустой баланс] учитываются."""
+    """Эффективный остаток: корректировки spec:error-corrections [пустой баланс] учитываются."""
 
     def test_corrections_shift_balance(self):
         rows = [

@@ -1,4 +1,4 @@
-"""Тесты Фазы А0 для src/dates.py: сценарий §17-1, правила R-DEF-01…04."""
+"""Тесты Фазы А0 для src/dates.py: сценарий spec:scn-snapshot-start-day-after-balance, правила R-DEF-01…04."""
 
 import sys
 import unittest
@@ -18,7 +18,7 @@ def journal_row(rid, day, balance=""):
 
 
 class SyntheticJournalDatesTest(unittest.TestCase):
-    """§17-1 и R-DEF-01…04 на крошечных журналах, построенных прямо в коде."""
+    """spec:scn-snapshot-start-day-after-balance и R-DEF-01…04 на крошечных журналах, построенных прямо в коде."""
 
     def test_latest_balance_picks_last_date(self):
         """R-DEF-01: последняя строка с балансом - самая поздняя по дате."""
@@ -93,7 +93,7 @@ class FixtureDatesTest(unittest.TestCase):
 
 
 class SnapshotStalenessTest(unittest.TestCase):
-    """D-022 (свежесть среза) - сколько дней не подтверждено [§5.5]."""
+    """D-022 (свежесть среза) - сколько дней не подтверждено [spec:slice-freshness]."""
 
     def test_fresh_yesterday(self):
         """Срез вчерашний - прогноз с сегодня: свежо."""

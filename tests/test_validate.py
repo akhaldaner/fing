@@ -1,4 +1,4 @@
-"""Тесты Фазы А.4 для src/validate.py: исправления §9.7 [§17-20, §17-36]."""
+"""Тесты Фазы А.4 для src/validate.py: исправления spec:error-corrections [spec:scn-correction-reverse-new-net-and-ref, spec:scn-reclass-cat-a-to-b-zero-amount-balance]."""
 
 import sys
 import unittest
@@ -36,11 +36,11 @@ def jrow(
 
 
 class ReclassRulesTest(unittest.TestCase):
-    """§17-36: RECLASS CAT_A→CAT_B - EffCategory = COMP_B, Amount = 0,
-    Balance не меняется. Формат строки по §9.7."""
+    """spec:scn-reclass-cat-a-to-b-zero-amount-balance: RECLASS CAT_A→CAT_B - EffCategory = COMP_B, Amount = 0,
+    Balance не меняется. Формат строки по spec:error-corrections."""
 
     def test_valid_reclass_passes(self):
-        """Канонический RECLASS [пример §9.7]: пустой Sign, Amount 0.00,
+        """Канонический RECLASS [пример spec:error-corrections]: пустой Sign, Amount 0.00,
         пустой Balance, EffCategory и Ref на месте - без ошибок."""
         rows = [
             jrow("SYN-001"),
@@ -57,7 +57,7 @@ class ReclassRulesTest(unittest.TestCase):
         self.assertEqual(validate.correction_errors(rows, ids), [])
 
     def test_reclass_sign_must_be_empty(self):
-        """Sign у RECLASS заполнен - ошибка [пример §9.7: пустой]."""
+        """Sign у RECLASS заполнен - ошибка [пример spec:error-corrections: пустой]."""
         rows = [
             jrow("SYN-001"),
             jrow(
@@ -73,7 +73,7 @@ class ReclassRulesTest(unittest.TestCase):
         self.assertTrue(any("Sign" in p for p in problems))
 
     def test_reclass_amount_must_be_zero(self):
-        """§17-36: Amount у RECLASS должен быть 0.00."""
+        """spec:scn-reclass-cat-a-to-b-zero-amount-balance: Amount у RECLASS должен быть 0.00."""
         rows = [
             jrow("SYN-001"),
             jrow(
@@ -89,7 +89,7 @@ class ReclassRulesTest(unittest.TestCase):
         self.assertTrue(any("Amount" in p for p in problems))
 
     def test_reclass_requires_eff_category(self):
-        """§9.7: RECLASS обязан заполнять EffCategory новым значением."""
+        """spec:error-corrections: RECLASS обязан заполнять EffCategory новым значением."""
         rows = [
             jrow("SYN-001"),
             jrow(
@@ -110,10 +110,10 @@ class ReclassRulesTest(unittest.TestCase):
 
 
 class CorrectionRefTest(unittest.TestCase):
-    """§17-20 и R-JOURNAL-03: корректировка по ID - Ref указан и существует."""
+    """spec:scn-correction-reverse-new-net-and-ref и R-JOURNAL-03: корректировка по ID - Ref указан и существует."""
 
     def test_reverse_new_pair_passes(self):
-        """§17-20: reverse+new со ссылками на исходную - без ошибок."""
+        """spec:scn-correction-reverse-new-net-and-ref: reverse+new со ссылками на исходную - без ошибок."""
         rows = [
             jrow("SYN-001"),
             jrow("SYN-C1", sign="+", amount="100.00", ref="SYN-001"),
@@ -130,7 +130,7 @@ class CorrectionRefTest(unittest.TestCase):
 
     def test_correction_must_not_fix_balance(self):
         """Корректировка с непустым Balance - ошибка: исправления не
-        фиксируют остаток, цепочка закрывается CONF [§9.7, D-021 (цепочке корректировок)]."""
+        фиксируют остаток, цепочка закрывается CONF [spec:error-corrections, D-021 (цепочке корректировок)]."""
         rows = [
             jrow("SYN-001"),
             jrow("SYN-C1", sign="+", amount="100.00", ref="SYN-001", balance="9900.00"),
@@ -241,7 +241,7 @@ class OverdueCalendarTest(unittest.TestCase):
 
 
 class LifecycleAllowedTest(unittest.TestCase):
-    """§17-40: Lifecycle=UNKNOWN - валидация календаря падает [VAL-CAL-01]."""
+    """spec:scn-calendar-unknown-lifecycle-validation-fails: Lifecycle=UNKNOWN - валидация календаря падает [VAL-CAL-01]."""
 
     def test_unknown_lifecycle_is_error(self):
         validate.ERRORS.clear()

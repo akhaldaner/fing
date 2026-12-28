@@ -78,7 +78,7 @@ class ResolveLifecycleTest(unittest.TestCase):
 
 
 class ResolveFlagTest(unittest.TestCase):
-    """Внутридневной порядок -> колонка Flag [§10.3]."""
+    """Внутридневной порядок -> колонка Flag [spec:intraday-order]."""
 
     def test_empty_is_default(self):
         self.assertEqual(plan.resolve_flag(""), "")
@@ -359,7 +359,7 @@ class BuildFactLineTest(unittest.TestCase):
 
     def test_expense_plan_negative_amount_normalized(self):
         # Календарь хранит расход со знаком минус; журнал - сумма всегда
-        # положительная + Sign (§9.1, D-002 (Decimal из строк)): иначе баланс РАСТЕТ на платеже.
+        # положительная + Sign (spec:journal-columns, D-002 (Decimal из строк)): иначе баланс РАСТЕТ на платеже.
         cells = ["2027-02-05", "интернет", "-975.00", "ESSENT", "CONFIRMED", "", "", ""]
         line = plan.build_fact_line(
             cells, date(2027, 2, 1), "A-20270201-09", "10000.00"

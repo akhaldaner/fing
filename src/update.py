@@ -1,5 +1,5 @@
 """Команда 'обнови': bank true-up - сверка остатков долгов с банком
-(§8.3–8.4, D-043 (ритуал обнови)).
+(spec:debt-true-up–8.4, D-043 (ритуал обнови)).
 
 Диалог собирает банковский снимок; вся математика - в чистых функциях
 debt.py (D-043 (ритуал обнови): диалог без математики и без знания формата таблиц).
@@ -269,8 +269,8 @@ def _run_update(root):
                 ("### 4.4", "DebtPreviousBalanceDate", snap),
             ],
         )
-        # первый снимок тоже подтверждает остатки по кредитам (§8.3):
-        # без §4.5 досрочка осталась бы разрешена без per-loan payoff
+        # первый снимок тоже подтверждает остатки по кредитам (spec:debt-true-up):
+        # без user_data.md MODEL 4.5 досрочка осталась бы разрешена без per-loan payoff
         lines2 = debt.payoff_confirmations_edit(lines2, snap)
         return _publish(root, src, lines2)
 
@@ -281,7 +281,7 @@ def _run_update(root):
     prev_total = debt.active_credit_sum(lines)
     # Базис выводим из окна, не из архива: платеж окна моложе прежнего
     # снимка → его нет в остатке → вычитаем (BEFORE_PAYMENT). Хранимое
-    # значение в §4.4 описывает прошлый цикл, на расчет не влияет (D-044 (базис из окна)).
+    # значение в user_data.md MODEL 4.4 описывает прошлый цикл, на расчет не влияет (D-044 (базис из окна)).
     basis = "BEFORE_PAYMENT" if window.count > 0 else "AFTER_PAYMENT"
     interest = _ask_interest(
         prev_total, basis, window.total, new_total, estimate, prev_as_of, snap
@@ -379,7 +379,7 @@ def _run_update(root):
                     print(messages.PRIORITY_DECLINED)
                     break
                 print(messages.PRIORITY_CONFIRM_BAD)
-        # per-loan payoff подтвержден сверкой (§8.3): §4.5 по актуальным кредитам
+        # per-loan payoff подтвержден сверкой (spec:debt-true-up): user_data.md MODEL 4.5 по актуальным кредитам
         lines2 = debt.payoff_confirmations_edit(lines2, snap)
         print(
             messages.UPDATE_FRESH.format(

@@ -19,7 +19,7 @@ DAY_MIN = "минимум дня"
 WORST_DATE = "Худший день"
 CLOSING_BALANCE = "Остаток на конец горизонта"
 
-# --- Самопроверка §10.7 ---
+# --- Самопроверка spec:forecast-self-check ---
 RESIDUAL_CLOSING = "Арифметический остаток [закрытие]"
 RESIDUAL_WORST = "Арифметический остаток [худший день]"
 SELF_CHECK = "Самопроверка"
@@ -32,7 +32,7 @@ CONFIDENCE_BUFFER = "Буфер доверия"
 ACTIVE_PREPAID = "Активные prepaid-позиции"
 TOTAL_LIVING_NEED = "Суммарная живая потребность за горизонт"
 
-# --- Остаток по норме (§14.2) ---
+# --- Остаток по норме (spec:dashboard-full) ---
 REMAINING_NORM_TITLE = "Остаток по норме до конца месяца"
 CONSUMED = "потреблено"
 REMAINING = "осталось"
@@ -40,7 +40,7 @@ REMAINING_TOTAL = "Итого по норме"
 DAILY_EQUIVALENT = "в день до конца месяца"
 OVERDRAFT_DAYS = "Дней в минусе"
 
-# --- Аварийный режим (§11) ---
+# --- Аварийный режим (spec:emergency-mode) ---
 EMERGENCY = "Аварийный режим"
 EMERGENCY_ACTIVE = "активен"
 EMERGENCY_INACTIVE = "не активен"
@@ -57,13 +57,13 @@ SEG_BASELINE = "базовая норма сегмента"
 SEG_BASIS = "основание резерва"
 SEG_STATUS = "статус"
 SEG_CASH_AFTER = "остаток после сегмента"
-SIM_TITLE = "Проверка solvency [§11.3.1]"
+SIM_TITLE = "Проверка solvency"  # spec:emergency-solvency
 SIM_MIN_SCHED = "мин. cash_after_scheduled"
 SIM_MIN_DAY = "мин. day_min"
 SIM_PASSED = "пройдена"
 SIM_FAILED = "НЕ пройдена"
 
-# --- Дашборд (§14) ---
+# --- Дашборд (spec:interface-output) ---
 STATUS_DATA = "Статус данных"
 CONFIG_MASTER = "Config status: CANONICAL_MASTER"
 FREE_MONEY = "Свободные деньги"
@@ -150,7 +150,7 @@ MONTHS_ACC = (
     "декабрь",
 )
 
-# --- Полный доклад (§14.2) ---
+# --- Полный доклад (spec:dashboard-full) ---
 SECTION_MONEY = "Деньги"
 SECTION_LIVING = "Расходы на жизнь"
 SECTION_PILLOW = "Подушка безопасности"
@@ -362,7 +362,7 @@ AMOUNT_INCOME_PROMPT = "Сумма дохода: "
 CASHBACK_PROMPT = "Показания бонусного счета: "
 CASHBACK_NEGATIVE = "Снимок не может быть отрицательным"
 
-# --- Команды исправлений §9.7 (А.4.3) ---
+# --- Команды исправлений spec:error-corrections (А.4.3) ---
 CORRECT_ID_PROMPT = "ID исходной строки [A-ГГГГММДД-NN]: "
 CORRECT_NOT_FOUND = "Строка {rid} не найдена в журнале - исправление отменено"
 CORRECT_IS_CORRECTION = (
@@ -371,7 +371,7 @@ CORRECT_IS_CORRECTION = (
 CORRECT_BAD_TYPE = "Тип {typ} не исправляется [у INFO нет суммы операции]"
 CORRECT_AMOUNT_PROMPT = "Правильная сумма: "
 CORRECT_SAME_AMOUNT = "Сумма совпадает с исходной - исправление не нужно"
-# §9.7, D-039 (журнал не удаляется): исправление - пара reverse+new
+# spec:error-corrections, D-039 (журнал не удаляется): исправление - пара reverse+new
 CORRECT_ADDED = "Исправление записано [reverse+new]:"
 FIX_TARGET_PROMPT = "Что исправляем? [З - запись операции / О - остаток на счете]: "
 FIX_TARGET_BAD = "Не распознано - введите З - запись операции или О - остаток на счете"
@@ -402,7 +402,7 @@ RECLASS_BAD_TYPE = "Тип {typ} не переклассифицируется [
 RECLASS_EFF_PROMPT = "Новая категория [Еда/Хозяйство/Здоровье/Уход]: "
 RECLASS_EFF_UNKNOWN = "Неизвестная категория: {raw} - введите одну из: {options}"
 RECLASS_SAME_EFF = "Категория совпадает с исходной - RECLASS не нужен"
-# §9.7: переклассификация - запись RECLASS
+# spec:error-corrections: переклассификация - запись RECLASS
 RECLASS_ADDED = "Переклассификация записана [RECLASS]:"
 PERIOD_PROMPT = "Период потребления [например 21д - дни, 12м - месяцы]: "
 PERIOD_DAYS_PROMPT = "Срок в днях или дата окончания [Н - не определен]: "
@@ -438,7 +438,7 @@ STOCK_START_PROMPT = "Дата начала [Enter - сегодня]: "
 RARE_START_PROMPT = "Месяц начала [Enter - текущий]: "
 START_INVALID = "Некорректная дата: {raw}"
 RARE_START_FULL_DATE = "Покрытие считается по месяцам. Принят месяц: {month}."
-# §10.4.1, D-066 (RARE-service в L_fact): у сервисной категории запаса нет
+# spec:consumable-service, D-066 (RARE-service в L_fact): у сервисной категории запаса нет
 SERVICE_NO_PREPAID = (
     "Категория сервисная: запись сохранена, " "но prepaid-рисунок не создастся."
 )
@@ -595,7 +595,7 @@ VAL_ERR_DOUBLE_ACCOUNTING = (
     "открыт - деньги учлись бы дважды. Закройте план командой 'исполнено'."
 )
 
-# --- Пояснение статуса 'ориентировочно' (Б.3.1, §5.4, R-DEF-08) ---
+# --- Пояснение статуса 'ориентировочно' (Б.3.1, spec:plan-lifecycles, R-DEF-08) ---
 TENTATIVE_NOTE = (
     "Внимание: запись 'ориентировочно' [TENTATIVE] носит справочный характер - "
     "она не участвует в расчете прогноза и деньги под нее не бронируются."
@@ -626,13 +626,13 @@ CORRECT_PERIOD_PROMPT = (
 CORRECT_PERIOD_BAD_STOCK = (
     "Период исправляется только у STOCK в формате Nd; у этой строки: '{raw}'"
 )
-# §9.7, D-039 (журнал не удаляется): корректировка - только на исходную операцию
+# spec:error-corrections, D-039 (журнал не удаляется): корректировка - только на исходную операцию
 CORRECT_ALREADY_FIXED = (
     "На строку {rid} уже есть корректировка - повторная правка запрещена: "
     "исправляются только исходные операции"
 )
 CORRECT_PERIOD_SAME = "Новый период совпадает с текущим - исправление не нужно"
-# D-021 (правка периода STOCK), §9.7: период правится парой reverse+new
+# D-021 (правка периода STOCK), spec:error-corrections: период правится парой reverse+new
 CORRECT_PERIOD_ADDED = "Исправление периода записано [reverse+new]:"
 
 
@@ -820,7 +820,7 @@ EMERGENCY_ZERO_BUDGET = (
     "Минус закроет доход {income}."
 )
 
-# --- Доклад §14.2, человеческий слой (Б.9) ---
+# --- Доклад spec:dashboard-full, человеческий слой (Б.9) ---
 REPORT_TITLE = "Доклад на {date}"
 SECTION_LIVING_NOW = "Бюджет в этом месяце"
 LIVING_PER_DAY = "[≈ {amount} ₽ в день до конца месяца]"
@@ -957,12 +957,12 @@ DIAG_WINDOW = "Окно прогноза"
 DIAG_COUNT = "Количество"
 DIAG_IDS = "ID"
 DIAG_NONE = "нет"
-DIAG_BLOCK_UNRESOLVED = "1. Компонент не определен [§6.1.1]"
-DIAG_BLOCK_BAD_PERIOD = "2. Period не парсится [§5.2]"
+DIAG_BLOCK_UNRESOLVED = "1. Компонент не определен"  # spec:l-norm-alias
+DIAG_BLOCK_BAD_PERIOD = "2. Period не парсится"  # spec:stock-period-rules
 DIAG_BAD_PERIOD_LINE = "  ID {id}: Period='{period}'"
-DIAG_BLOCK_UNIT_MISMATCH = "3. Единица периода не соответствует типу [§6.2]"
+DIAG_BLOCK_UNIT_MISMATCH = "3. Единица периода не соответствует типу"  # spec:l-fact-month
 DIAG_UNIT_MISMATCH_LINE = "  ID {id}: {type} с Period='{period}'"
-DIAG_BLOCK_SERVICE_COMMENT = "4. RARE-service только по слову в комментарии [§10.4.1]"
+DIAG_BLOCK_SERVICE_COMMENT = "4. RARE-service только по слову в комментарии"  # spec:consumable-service
 # D-021 (цепочке корректировок)
 DIAG_BLOCK_CHAINS = "5. Цепочки корректировок"
 DIAG_CHAIN_LINE = "  {ref}: отмена [{cancel}], новая [{new}]"
@@ -982,7 +982,7 @@ DIAG_BLOCK_EVENTS = "8. Активных событий календаря [fore
 # с ValueError
 DIAG_NO_ACTIVE_EVENTS = "  Количество: 0 - h_forecast = конец месяца начала прогноза: боевой прогноз ушел бы в ValueError"
 
-# Страж полноты месяца (§6.6, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту))
+# Страж полноты месяца (spec:lnorm-full-month, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту))
 GUARD_MONTH_NOT_ENDED = "Месяц {ym} не закрыт: конец месяца позже даты среза [{as_of}]."
 GUARD_LAST_DAY_UNCONFIRMED = (
     "Месяц {ym} не закрыт: последний день месяца [{last_day}] не подтвержден. "

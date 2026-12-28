@@ -13,7 +13,7 @@ import prepay
 
 
 class CheckPrepayTest(unittest.TestCase):
-    """§12.3: сумма в пределах максимума - без предупреждения;
+    """spec:prepay-plan: сумма в пределах максимума - без предупреждения;
     превышение - предупреждение с переспросом [D-048 (переспрос "записать?")]."""
 
     def test_below_max_ok(self):
@@ -27,7 +27,7 @@ class CheckPrepayTest(unittest.TestCase):
 
 
 class BuildPrepayLineTest(unittest.TestCase):
-    """Строка досрочки - тот же формат §9.1, что у платежа через 'исполнено'."""
+    """Строка досрочки - тот же формат spec:journal-columns, что у платежа через 'исполнено'."""
 
     def test_line_format(self):
         line = prepay.build_prepay_line(

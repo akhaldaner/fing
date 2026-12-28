@@ -1,5 +1,5 @@
 """Подключение горизонта: крышка NextIncomeDate [R-DEF-07], гейт HG-04
-[§12.1, приоритет 4], отказ досрочки при неполном календаре [§10.2].
+[spec:hard-gates, приоритет 4], отказ досрочки при неполном календаре [spec:forecast-horizon].
 Синтетика: модель-минимум и календарь из одного события; живые data/
 не трогаются [D-014 (песочница)].
 """
@@ -90,7 +90,7 @@ class NextIncomeDateTest(unittest.TestCase):
 
 
 class GatePriorityTest(unittest.TestCase):
-    """§12.1: приоритет гейтов HG-01, HG-02, HG-03, HG-04, HG-05."""
+    """spec:hard-gates: приоритет гейтов HG-01, HG-02, HG-03, HG-04, HG-05."""
 
     CLEAN = {"debt_freshness": "FRESH", "balance_scope": "ALL"}
     HIGH = [{"ID": "D-001", "Severity": "HIGH", "Status": "OPEN"}]

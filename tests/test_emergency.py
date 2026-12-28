@@ -1,4 +1,4 @@
-"""Тесты Фазы А0 для src/emergency.py: сценарии §17-13, 15, 75 + инварианты §11."""
+"""Тесты Фазы А0 для src/emergency.py: сценарии spec:scn-negative-pillow-worst-emergency-limit, 15, 75 + инварианты spec:emergency-mode."""
 
 import sys
 import unittest
@@ -65,10 +65,10 @@ def make_records(
 
 
 class EmergencyActiveTest(unittest.TestCase):
-    """§17-13 и §11: триггеры активации аварийного режима."""
+    """spec:scn-negative-pillow-worst-emergency-limit и spec:emergency-mode: триггеры активации аварийного режима."""
 
     def test_negative_pillow_activates(self):
-        """Projected_Pillow_Worst < 0 → режим активен [§17-13]."""
+        """Projected_Pillow_Worst < 0 → режим активен [spec:scn-negative-pillow-worst-emergency-limit]."""
         self.assertTrue(
             emergency.emergency_active(Decimal("-1"), Decimal("10"), Decimal("10"))
         )
@@ -93,11 +93,11 @@ class EmergencyActiveTest(unittest.TestCase):
 
 
 class SegmentsTest(unittest.TestCase):
-    """§11.2 и §17-75: событийные дни - однодневные сегменты, склейка запрещена."""
+    """spec:emergency-segments и spec:scn-single-day-segment-not-glued-to-neighbor: событийные дни - однодневные сегменты, склейка запрещена."""
 
     def test_adjacent_event_days_not_glued(self):
         """События в D2 и D3 [соседние дни!] → два отдельных сегмента
-        [D2,D2] и [D3,D3], а не один [D2,D3] [§17-75]."""
+        [D2,D2] и [D3,D3], а не один [D2,D3] [spec:scn-single-day-segment-not-glued-to-neighbor]."""
         by_date = forecast.group_by_date(
             [ev(D2, "ESSENT", "-100"), ev(D3, "INCOME", "500")]
         )
@@ -114,7 +114,7 @@ class SegmentsTest(unittest.TestCase):
 
 
 class CapsTest(unittest.TestCase):
-    """§11.3/§11.4: детерминированные лимиты, структурный разрыв, SurvivalFloor."""
+    """spec:emergency-phase-limits, spec:survival-floor: детерминированные лимиты, структурный разрыв, SurvivalFloor."""
 
     def test_cap_is_budget_per_day(self):
         """Бюджет 100 ₽ на 3 дня, потребность 50 ₽/день → cap = 100/3
@@ -128,7 +128,7 @@ class CapsTest(unittest.TestCase):
         self.assertEqual(rec["reserve_basis"], "NET")
 
     def test_structural_gap_zero_cap(self):
-        """§17-15: min_cash_required [150] > AvailableCash [100] → budget < 0:
+        """spec:scn-segment-negative-budget-structural-gap: min_cash_required [150] > AvailableCash [100] → budget < 0:
         лимит 0, траты 0, статус STRUCTURAL_GAP."""
         records = make_records(min_cash_required="150")
         rec = records[0]
@@ -139,13 +139,13 @@ class CapsTest(unittest.TestCase):
         self.assertEqual(rec["status"], "STRUCTURAL_GAP")
 
     def test_survival_floor_breach(self):
-        """§11.4: cap 33.33 < SURVIVAL_FLOOR 40 → статус SURVIVAL_FLOOR_BREACH."""
+        """spec:survival-floor: cap 33.33 < SURVIVAL_FLOOR 40 → статус SURVIVAL_FLOOR_BREACH."""
         records = make_records(survival_floor=Decimal("40"))
         self.assertEqual(records[0]["status"], "SURVIVAL_FLOOR_BREACH")
 
 
 class SolvencyTest(unittest.TestCase):
-    """§11.3.1: траты min[потребность, cap] не уводят кассу в минус."""
+    """spec:emergency-solvency: траты min[потребность, cap] не уводят кассу в минус."""
 
     def test_solvency_passes(self):
         """3 дня по cap 100/3 из 100 ₽ → к концу ~0, но не ниже: passed."""

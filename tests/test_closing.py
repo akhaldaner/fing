@@ -122,7 +122,7 @@ class CloseMonthCommandTest(unittest.TestCase):
         self.assertIn("2026-11", records[0]["Decision"])
 
     def test_missing_decisions_section_keeps_delta(self):
-        """Файл без §4.3 легален [R-DATA-02]: дельта обязана быть записана."""
+        """Файл без user_data.md MODEL 4.3 легален [R-DATA-02]: дельта обязана быть записана."""
         code, out, _unchanged = self._run(source(decisions=False))
         self.assertEqual(code, 0)
         self.assertIn("Создан раздел", out)

@@ -1,5 +1,5 @@
 """Горизонт прогноза: R-DEF-12 [H_required], R-DEF-13 [H_forecast],
-§10.2 [[incomplete-calendar]]. Пустой календарь и потолок три полных
+spec:forecast-horizon [[incomplete-calendar]]. Пустой календарь и потолок три полных
 месяца - нормативные дефолты [D-069 (горизонт при отсутствии событий)].
 Синтетика: событию нужен только минимум - дата и тип.
 """
@@ -68,7 +68,7 @@ class ThreeMonthBoundaryTest(unittest.TestCase):
 
 
 class IncompleteCalendarTest(unittest.TestCase):
-    """§10.2: горизонт короче обязательного - [incomplete-calendar]."""
+    """spec:forecast-horizon: горизонт короче обязательного - [incomplete-calendar]."""
 
     def test_truncated_calendar_flagged(self):
         got = dates.horizon(START, [ev(date(2026, 12, 5))])

@@ -94,7 +94,7 @@ MODEL_REQUIRED_KEYS = [
 ERRORS: list[str] = []
 WARNINGS: list[str] = []
 
-# §6.4: метка оценочной записи (D-065 (provisional входит в L_fact)). Тег, не логика - дублирование
+# spec:provisional-periods: метка оценочной записи (D-065 (provisional входит в L_fact)). Тег, не логика - дублирование
 # с consumption намеренное: валидатор и расчет - независимые стражи.
 PROVISIONAL_TAG = "[provisional-period]"
 INFO: list[str] = []
@@ -259,7 +259,7 @@ def validate_model(model: dict) -> None:
 
 
 def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
-    """Проверки исправлений §9.7 (чистая функция, §17-20/21/36).
+    """Проверки исправлений spec:error-corrections (чистая функция, spec:scn-correction-reverse-new-net-and-ref, spec:scn-reclass-by-id-keeps-bank-moves-category, spec:scn-reclass-cat-a-to-b-zero-amount-balance).
 
     R-JOURNAL-03: Ref обязателен при отмене ошибки или RECLASS и должен
     указывать на существующую строку журнала. RECLASS: Sign пустой,
@@ -286,20 +286,20 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
         if typ == "RECLASS":
             if sign:
                 problems.append(
-                    f"JOURNAL {rid}: RECLASS - Sign должен быть пустым (§9.7)"
+                    f"JOURNAL {rid}: RECLASS - Sign должен быть пустым"  # spec:reclass-rules
                 )
             if amount is not None and amount != 0:
                 problems.append(
-                    f"JOURNAL {rid}: RECLASS - Amount должен быть 0.00 (§17-36)"
+                    f"JOURNAL {rid}: RECLASS - Amount должен быть 0.00"  # spec:scn-reclass-cat-a-to-b-zero-amount-balance
                 )
             if balance_raw:
                 problems.append(
                     f"JOURNAL {rid}: RECLASS - Balance должен быть пустым "
-                    f"(RECLASS не меняет остаток, §17-36)"
+                    f"(RECLASS не меняет остаток)"  # spec:scn-reclass-cat-a-to-b-zero-amount-balance
                 )
             if not eff:
                 problems.append(
-                    f"JOURNAL {rid}: RECLASS - обязателен EffCategory (§9.7)"
+                    f"JOURNAL {rid}: RECLASS - обязателен EffCategory"  # spec:reclass-rules
                 )
             if not ref:
                 problems.append(
@@ -329,7 +329,7 @@ def correction_errors(rows: list[dict[str, str]], ids: set[str]) -> list[str]:
             elif balance_raw:
                 problems.append(
                     f"JOURNAL {rid}: корректировка по Ref не должна "
-                    f"фиксировать Balance - пустой (§9.7, D-019 (всегда с пустым Balance))"
+                    f"фиксировать Balance - пустой (D-019 (всегда с пустым Balance))"  # spec:correction-ref-rules
                 )
 
     # Денежный Ref: цель выше в журнале того же типа, полное сторно или замена,
@@ -414,7 +414,7 @@ def calendar_fact_conflicts(
     calendar_rows: list[dict[str, str]], journal_rows: list[dict[str, str]]
 ) -> list[str]:
     """VAL-CAL-04 / INV-CAL-03: факт в JOURNAL исполнил событие, которое
-    в CALENDAR все еще PLANNED/CONFIRMED - конфликт (двойной учет, §9.4).
+    в CALENDAR все еще PLANNED/CONFIRMED - конфликт (двойной учет, spec:calendar-plans).
 
     Совпадение - по дате, типу и сумме (по модулю): план '10.01 оплатить
     500 ONEOFF' исполнен фактом '10.01 −500 ONEOFF'. Возвращает список
@@ -535,7 +535,7 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
         else:
             ids.add(rid)
 
-    # 2. Исправления §9.7 (R-JOURNAL-03): RECLASS и корректировки по Ref
+    # 2. Исправления spec:error-corrections (R-JOURNAL-03): RECLASS и корректировки по Ref
     for problem in correction_errors(rows, ids):
         error(problem)
 
@@ -638,7 +638,7 @@ def validate_journal(rows: list[dict[str, str]], model: dict) -> set[str]:
 
         if typ in {"STOCK", "RARE"}:
             if not period:
-                # §6.4 / D-065 (provisional default period): у оценочной записи пустой период законен -
+                # spec:provisional-periods / D-065 (provisional default period): у оценочной записи пустой период законен -
                 # работает дефолт. Без метки - по-прежнему находка.
                 if PROVISIONAL_TAG not in (row.get("comment") or "").lower():
                     error(f"{context}: для type={typ} обязателен period")
@@ -954,7 +954,7 @@ def validate_credits(rows: list[dict[str, str]], model: dict) -> None:
     tolerance = Decimal("0.01")
 
     # сравнение с банковской суммой - только при FRESH: досрочка законно
-    # уводит балансы в расхождение до сверки (§8.1); ошибка здесь при STALE
+    # уводит балансы в расхождение до сверки (spec:debt-freshness); ошибка здесь при STALE
     # блокировала саму команду 'обнови' (трофей боя 18.11)
     if (
         str(model.get("debt_freshness") or "").upper() == "FRESH"

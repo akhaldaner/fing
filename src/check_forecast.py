@@ -1,4 +1,4 @@
-"""Проверка модуля forecast.py на реальных данных (§10.3 + §10.7)."""
+"""Проверка модуля forecast.py на реальных данных (spec:intraday-order + spec:forecast-self-check)."""
 
 import csv
 import json
@@ -58,7 +58,7 @@ TWOPLACES = Decimal("0.01")
 
 
 def money(value):
-    """Округление ТОЛЬКО для вывода: 2 знака, ROUND_HALF_UP (§6.9)."""
+    """Округление ТОЛЬКО для вывода: 2 знака, ROUND_HALF_UP (spec:money-rounding)."""
     return value.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
 
 
@@ -98,7 +98,7 @@ print(
 print(f"{messages.RESIDUAL_CLOSING}: {money(res_c)} ₽")
 print(f"{messages.RESIDUAL_WORST}: {money(res_w)} ₽")
 status = messages.PASS if passed else messages.FAIL
-print(f"{messages.SELF_CHECK} §10.7: {status}")
+print(f"{messages.SELF_CHECK}: {status}")  # spec:forecast-self-check
 
 consumed, remaining, total_left = consumption.remaining_norm(journal, model, as_of)
 days_left = consumption.days_in_month(as_of) - as_of.day

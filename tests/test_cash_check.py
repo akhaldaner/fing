@@ -1,4 +1,4 @@
-"""Сверка кассы с банком [§9.6]: полосы по MODEL, формулировки, границы."""
+"""Сверка кассы с банком [spec:cash-confirmation]: полосы по MODEL, формулировки, границы."""
 
 import contextlib
 from decimal import Decimal
@@ -50,7 +50,7 @@ class PromptContextTest(unittest.TestCase):
 
 
 class BandsTest(unittest.TestCase):
-    """Полосы §9.6; дефолты: rounding=1.00, soft=15.00, medium=50.00."""
+    """Полосы spec:cash-confirmation; дефолты: rounding=1.00, soft=15.00, medium=50.00."""
 
     def test_over_medium_is_high(self):
         record, _out = check("1000.00", "1060.00")
@@ -247,7 +247,7 @@ class SoftCounterModelKeysTest(unittest.TestCase):
 
 class OpenLayerCreationLiveTest(unittest.TestCase):
     """D-074 (создание подблоков MODEL): находка сверки кассы при
-    отсутствии §4.2 создает подблок канонически вместо молчаливой потери."""
+    отсутствии user_data.md MODEL 4.2 создает подблок канонически вместо молчаливой потери."""
 
     def test_missing_open_layer_creates_section_with_record(self):
         today = date.today()

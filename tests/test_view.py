@@ -216,7 +216,7 @@ class SortTest(unittest.TestCase):
 
 
 class JournalServiceRowsTest(unittest.TestCase):
-    """§9.6: служебные balance_confirmation не показываются в журнале,
+    """spec:cash-confirmation: служебные balance_confirmation не показываются в журнале,
     их количество - одной строкой под таблицей."""
 
     def test_balance_confirmation_hidden_and_counted(self):

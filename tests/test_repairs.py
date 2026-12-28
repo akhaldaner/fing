@@ -6,7 +6,7 @@
 - дефект 2 [починен В.0.1]: active_prepaid держал отмененные позиции и отмененные оригиналы
   [D-021 (цепочке корректировок): эффективная запись - последняя в цепочке, отмененные исключены];
 - дефект 3 [починен В.0.1]: неопознанная категория исчезала молча
-  [§6.1.1: молча распределять запрещено].
+  [spec:l-norm-alias: молча распределять запрещено].
 
 Строки - синтетика в формате journal.csv [D-014 (песочница: тесты на синтетике)]. Конвенция знаков
 entry.next_balance: "+" прибавляет, "-" вычитает; отмена - строка
@@ -163,10 +163,10 @@ class UnresolvedVisibilityTest(unittest.TestCase):
         self.assertEqual(consumption.unresolved_rows(rows, MODEL), [])
 
 
-# ==================== стражи входа (§5.2, §6.2, §10.4.1) ====================
+# ==================== стражи входа (spec:stock-period-rules, spec:l-fact-month, spec:consumable-service) ====================
 # Группа 2 ревью 23.11: валидатор пускает period без единицы и
 # единицу не по типу записи; is_rare_service решает по слову
-# 'service' в комментарии (§10.4.1 - только алиасы категорий).
+# 'service' в комментарии (spec:consumable-service - только алиасы категорий).
 # Воспроизведение до правок validate.py / consumption.py.
 
 import validate
@@ -219,7 +219,7 @@ def run_validate_journal(rows):
 
 
 class PeriodUnitMandatoryTest(unittest.TestCase):
-    """§5.2: у period обязательна единица ['d' или 'm'].
+    """spec:stock-period-rules: у period обязательна единица ['d' или 'm'].
 
     Сейчас валидатор проверяет только непустоту, а ридер
     [parse_period вернет None] молча пропускает строку - тихая
@@ -237,7 +237,7 @@ class PeriodUnitMandatoryTest(unittest.TestCase):
 
 
 class PeriodUnitMatchesTypeTest(unittest.TestCase):
-    """§6.2: ветвление по типу записи, не по букве единицы.
+    """spec:l-fact-month: ветвление по типу записи, не по букве единицы.
 
     STOCK живет в днях ['d'], RARE - в месяцах ['m']. Единица не по
     типу - невалидный ввод [NEEDS_INPUT], а не повод молча переложить
@@ -264,7 +264,7 @@ class PeriodUnitMatchesTypeTest(unittest.TestCase):
 
 
 class RareServiceAliasesOnlyTest(unittest.TestCase):
-    """§10.4.1: RARE-service опознается только алиасами
+    """spec:consumable-service: RARE-service опознается только алиасами
     категорий из MODEL; слово 'service' в комментарии не должно
     решать - иначе запись уйдет из prepaid-покрытия без оснований.
     """
@@ -283,7 +283,7 @@ class RareServiceAliasesOnlyTest(unittest.TestCase):
 
 
 class ProvisionalPeriodExemptionTest(unittest.TestCase):
-    """§6.4 / D-065 (provisional default period): у оценочной записи период может быть пустым -
+    """spec:provisional-periods / D-065 (provisional default period): у оценочной записи период может быть пустым -
     тогда работает дефолт по корзине. Пустой период БЕЗ метки
     оценочности - по-прежнему находка."""
 
@@ -357,7 +357,7 @@ import convert_user  # noqa: E402
 
 class OpenDReadersAgreeTest(unittest.TestCase):
     """В.1.2: оба ридера открытого слоя D обязаны дать одинаковый
-    список id: открытые = OPEN и IN_PROGRESS [§9.5]. Ридер, который
+    список id: открытые = OPEN и IN_PROGRESS [spec:open-problems]. Ридер, который
     выкидывает IN_PROGRESS, прячет нерешенную проблему - с экрана и
     от стража полноты."""
 

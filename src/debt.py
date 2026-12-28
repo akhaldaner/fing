@@ -1,6 +1,6 @@
 """Кредитный домен (Фаза Г): свежесть портфеля, true-up, очередь P1.
 
-Г.1: set_freshness - после DEBT-события портфель становится STALE (§8.1,
+Г.1: set_freshness - после DEBT-события портфель становится STALE (spec:debt-freshness,
 R-CREDIT-01) без ручной правки MODEL (D-005 (user_data.md правит CLI)). Чистые функции (D-008 (чистые функции)):
 на вход - данные, на выход - результат; ввода-вывода и диска нет,
 тестируются напрямую (tests/test_debt.py).
@@ -83,8 +83,8 @@ RollForwardResult = namedtuple(
 
 BASIS_AFTER_PAYMENT = "AFTER_PAYMENT"
 BASIS_BEFORE_PAYMENT = "BEFORE_PAYMENT"
-_MIN_TOLERANCE = Decimal("100")  # §8.4.1: не меньше 100 ₽
-_TOLERANCE_RATE = Decimal("0.0005")  # §8.4.1: и не меньше 0.05 % от остатка
+_MIN_TOLERANCE = Decimal("100")  # spec:debt-rollforward: не меньше 100 ₽
+_TOLERANCE_RATE = Decimal("0.0005")  # spec:debt-rollforward: и не меньше 0.05 % от остатка
 
 
 def _money(value):
@@ -101,7 +101,7 @@ def roll_forward(
     draws="0.00",
     bank="0.00",
 ):
-    """§8.4.1 DebtRollForwardFunction: вход - строки, выход - результат.
+    """spec:debt-rollforward DebtRollForwardFunction: вход - строки, выход - результат.
 
     basis говорит, прошлый снимок до или после последнего платежа:
     AFTER_PAYMENT - платеж уже сидит в остатке, не трогаем;
@@ -358,7 +358,7 @@ def update_credit(lines, no, balance=None, next_payment_date=None):
 
 
 def loan_interest_estimate(balance, rate_raw, from_day, to_day):
-    """Оценка процентов за дни от сверки долгов до внесения (§8.4.1).
+    """Оценка процентов за дни от сверки долгов до внесения (spec:debt-rollforward).
 
     Без промежуточного округления: остаток x ставка x дни / 365.
     Дата внесения раньше или равна дате сверки дает ноль процентов."""
@@ -374,7 +374,7 @@ def loan_interest_estimate(balance, rate_raw, from_day, to_day):
 
 
 def payoff_tolerance(balance):
-    """Допустимая погрешность цены закрытия по §8.4.1: max(100, 0.05% тела)."""
+    """Допустимая погрешность цены закрытия по spec:debt-rollforward: max(100, 0.05% тела)."""
     body = Decimal(str(balance))
     return max(_MIN_TOLERANCE, body * _TOLERANCE_RATE)
 
@@ -555,10 +555,10 @@ PAYOFF_SOURCE = "сверка с банком"
 
 
 def payoff_confirmations_edit(lines, snap):
-    """Переписать таблицу §4.5 подтверждениями per-loan payoff из сверки
-    (§8.3): по строке на активный кредит, остаток = подтвержденный payoff.
+    """Переписать таблицу user_data.md MODEL 4.5 подтверждениями per-loan payoff из сверки
+    (spec:debt-true-up): по строке на активный кредит, остаток = подтвержденный payoff.
     Чистая функция: новый список строк, исходник не тронут (D-008 (чистые функции)).
-    Подблока §4.5 нет - исходник возвращается без изменений, как в
+    Подблока user_data.md MODEL 4.5 нет - исходник возвращается без изменений, как в
     set_freshness: писарь не падает на файле без подблока."""
     start = next((i for i, l in enumerate(lines) if l.startswith("### 4.5")), None)
     if start is None:
@@ -618,10 +618,10 @@ def apply_payoff(lines, amount):
 
 
 def payoff_confirmed(lines):
-    """Подтвержденные банком остатки по кредитам (§4.5, R-CREDIT-03):
+    """Подтвержденные банком остатки по кредитам (user_data.md MODEL 4.5, R-CREDIT-03):
     {LoanNo: PayoffAmount} для строк со Status=CONFIRMED. Подблока или
     подтверждений нет - пустой словарь: положительная досрочка конкретного
-    кредита тогда запрещена (§12.3, LimitByBankPayoff = 0).
+    кредита тогда запрещена (spec:prepay-plan, LimitByBankPayoff = 0).
     Столбцы берутся из шапки таблицы - формат договор спеки.
     """
     header = None
@@ -659,7 +659,7 @@ def payoff_confirmed(lines):
 
 def unconfirmed_payoffs(lines, payoff_log):
     """Кредиты, которых коснулся водопад, без подтвержденного остатка
-    (§12.1 HG-06, R-CREDIT-03). payoff_log - журнал списаний apply_payoff:
+    (spec:hard-gates HG-06, R-CREDIT-03). payoff_log - журнал списаний apply_payoff:
     проверяется каждый кредит с ненулевым списанием, не только первый
     по очереди - излишек перетекает дальше. Возвращает имена в порядке
     очереди; пусто - все подтверждены.

@@ -1,14 +1,14 @@
-"""Ежедневная таблица прогноза ликвидности по §10.3 спецификации FING_CORE.
+"""Ежедневная таблица прогноза ликвидности по spec:intraday-order спецификации FING_CORE.
 
 Шаг 3 - упрощенная модель: только события календаря
 INCOME / ESSENT / DEBT / ONEOFF. living_need = 0 (подключим на шаге 4).
-Деньги - только Decimal (§6.9), округление - только на выводе.
+Деньги - только Decimal (spec:money-rounding), округление - только на выводе.
 """
 
 from datetime import date, timedelta
 from decimal import Decimal
 
-# События с этими Lifecycle участвуют в официальном прогнозе (§10.7)
+# События с этими Lifecycle участвуют в официальном прогнозе (spec:forecast-self-check)
 ACTIVE_LIFECYCLES = {"CONFIRMED", "PLANNED"}
 
 # Типы календаря, влияющие на денежный поток
@@ -36,17 +36,17 @@ def group_by_date(events):
 
 
 def is_early_income(row):
-    """Доход с income_timing=EARLY_CONFIRMED идет ДО обязательств (§10.3)."""
+    """Доход с income_timing=EARLY_CONFIRMED идет ДО обязательств (spec:intraday-order)."""
     return "income_timing=EARLY_CONFIRMED" in row.get("flag", "")
 
 
 def is_deferred(row):
-    """Обязательство с pay_after_income=true идет ПОСЛЕ доходов (§10.3)."""
+    """Обязательство с pay_after_income=true идет ПОСЛЕ доходов (spec:intraday-order)."""
     return "pay_after_income=true" in row.get("flag", "")
 
 
 def split_day(events):
-    """Разложить события одного дня на 4 корзины по §10.3.
+    """Разложить события одного дня на 4 корзины по spec:intraday-order.
 
     Расходы в календаре хранятся со знаком плюс - приводим к минусу,
     доходы складываем как есть.
@@ -75,7 +75,7 @@ def split_day(events):
 def build_worksheet(
     start_day, h_forecast, by_date, opening_balance, living_need_fn=None
 ):
-    """Построить daily worksheet: одна строка-словарь на каждый день (§10.3.1).
+    """Построить daily worksheet: одна строка-словарь на каждый день (spec:forecast-worksheet).
 
     living_need_fn - функция day -> Decimal (живая потребность дня).
     None - упрощенная модель без потребления (шаг 3).
@@ -89,9 +89,9 @@ def build_worksheet(
         if living_need_fn is None:
             living_need = Decimal("0")  # упрощенная модель (шаг 3)
         else:
-            living_need = living_need_fn(day)  # §10.5
+            living_need = living_need_fn(day)  # spec:daily-living-need
 
-        # Intra-day порядок §10.3 - строго по шагам
+        # Intra-day порядок spec:intraday-order - строго по шагам
         cash_open = cash
         cash_after_early_income = cash_open + early
         cash_after_scheduled = cash_after_early_income + scheduled
@@ -131,7 +131,7 @@ def worst_date(rows):
 
 
 def arithmetic_check(rows, reported_balance, tolerance):
-    """Самопроверка §10.7: residual_closing и residual_worst.
+    """Самопроверка spec:forecast-self-check: residual_closing и residual_worst.
 
     Возвращает (residual_closing, residual_worst, passed).
     """

@@ -1,7 +1,7 @@
-"""Аварийный режим по §11 спецификации FING_CORE.
+"""Аварийный режим по spec:emergency-mode спецификации FING_CORE.
 
-Сегменты и обязательные границы (§11.2), детерминированные фазовые лимиты
-(§11.3), solvency simulation (§11.3.1), SurvivalFloor (§11.4).
+Сегменты и обязательные границы (spec:emergency-segments), детерминированные фазовые лимиты
+(spec:emergency-phase-limits), solvency simulation (spec:emergency-solvency), SurvivalFloor (spec:survival-floor).
 
 Допущения (зафиксированы в ЖУРНАЛЕ): CommittedCash = 0 → AvailableCash =
 ReportedBalance; Current_Floor - минимум траектории без living_need до
@@ -31,7 +31,7 @@ def days_range(start, end):
 
 
 def emergency_active(projected_pillow_worst, min_cash_after_scheduled, current_floor):
-    """§11: режим активен, если верно хотя бы одно из трех условий."""
+    """spec:emergency-mode: режим активен, если верно хотя бы одно из трех условий."""
     return (
         projected_pillow_worst < 0 or current_floor < 0 or min_cash_after_scheduled < 0
     )
@@ -52,7 +52,7 @@ def next_income_date(by_date, start_day, h_forecast):
 
 def current_floor(by_date, start_day, income_date, available):
     """R-DEF-10 (упрощение по ЖУРНАЛУ): минимум траектории без living_need
-    от start_day до ближайшего дохода включительно, с учетом флагов §10.3."""
+    от start_day до ближайшего дохода включительно, с учетом флагов spec:intraday-order."""
     cash = Decimal(available)
     floor = None
     for day in days_range(start_day, income_date):
@@ -69,7 +69,7 @@ def current_floor(by_date, start_day, income_date, available):
 
 
 def emergency_boundary_set(by_date, start_day, h_emergency):
-    """§11.2: даты с официальными событиями внутри [start_day, h_emergency]."""
+    """spec:emergency-segments: даты с официальными событиями внутри [start_day, h_emergency]."""
     return [
         day
         for day in days_range(start_day, h_emergency)
@@ -78,7 +78,7 @@ def emergency_boundary_set(by_date, start_day, h_emergency):
 
 
 def emergency_segments(by_date, start_day, h_emergency):
-    """§11.2: каждая дата границы - однодневный сегмент [d,d]; склейка запрещена."""
+    """spec:emergency-segments: каждая дата границы - однодневный сегмент [d,d]; склейка запрещена."""
     segments = []
     cursor = start_day
     for d in emergency_boundary_set(by_date, start_day, h_emergency):
@@ -92,7 +92,7 @@ def emergency_segments(by_date, start_day, h_emergency):
 
 
 def _future_required(by_date, after_day, h_emergency):
-    """§11.3: резерв под будущие обязательства - net и timing, строго до H_emergency."""
+    """spec:emergency-phase-limits: резерв под будущие обязательства - net и timing, строго до H_emergency."""
     future_incomes = Decimal("0")
     future_outflows = Decimal("0")
     timing_future_required = Decimal("0")
@@ -130,10 +130,10 @@ def emergency_caps(
     survival_floor,
     tolerance,
 ):
-    """§11.3: детерминированные фазовые лимиты по каноническим сегментам.
+    """spec:emergency-phase-limits: детерминированные фазовые лимиты по каноническим сегментам.
 
     need_fn(day) -> Decimal - живая потребность дня (из consumption).
-    Возвращает список объектов сегментов (EmergencySegmentObject, §11.6).
+    Возвращает список объектов сегментов (EmergencySegmentObject, spec:emergency-segment-object).
     """
     records = []
     cash = Decimal(available)
@@ -197,7 +197,7 @@ def emergency_caps(
 
 
 def solvency_simulation(by_date, start_day, h_emergency, records, need_fn, tolerance):
-    """§11.3.1: внутренняя проверка - траты min(living_need, cap) не уводят в минус.
+    """spec:emergency-solvency: внутренняя проверка - траты min(living_need, cap) не уводят в минус.
 
     Публикуем caps нельзя, если min_cash_after_scheduled или min_day_min
     ниже -tolerance: остаток Decimal от деления (до 10^-25) - не деньги,

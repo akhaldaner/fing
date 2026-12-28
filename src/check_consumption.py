@@ -1,4 +1,4 @@
-"""Проверка модуля consumption.py на реальных данных (§6, §10.4, §10.5)."""
+"""Проверка модуля consumption.py на реальных данных (spec:consumption-norm, spec:prepaid-inventory, spec:daily-living-need)."""
 
 import csv
 import json
@@ -60,7 +60,7 @@ TWOPLACES = Decimal("0.01")
 
 
 def money(value):
-    """Округление ТОЛЬКО для вывода: 2 знака, ROUND_HALF_UP (§6.9)."""
+    """Округление ТОЛЬКО для вывода: 2 знака, ROUND_HALF_UP (spec:money-rounding)."""
     return value.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
 
 

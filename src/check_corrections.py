@@ -5,10 +5,10 @@
 и событий не печатаются.
 
 Блоки:
-1. REG/STOCK/RARE с неопределенным компонентом (§6.1.1).
-2. STOCK/RARE с непарсибельным Period (§5.2).
-3. Рассогласование типа и единицы периода (§6.2: дни - STOCK, месяцы - RARE).
-4. RARE-service только по слову в комментарии (§10.4.1).
+1. REG/STOCK/RARE с неопределенным компонентом (spec:l-norm-alias).
+2. STOCK/RARE с непарсибельным Period (spec:stock-period-rules).
+3. Рассогласование типа и единицы периода (spec:l-fact-month: дни - STOCK, месяцы - RARE).
+4. RARE-service только по слову в комментарии (spec:consumable-service).
 5. Цепочки корректировок (D-021 (цепочке корректировок)): согласованность отмен.
 6. Отмены внутри active_prepaid (D-021 (цепочке корректировок): фильтр обязан исключать отмены; ненулевое число - дефект).
 7. Будущие доходы календаря (окно прогноза).
@@ -64,8 +64,8 @@ def forecast_window(model, journal_rows, calendar_rows, credits_rows):
 def unresolved_components(journal_rows, model):
     """Блок 1: ID строк REG/STOCK/RARE, чей компонент не определен.
 
-    Атрибуция - как в расчете: EffCategory последнего RECLASS (§9.7),
-    затем алиасы MODEL (§6.1.1). None -> спека требует вопроса,
+    Атрибуция - как в расчете: EffCategory последнего RECLASS (spec:error-corrections),
+    затем алиасы MODEL (spec:l-norm-alias). None -> спека требует вопроса,
     молча распределять запрещено.
     """
     overrides = consumption.reclass_overrides(journal_rows)
@@ -94,7 +94,7 @@ def unparsable_periods(journal_rows):
 
 
 def unit_mismatches(journal_rows):
-    """Блок 3: STOCK с единицей 'm', RARE с единицей 'd' (§6.2 по типу)."""
+    """Блок 3: STOCK с единицей 'm', RARE с единицей 'd' (spec:l-fact-month по типу)."""
     found = []
     for row in journal_rows:
         row_type = norm(row.get("type")).upper()
@@ -114,8 +114,8 @@ def unit_mismatches(journal_rows):
 def service_by_comment_only(journal_rows, model):
     """Блок 4: RARE, отнесенные к service только словом в комментарии.
 
-    Норма §10.4.1 - алиасы rare_service_categories; признака
-    "слово в комментарии" в спеке нет (времянка; §10.4.1 соблюден - кандидат на удаление).
+    Норма spec:consumable-service - алиасы rare_service_categories; признака
+    "слово в комментарии" в спеке нет (времянка; spec:consumable-service соблюден - кандидат на удаление).
     """
     aliases = [a.strip().lower() for a in model.get("rare_service_categories", [])]
     aliases = [a for a in aliases if a]
@@ -135,7 +135,7 @@ def correction_chains(journal_rows):
     """Блок 5: цепочки корректировок, сгруппированные по Ref.
 
     Отмена - строка со знаком, противоположным оригиналу; у нее
-    проверяется согласованность: тип совпадает, сумма равна (§9.7).
+    проверяется согласованность: тип совпадает, сумма равна (spec:error-corrections).
     Новая запись - строка со знаком оригинала; ее сумма законно
     отличается (это и есть исправление). Расхождения печатаются
     отдельно, без сумм.

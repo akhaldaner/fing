@@ -1,10 +1,10 @@
-"""Фаза В: факт месяца для L_fact (§6.2, §6.4, §10.4).
+"""Фаза В: факт месяца для L_fact (spec:l-fact-month, spec:provisional-periods, spec:prepaid-inventory).
 
 month_fact собирает потребление календарного месяца по компонентам:
-REG нетто по знаку (§9.7), prepaid помесячно, provisional с дефолтными
-периодами (§6.4, D-065 (provisional входит в L_fact)), RARE-service целиком в месяце покупки
-(§10.4.2). Неопознанные категории молча исключаются - перед закрытием
-страж обязан проверить consumption.unresolved_rows (§6.1.1, §6.6).
+REG нетто по знаку (spec:error-corrections), prepaid помесячно, provisional с дефолтными
+периодами (spec:provisional-periods, D-065 (provisional входит в L_fact)), RARE-service целиком в месяце покупки
+(spec:rare-service-rule). Неопознанные категории молча исключаются - перед закрытием
+страж обязан проверить consumption.unresolved_rows (spec:l-norm-alias, spec:lnorm-full-month).
 """
 
 from collections import namedtuple
@@ -30,7 +30,7 @@ from consumption import (
     l_norm_from_model,
 )
 
-# Дефолтные периоды provisional без периода (§6.4, D-065 (provisional default period)): Еда - 21 день,
+# Дефолтные периоды provisional без периода (spec:provisional-periods, D-065 (provisional default period)): Еда - 21 день,
 # прочие живые - 30; RARE без периода - 1 месяц (ветка RARE ниже).
 PROVISIONAL_DEFAULT_DAYS = {
     "COMP_FOOD": 21,
@@ -64,7 +64,7 @@ def _month_share(item, year, month):
 
 
 def _provisional_items(journal_rows, model, excluded, overrides):
-    """Позиции provisional с эффективным периодом (§6.4, D-065 (provisional входит в L_fact)).
+    """Позиции provisional с эффективным периодом (spec:provisional-periods, D-065 (provisional входит в L_fact)).
 
     Указанный период побеждает; без периода - дефолт по компоненту
     (Еда 21d, прочие 30d; RARE - 1 месяц).
@@ -75,7 +75,7 @@ def _provisional_items(journal_rows, model, excluded, overrides):
         if raw_type not in ("STOCK", "RARE"):
             continue
         if is_rare_service(row, model):
-            continue  # §10.4.2: услуга учитывается отдельно, в месяце оплаты.
+            continue  # spec:rare-service-rule: услуга учитывается отдельно, в месяце оплаты.
         if not is_provisional(row) or (row.get("id") or "") in excluded:
             continue
         parsed = parse_period(row.get("period", ""))
@@ -86,7 +86,7 @@ def _provisional_items(journal_rows, model, excluded, overrides):
         date_raw = (row.get("date") or "").strip()
         start_raw = (row.get("start") or "").strip()
 
-        # Ветка - по типу записи (§6.2), не по единице периода.
+        # Ветка - по типу записи (spec:l-fact-month), не по единице периода.
         if raw_type == "STOCK":
             if parsed is not None and parsed[0] == "d":
                 n = parsed[1]
@@ -111,7 +111,7 @@ def _provisional_items(journal_rows, model, excluded, overrides):
             if parsed is not None and parsed[0] == "m":
                 n = parsed[1]
             else:
-                n = 1  # RARE без периода - 1 месяц (§6.4, D-065 (RARE без периода))
+                n = 1  # RARE без периода - 1 месяц (spec:provisional-periods, D-065 (RARE без периода))
             if start_raw:  # формат YYYY-MM
                 sy, sm = (int(x) for x in start_raw.split("-"))
             else:  # месяц даты покупки, целиком
@@ -134,7 +134,7 @@ def month_fact(journal_rows, model, year, month):
     """Факт месяца (year, month) -> (facts, marks).
 
     facts: {компонент: Decimal}; marks: компоненты с provisional-вкладом
-    (§6.4, low-confidence). Цепочки корректировок учтены (§9.7, D-021 (цепочке корректировок)):
+    (spec:provisional-periods, low-confidence). Цепочки корректировок учтены (spec:error-corrections, D-021 (цепочке корректировок)):
     отмененные и отменяющие строки не участвуют.
     """
     facts = {c: Decimal("0") for c in COMPONENTS}
@@ -142,10 +142,10 @@ def month_fact(journal_rows, model, year, month):
 
     excluded = correction_excluded_ids(
         journal_rows
-    )  # §9.7, D-021 (цепочке корректировок)
+    )  # spec:error-corrections, D-021 (цепочке корректировок)
     overrides = reclass_overrides(journal_rows)
 
-    # 1. REG месяца: нетто по знаку, RECLASS (§9.7)
+    # 1. REG месяца: нетто по знаку, RECLASS (spec:error-corrections)
     for row in journal_rows:
         if (row.get("id") or "") in excluded:
             continue
@@ -163,7 +163,7 @@ def month_fact(journal_rows, model, year, month):
         else:
             facts[component] += amount
 
-    # 2. Prepaid: подтвержденные + provisional, доля месяца (§10.4)
+    # 2. Prepaid: подтвержденные + provisional, доля месяца (spec:prepaid-inventory)
     first = date(year, month, 1)
     last = date(year, month, days_in_month(first))
     for item in active_prepaid(journal_rows, model, first, last):
@@ -176,7 +176,7 @@ def month_fact(journal_rows, model, year, month):
         marked.add(item["component"])
 
     # 3. RARE-service: потреблена в день оплаты, целиком в месяце
-    # покупки (§10.4.2, D-066 (RARE-service в L_fact))
+    # покупки (spec:rare-service-rule, D-066 (RARE-service в L_fact))
     for row in journal_rows:
         if (row.get("id") or "") in excluded:
             continue
@@ -224,8 +224,8 @@ def last_day_confirmed(journal_rows, year, month):
 def _row_touches_month(row, model, year, month):
     """Якорь операции для стража полноты месяца.
 
-    STOCK/RARE относятся ко всем месяцам покрытия (§6.3), известная
-    RARE-service - только к месяцу оплаты (§10.4.2). Без валидного
+    STOCK/RARE относятся ко всем месяцам покрытия (spec:prepaid-coverage), известная
+    RARE-service - только к месяцу оплаты (spec:rare-service-rule). Без валидного
     периода отношение к будущему неизвестно: безопасная граница -
     месяц даты покупки.
     """
@@ -256,7 +256,7 @@ def _row_touches_month(row, model, year, month):
 
 
 def month_close_guard(journal_rows, open_layer_d, model, year, month, data_as_of):
-    """Страж полноты месяца (§6.6, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту)) -> (ok, reasons).
+    """Страж полноты месяца (spec:lnorm-full-month, D-063 (закрытие периода), D-068 (открытая HIGH блокирует полноту)) -> (ok, reasons).
 
     reasons - готовые строки отказа; пусто, когда ok. Ничего не читает
     с диска: журнал и открытые проблемы приходят из одного разбора
@@ -334,7 +334,7 @@ def _deviations(months, facts, baseline, threshold):
 
 
 def calibrated_norm(journal_rows, model):
-    """Калибровка нормы по §6.7 (чистая функция).
+    """Калибровка нормы по spec:lnorm-update (чистая функция).
     FullMonthsCount >= 3: L_norm[c] = mean(L_fact последних 3 полных
     месяцев), статус calibrated; месяцы с отклонением факта от этой
     нормы больше 25% помечаются outliers и входят в среднее.
@@ -391,7 +391,7 @@ def _missing_month(months):
 
 
 def close_plan(journal_rows, open_layer_d, model, data_as_of):
-    """План закрытия месяцев (§13) - чистая функция, ничего не пишет.
+    """План закрытия месяцев (spec:monthly-rollover) - чистая функция, ничего не пишет.
 
     Очередь идет от месяца, следующего за последним закрытым; при пустом
     списке - от первого месяца журнала. Первый неполный месяц

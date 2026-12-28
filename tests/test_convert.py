@@ -58,7 +58,7 @@ class ParseSyntheticFixtureTest(unittest.TestCase):
             self.assertEqual(row["journal_ref"], "")
 
     def test_last_balance_row(self):
-        """Последняя строка с балансом - SYN-006 от 2027-01-25 [§17-1]."""
+        """Последняя строка с балансом - SYN-006 от 2027-01-25 [spec:scn-snapshot-start-day-after-balance]."""
         last = self.journal[-1]
         self.assertEqual(last["id"], "SYN-006")
         self.assertEqual(last["date"], "2027-01-25")

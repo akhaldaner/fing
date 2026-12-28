@@ -3,7 +3,7 @@
 Единая сборка месячной модели без ввода, вывода и работы с файлами. Атомарные
 формулы бюджета живут в monthly_budget; этот модуль задает один явный порядок
 этапов и контракт результата. Поведение и набор ключей совпадают с прежним
-сборщиком dashboard.build_monthly_dashboard (§10.8).
+сборщиком dashboard.build_monthly_dashboard (spec:money-budget).
 """
 
 from decimal import Decimal
