@@ -719,7 +719,7 @@ def prepay_plan(counter, loans, target_day, debt_as_of_day):
 
     Цена полного закрытия - тело плюс оценка процентов до даты внесения.
     Тег шага: полное закрытие по оценке или частичное погашение."""
-    remaining = money(Decimal(str(counter)))
+    remaining = Decimal(str(counter))
     if remaining <= 0:
         return []
     steps = []
@@ -733,13 +733,12 @@ def prepay_plan(counter, loans, target_day, debt_as_of_day):
         interest = debt.loan_interest_estimate(
             body, loan.get("rate"), debt_as_of_day, target_day
         )
-        payoff_est = money(body + interest)
+        payoff_est = body + interest
         tol = debt.payoff_tolerance(body)
         if payoff_est <= 0:
             continue
         full_close = remaining >= payoff_est
         amount = payoff_est if full_close else remaining
-        amount = money(amount)
         if amount <= 0:
             continue
         steps.append(
@@ -753,7 +752,7 @@ def prepay_plan(counter, loans, target_day, debt_as_of_day):
                 "payoff_est": payoff_est,
             }
         )
-        remaining = money(remaining - amount)
+        remaining = remaining - amount
     return steps
 
 

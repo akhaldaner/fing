@@ -157,5 +157,34 @@ class MoneyBoundaryStrengthTest(unittest.TestCase):
         self.assertEqual(floor, Decimal("1200"))
 
 
+    def test_prepay_plan_amount_never_exceeds_exact_counter(self):
+        counter = Decimal("100.005")
+        loans = [
+            {"name": "SYN", "no": "1", "status": "ACTIVE", "balance": "1000.00", "rate": "0"},
+        ]
+        steps = dashboard.prepay_plan(counter, loans, date(2027, 1, 15), date(2027, 1, 15))
+        self.assertEqual(len(steps), 1)
+        self.assertEqual(steps[0]["amount"], counter)
+        self.assertLessEqual(steps[0]["amount"], counter)
+
+    def test_prepay_plan_keeps_exact_interest_and_remainder_across_loans(self):
+        interest = Decimal("100") * (Decimal("10") / Decimal("100")) / Decimal("365")
+        expected_payoff = Decimal("100") + interest
+        counter = expected_payoff + Decimal("50.005")
+        loans = [
+            {"name": "SYN1", "no": "1", "status": "ACTIVE", "balance": "100.00", "rate": "10"},
+            {"name": "SYN2", "no": "2", "status": "ACTIVE", "balance": "100.00", "rate": "10"},
+        ]
+        steps = dashboard.prepay_plan(
+            counter, loans, date(2027, 1, 15), date(2027, 1, 14),
+        )
+        self.assertEqual(len(steps), 2)
+        self.assertTrue(steps[0]["full_close"])
+        self.assertEqual(steps[0]["amount"], expected_payoff)
+        self.assertFalse(steps[1]["full_close"])
+        self.assertEqual(steps[1]["amount"], Decimal("50.005"))
+        self.assertEqual(sum(s["amount"] for s in steps), counter)
+
+
 if __name__ == "__main__":
     unittest.main()
