@@ -92,6 +92,7 @@ class MonthlyOutputTest(unittest.TestCase):
             available=Decimal("0"),
             shortfall=Decimal("2000"),
             fact_pillow_formed=True,
+            liquidity_minimum=Decimal("3000"),
         ))
         text = self.run_block(ctx)
         norm = " ".join(text.split())

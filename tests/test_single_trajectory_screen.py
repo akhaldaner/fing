@@ -275,7 +275,7 @@ class ReportNoMonthsSectionTest(unittest.TestCase):
     def test_both_dashboards_clean_and_prepay_hold_without_zero_sum(self):
         credits = [{"no": "1", "balance": "20000", "rate": "20", "status": "ACTIVE", "payment": "1000"}]
         m = monthly_value(available=D("0"), shortfall=D("0"), source="envelope")
-        ws = forecast.build_worksheet(START, H_FORECAST, {}, D("9500"), living_need_fn=lambda day: D("2000"))
+        ws = forecast.build_worksheet(START, H_FORECAST, {}, D("200000"), living_need_fn=lambda day: D("2000"))
         ctx = report_ctx(monthly=m, available=D("9500"), has_debts=True, credits=credits, worksheet=ws, debt_total=D("20000"), next_regular=D("1000"))
         full_text = run_out(dashboard.full_report, ctx, budget_model())
         quick_text = run_out(dashboard.quick_dashboard, ctx, budget_model())

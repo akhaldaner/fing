@@ -738,6 +738,15 @@ def print_prepay_block(ctx, model, view=None, width=None):
     if view["counter"] <= 0 or not view["steps"]:
         m = ctx.get("monthly") or {}
         shortfall = Decimal(str(m.get("shortfall", Decimal("0"))))
+        if view.get("target") is not None and view.get("target_day") is not None:
+            rows = _rows_from_target(
+                envelope_forecast_worksheet(ctx), view["target_day"]
+            )
+            if rows:
+                lowest = min(Decimal(str(r["day_min"])) for r in rows)
+                shortfall = max(Decimal("0"), Decimal(str(view["target"])) - lowest)
+            else:
+                shortfall = Decimal("0")
         if shortfall > 0:
             text = messages.PREPAY_HOLD_PILLOW.format(gap=fmt(money(shortfall)))
             lines = wrap_words(text, width=w, indent="  ")
@@ -986,11 +995,14 @@ def print_monthly_budget_block(ctx):
         )
 
     shortfall = Decimal(str(p.get("shortfall", Decimal("0"))))
-    fact_formed = p.get("fact_pillow_formed")
-    if fact_formed is None:
-        fact_formed = shortfall <= 0
+    raw_fact_formed = p.get("fact_pillow_formed")
+    fact_formed = shortfall <= 0 if raw_fact_formed is None else raw_fact_formed
     fact_pillow = p.get("fact_pillow")
     fact_gap = Decimal(str(p.get("fact_pillow_gap", Decimal("0"))))
+    step_gap = fact_gap if raw_fact_formed is not None else max(fact_gap, shortfall)
+    risk_gap = Decimal("0")
+    if p.get("liquidity_minimum") is not None:
+        risk_gap = max(Decimal("0"), pillow - Decimal(str(p["liquidity_minimum"])))
 
     if fact_formed:
         emit_row(messages.MONTHLY_PILLOW_FORMED, pillow)
@@ -1011,15 +1023,18 @@ def print_monthly_budget_block(ctx):
             emit_wrap(messages.MONTHLY_FACT_PILLOW_GAP.format(
                 target=fmt(money(pillow)), gap=fmt(money(fact_gap))
             ))
-        emit_wrap(messages.PILLOW_UNFORMED_PLAN_TITLE)
-        emit_pillow_steps(max(fact_gap, shortfall))
-    elif shortfall > 0:
+        if step_gap > 0:
+            emit_wrap(messages.PILLOW_UNFORMED_PLAN_TITLE)
+            emit_pillow_steps(step_gap)
+        else:
+            emit_wrap(messages.MONTHLY_NO_EXTRA_TITLE)
+    elif risk_gap > 0:
         min_date = p.get("liquidity_minimum_date") or income_date
         emit_wrap(messages.PILLOW_RISK_NOTE.format(
-            date=f"{min_date:%d.%m.%Y}", gap=fmt(money(shortfall))
+            date=f"{min_date:%d.%m.%Y}", gap=fmt(money(risk_gap))
         ))
         emit_wrap(messages.PILLOW_RISK_PLAN_TITLE)
-        emit_pillow_steps(shortfall)
+        emit_pillow_steps(risk_gap)
     elif Decimal(str(p["available"])) > 0:
         emit_row(messages.MONTHLY_AVAILABLE, p["available"])
         if p.get("source") == "liquidity":

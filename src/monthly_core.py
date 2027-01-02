@@ -48,7 +48,9 @@ def assemble_monthly(
             consumption.l_norm_from_model(model), buffer
         )
 
-    spent = monthly_budget.life_spent(journal, month, model, as_of)
+    spent = monthly_budget.life_spent(
+        journal, month, model, as_of, calendar_rows=calendar_rows
+    )
     obligations = monthly_budget.obligations_for_month(by_date, month_end)
 
     obl_plan = obligations if calendar_rows is None else Decimal("0")
@@ -86,7 +88,7 @@ def assemble_monthly(
     )
 
     pillow_d = Decimal(str(pillow_target))
-    fact_pillow = Decimal(str(cash)) - obligations - extra_obl_reserve - state["remaining"]
+    fact_pillow = Decimal(str(cash)) - extra_obl_reserve
     fact_pillow_gap = max(Decimal("0"), pillow_d - fact_pillow)
     fact_pillow_formed = fact_pillow >= pillow_d
     sources = monthly_budget.overrun_breakdown(

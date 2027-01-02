@@ -155,7 +155,7 @@ class ObligationProtectionTest(unittest.TestCase):
         self.assertEqual(after["available"], before["available"])
         self.assertEqual(after.get("obl_savings_hold"), D("2000"))
         self.assertEqual(after.get("obl_protected"), D("7000"))
-        self.assertEqual(after["fact_pillow"], D("75000"))
+        self.assertEqual(after["fact_pillow"], D("90000"))
 
     def test_release_happens_after_all_current_month_positions_are_verified(self):
         cal = [cal_row(date(2027, 1, 10), "10000", "CONSUMED", "SYN-L-A")]

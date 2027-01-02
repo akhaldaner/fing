@@ -56,13 +56,13 @@ def budget_state(opening_budget, life_spent, cash, obligations, pillow_target, e
     }
 
 
-def life_spent(journal, month, model, as_of):
-    """Полная фактическая сумма эффективных расходов жизни за month до as_of.
+def life_spent(journal, month, model, as_of, calendar_rows=None):
+    """Скалярный расход конверта жизни за month до as_of (spec:monthly-budget-fields).
 
-    STOCK и RARE расходуют конверт сразу по полной сумме. RARE-service не
-    входит в жизненный бюджет. as_of ограничивает экономические даты строк
-    (Date <= as_of), а не момент внесения: исправления старых операций
-    применяются сразу и в кассе, и в S.
+    REG, STOCK и RARE входят нетто по знаку, STOCK и RARE по полной сумме без
+    амортизации; RARE-service не входит. Из ONEOFF входят только расходные строки
+    со знаком "-", не оплачивающие исполненный план ONEOFF календаря (он учтен в
+    контуре обязательств). Приход ONEOFF "+" не уменьшает расход конверта.
     """
     year, mon = (int(part) for part in month.split("-"))
     month_start = date(year, mon, 1)
@@ -73,15 +73,32 @@ def life_spent(journal, month, model, as_of):
         if date.fromisoformat((row.get("date") or "").strip()) <= as_of
     ]
     excluded = consumption.correction_excluded_ids(upto)
+    by_id = {(r.get("id") or "").strip(): r for r in upto if (r.get("id") or "").strip()}
+    paid_oneoff_refs = set()
+    for cal_row in calendar_rows or []:
+        if (
+            (cal_row.get("type") or "").strip() == "ONEOFF"
+            and (cal_row.get("lifecycle") or "").strip() == "CONSUMED"
+        ):
+            ref = (cal_row.get("journal_ref") or "").strip()
+            if ref:
+                paid_oneoff_refs.add(ref)
     total = Decimal("0")
     for row in upto:
         rid = (row.get("id") or "").strip()
         if rid in excluded:
             continue
         kind = (row.get("type") or "").strip().upper()
-        if kind not in {"REG", "STOCK", "RARE"}:
-            continue
-        if consumption.is_rare_service(row, model):
+        if kind in {"REG", "STOCK", "RARE"}:
+            if consumption.is_rare_service(row, model):
+                continue
+        elif kind == "ONEOFF":
+            if (row.get("sign") or "").strip() != "-":
+                continue
+            root_id = consumption.chain_root_id(row, by_id) if rid else ""
+            if rid in paid_oneoff_refs or (root_id and root_id in paid_oneoff_refs):
+                continue
+        else:
             continue
         day = date.fromisoformat((row.get("date") or "").strip())
         if day < month_start or day > as_of:

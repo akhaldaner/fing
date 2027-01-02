@@ -330,7 +330,7 @@ class BlockRenderTest(unittest.TestCase):
         self.assertIn("Досрочное погашение", frozen_out)
         self.assertNotIn("План внесения", frozen_out)
 
-    def test_zero_counter_prints_single_unavailable_line(self):
+    def test_zero_counter_below_pillow_target_prints_gap_reason(self):
         ctx = self._ctx(
             worksheet=[{"date": "2026-12-25", "day_min": Decimal("59000")}],
             credits=[
@@ -342,10 +342,11 @@ class BlockRenderTest(unittest.TestCase):
         )
         view, out = self._capture(dashboard.print_prepay_block, ctx, self._model())
         self.assertEqual(view["counter"], Decimal("0"))
-        self.assertIn("Досрочное погашение сейчас недоступно", out)
+        self.assertIn("Досрочное погашение откладывается", out)
+        self.assertIn("1 000.00 ₽", out)
         self.assertNotIn("План внесения", out)
         self.assertNotIn("Доступно для досрочного", out)
-        self.assertNotIn("0.00", out)
+        self.assertNotRegex(out, r"(?<!\d)0\.00 ₽")
 
 
 JOURNAL = [

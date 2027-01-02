@@ -197,7 +197,7 @@ class MonthlyDashboardFieldsTest(unittest.TestCase):
 
     def test_obligation_envelope_plan_paid_left_and_overrun_math(self):
         # Полный план месяца 10000: CONSUMED 4000 (факт 4500 по связи) + PLANNED 6000.
-        # Непривязанный ONEOFF 20000 не входит ни в obl_paid, ни в перерасход.
+        # Непривязанный ONEOFF 20000 не входит в obl_paid и obl_overrun, идет в конверт жизни.
         budget = monthly_budget.budget_record("SYN-B", "2027-01", "10000", "0")
         paid = row("SYN-P1", date(2027, 1, 10), "ESSENT", "4500")
         stray = row("SYN-U1", date(2027, 1, 11), "ONEOFF", "20000")
@@ -212,13 +212,12 @@ class MonthlyDashboardFieldsTest(unittest.TestCase):
         self.assertEqual(got.get("obl_paid"), D("4500"))
         self.assertEqual(got.get("obligations"), D("6000"))
         self.assertEqual(got.get("obl_overrun"), D("500"))
-        self.assertEqual(got.get("fact_pillow"), D("74000"))
+        self.assertEqual(got.get("fact_pillow"), D("90000"))
         self.assertTrue(got.get("fact_pillow_formed"))
 
-    def test_phantom_oneoff_does_not_distort_obligation_waterfall(self):
+    def test_unplanned_oneoff_enters_life_envelope_without_distorting_obl_overrun(self):
         # F_env = 15800 - 6000 - 0 - 10000 = -200; парный перерасход obl = 4500 - 4000 = 500.
-        # Верный водопад: 300 из дополнительных + 200 из подушки = 500.
-        # Старый широкий факт с ONEOFF 20000 ломал бы и перерасход, и источники.
+        # ONEOFF 20000 идет в расход конверта (overrun = 20000) и не меняет obl_overrun.
         budget = monthly_budget.budget_record("SYN-B", "2027-01", "10000", "0")
         life = row("SYN-R1", date(2027, 1, 5), "REG", "10000")
         paid = row("SYN-P1", date(2027, 1, 10), "ESSENT", "4500")
@@ -231,10 +230,11 @@ class MonthlyDashboardFieldsTest(unittest.TestCase):
         got = self.build_with_calendar(
             [budget, life, paid, stray], cal, "15800"
         )
-        self.assertEqual(got.get("overrun"), D("0"))
+        self.assertEqual(got.get("life_spent"), D("30000"))
+        self.assertEqual(got.get("overrun"), D("20000"))
         self.assertEqual(got.get("obl_overrun"), D("500"))
-        self.assertEqual(got.get("obl_from_extra"), D("300"))
-        self.assertEqual(got.get("obl_from_pillow"), D("200"))
+        self.assertEqual(got.get("obl_from_extra"), D("500"))
+        self.assertEqual(got.get("obl_from_pillow"), D("0"))
 
     def test_monthly_liquidity_uses_need_fn_and_drops_schedule_keys(self):
         budget = monthly_budget.budget_record("SYN-B", "2027-01", "10000", "0")
@@ -447,6 +447,218 @@ class UnifiedWorksheetPrepayWindowTest(unittest.TestCase):
             dashboard.prepay_counter(ws, date(2027, 1, 16), D("10000")),
             D("0"),
         )
+
+
+_PM_AS_OF = date(2027, 1, 2)
+_PM_INCOME = date(2027, 1, 14)
+_PM_PILLOW = D("62000")
+_PM_MODEL = {
+    "l_norm_food": "10000",
+    "l_norm_household": "0",
+    "l_norm_health": "0",
+    "l_norm_care": "0",
+    "rare_service_categories": ["сервис услуга"],
+}
+
+
+def _pm_jrow(rid, day, kind, amount, sign="-", ref=""):
+    return {
+        "id": rid, "date": day, "sign": sign, "type": kind,
+        "category": "SYN-категория", "eff_category": "Еда" if kind == "REG" else "-",
+        "amount": str(amount), "period": "", "start": "",
+        "balance": "", "cashback": "", "ref": ref, "comment": "",
+    }
+
+
+def _pm_crow(day, kind, amount, lifecycle, ref=""):
+    return {
+        "date": day, "event": "SYN-план", "amount": str(amount),
+        "type": kind, "lifecycle": lifecycle, "flag": "", "journal_ref": ref,
+        "comment": "",
+    }
+
+
+def _pm_run_monthly(journal, calendar, cash, pillow=_PM_PILLOW):
+    active = forecast.active_events(calendar)
+    grouped = forecast.group_by_date(active)
+    return dashboard.build_monthly_dashboard(
+        journal, _PM_MODEL, D("0"), _PM_AS_OF, D(str(cash)), grouped,
+        D(str(pillow)), lambda d: D("100"), _PM_INCOME,
+        calendar_rows=calendar,
+    )
+
+
+def _pm_print_block(monthly):
+    ctx = {
+        "as_of": _PM_AS_OF,
+        "start": date(2027, 1, 3),
+        "income_date": _PM_INCOME,
+        "pillow_target": _PM_PILLOW,
+        "available": D("72000"),
+        "monthly": monthly,
+    }
+    out = io.StringIO()
+    with redirect_stdout(out):
+        dashboard.print_monthly_budget_block(ctx)
+    return out.getvalue()
+
+class LifeEnvelopeOneoffTest(unittest.TestCase):
+    def test_unplanned_oneoff_today_counts_in_spent_and_remaining(self):
+        budget = monthly_budget.budget_record("SYN-B", "2027-01", "10000", "0")
+        journal = [
+            budget,
+            _pm_jrow("SYN-1", "2027-01-02", "ONEOFF", "300"),
+            _pm_jrow("SYN-2", "2027-01-02", "ONEOFF", "200"),
+            _pm_jrow("SYN-3", "2027-01-02", "ONEOFF", "1000"),
+        ]
+        got = _pm_run_monthly(journal, [], "20000")
+        self.assertEqual(got["life_spent"], D("1500"))
+        self.assertEqual(got["remaining"], D("8500"))
+        text = _pm_print_block(got)
+        self.assertNotIn(dashboard.messages.MONTHLY_SPENT_NONE, text)
+        self.assertIn("1 500.00 ₽", text)
+        self.assertIn("8 500.00 ₽", text)
+
+    def test_paid_planned_oneoff_not_double_counted_in_envelope(self):
+        budget = monthly_budget.budget_record("SYN-B", "2027-01", "10000", "0")
+        calendar = [
+            _pm_crow("2027-01-01", "ONEOFF", "2000", "CONSUMED", "SYN-PAY"),
+        ]
+        journal = [
+            budget,
+            _pm_jrow("SYN-PAY", "2027-01-01", "ONEOFF", "2000"),
+            _pm_jrow("SYN-U", "2027-01-02", "ONEOFF", "500"),
+        ]
+        got = _pm_run_monthly(journal, calendar, "20000")
+        self.assertEqual(got["life_spent"], D("500"))
+        self.assertEqual(got["remaining"], D("9500"))
+        self.assertEqual(got["obl_paid"], D("2000"))
+
+    def test_correction_chain_of_planned_payment_follows_root_link(self):
+        budget = monthly_budget.budget_record("SYN-B", "2027-01", "10000", "0")
+        calendar = [
+            _pm_crow("2027-01-01", "ONEOFF", "2000", "CONSUMED", "SYN-P1"),
+        ]
+        journal = [
+            budget,
+            _pm_jrow("SYN-P1", "2027-01-01", "ONEOFF", "2000"),
+            _pm_jrow("SYN-P2", "2027-01-01", "ONEOFF", "2000", sign="+", ref="SYN-P1"),
+            _pm_jrow("SYN-P3", "2027-01-01", "ONEOFF", "1800", ref="SYN-P1"),
+            _pm_jrow("SYN-U", "2027-01-02", "ONEOFF", "100"),
+        ]
+        got = _pm_run_monthly(journal, calendar, "20000")
+        self.assertEqual(got["life_spent"], D("100"))
+
+    def test_oneoff_inflow_plus_does_not_reduce_life_envelope(self):
+        budget = monthly_budget.budget_record("SYN-B", "2027-01", "10000", "0")
+        journal = [
+            budget,
+            _pm_jrow("SYN-IN", "2027-01-02", "ONEOFF", "5000", sign="+"),
+            _pm_jrow("SYN-REG", "2027-01-02", "REG", "300"),
+        ]
+        got = _pm_run_monthly(journal, [], "25000")
+        self.assertEqual(got["life_spent"], D("300"))
+
+    def test_payoff_of_planned_oneoff_keeps_envelope_free_unchanged(self):
+        budget = monthly_budget.budget_record("SYN-B", "2027-01", "10000", "0")
+        open_cal = [_pm_crow("2027-01-10", "ONEOFF", "2000", "CONFIRMED")]
+        done_cal = [_pm_crow("2027-01-10", "ONEOFF", "2000", "CONSUMED", "SYN-PAY")]
+        before = _pm_run_monthly([budget], open_cal, "20000")
+        after = _pm_run_monthly(
+            [budget, _pm_jrow("SYN-PAY", "2027-01-02", "ONEOFF", "2000")],
+            done_cal, "18000",
+        )
+        self.assertEqual(after["envelope_free"], before["envelope_free"])
+        self.assertEqual(after["available"], before["available"])
+
+
+class FactPillowByCashTest(unittest.TestCase):
+    def test_cash_above_target_is_formed_despite_open_bills_and_life_budget(self):
+        budget = monthly_budget.budget_record("SYN-B", "2027-01", "47500", "0")
+        calendar = [
+            _pm_crow("2027-01-10", "ESSENT", "38000", "CONFIRMED"),
+        ]
+        got = _pm_run_monthly([budget], calendar, "72000")
+        self.assertEqual(got["fact_pillow"], D("72000"))
+        self.assertEqual(got["fact_pillow_gap"], D("0"))
+        self.assertTrue(got["fact_pillow_formed"])
+        text = _pm_print_block(got)
+        self.assertIn("Подушка безопасности [сформирована]", text)
+        self.assertNotIn("По факту сейчас до цели подушки", text)
+
+    def test_quarantine_reserve_still_reduces_fact_pillow(self):
+        budget = monthly_budget.budget_record("SYN-B", "2027-01", "10000", "0")
+        calendar = [
+            _pm_crow("2027-01-01", "ESSENT", "10000", "CONSUMED", ""),
+        ]
+        got = _pm_run_monthly([budget], calendar, "70000")
+        self.assertEqual(got["obl_unverified_reserve"], D("10000"))
+        self.assertEqual(got["fact_pillow"], D("60000"))
+        self.assertFalse(got["fact_pillow_formed"])
+        self.assertEqual(got["fact_pillow_gap"], D("2000"))
+        text = _pm_print_block(got)
+        self.assertIn("60 000.00 ₽", text)
+        self.assertIn("2 000.00 ₽", text)
+
+    def test_liquidity_risk_gap_not_polluted_by_envelope_shortfall(self):
+        got = {
+            "opening_budget": D("47500"), "life_spent": D("0"),
+            "remaining": D("47500"), "overrun": D("0"),
+            "obligations": D("38000"), "obl_plan": D("38000"),
+            "obl_paid": D("0"), "obl_overrun": D("0"),
+            "fact_pillow": D("72000"), "fact_pillow_gap": D("0"),
+            "fact_pillow_formed": True,
+            "envelope_free": D("-35000"), "liquidity_free": D("-1500"),
+            "liquidity_minimum": D("60500"),
+            "liquidity_minimum_date": date(2027, 1, 13),
+            "available": D("0"), "shortfall": D("35000"), "source": "envelope",
+        }
+        text = _pm_print_block(got)
+        norm = " ".join(text.split())
+        self.assertIn("Подушка сейчас в порядке", norm)
+        self.assertIn("13.01.2027", norm)
+        self.assertIn("1 500.00 ₽", norm)
+        self.assertNotIn("35 000.00 ₽", norm)
+        self.assertNotIn("Что сделать, чтобы сформировать подушку", norm)
+
+    def test_pillow_step1_text_has_honest_mechanism_and_style(self):
+        s = dashboard.messages.PILLOW_STEP1.format(gap="1 500.00", income="14.01.2027")
+        self.assertNotIn("Удержите", s)
+        self.assertNotIn("на эту сумму расчет вернется", s)
+        self.assertIn("1 500.00 ₽", s)
+        self.assertNotIn("(", s)
+        self.assertNotIn(")", s)
+
+
+class PrepayHoldGapTest(unittest.TestCase):
+    def _ctx(self, day_min):
+        return {
+            "as_of": date(2027, 1, 2),
+            "start": date(2027, 1, 3),
+            "income_date": date(2027, 1, 14),
+            "pillow_target": D("60000"),
+            "worksheet": [{"date": "2027-01-05", "day_min": D(str(day_min))}],
+            "by_date": {},
+            "need_fn": lambda d: D("0"),
+            "credits": [],
+            "monthly": {"available": D("0"), "shortfall": D("30000")},
+        }
+
+    def test_hold_reason_uses_trajectory_gap_not_envelope_deficit(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            dashboard.print_prepay_block(self._ctx("58500"), {})
+        text = " ".join(out.getvalue().split())
+        self.assertIn("Не хватает 1 500.00 ₽", text)
+        self.assertNotIn("30 000.00", text)
+
+    def test_intact_pillow_with_zero_available_uses_no_extra_phrase(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            dashboard.print_prepay_block(self._ctx("61000"), {})
+        text = " ".join(out.getvalue().split())
+        self.assertIn("Досрочное погашение лучше отложить", text)
+        self.assertNotIn("защитить цель подушки", text)
 
 
 if __name__ == "__main__":

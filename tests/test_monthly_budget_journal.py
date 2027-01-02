@@ -48,7 +48,7 @@ class MonthlyLifeSpendTest(unittest.TestCase):
         got = m.life_spent(journal, "2027-01", model(), date(2027, 1, 31))
         self.assertEqual(got, Decimal("4600"))
 
-    def test_other_types_and_other_dates_do_not_enter_envelope(self):
+    def test_type_sign_and_date_filter_for_envelope(self):
         m = subject()
         journal = [
             row("SYN-1", "2026-12-31", "REG", "100"),
@@ -57,10 +57,12 @@ class MonthlyLifeSpendTest(unittest.TestCase):
             row("SYN-4", "2027-01-10", "ESSENT", "400"),
             row("SYN-5", "2027-01-10", "RARE", "500", category="сервис_не_жизнь"),
             row("SYN-6", "2027-01-11", "ONEOFF", "600"),
-            row("SYN-7", "2027-02-01", "REG", "700"),
+            row("SYN-8", "2027-01-12", "ONEOFF", "700", sign="+"),
+            row("SYN-9", "2027-01-13", "DEBT", "800"),
+            row("SYN-7", "2027-02-01", "ONEOFF", "900"),
         ]
         got = m.life_spent(journal, "2027-01", model(), date(2027, 1, 31))
-        self.assertEqual(got, Decimal("200"))
+        self.assertEqual(got, Decimal("1100"))
 
     def test_reverse_new_chain_is_counted_once_at_effective_amount(self):
         m = subject()

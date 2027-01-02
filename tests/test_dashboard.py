@@ -558,7 +558,8 @@ class ForecastOutputTest(unittest.TestCase):
             ],
         )
         out = self._run(ctx, self._model())
-        self.assertIn("Досрочное погашение сейчас недоступно", out)
+        self.assertIn("Досрочное погашение откладывается", out)
+        self.assertIn("Не хватает 2 000.00 ₽", out)
         self.assertNotIn("План внесения по очереди", out)
         self.assertNotIn("Доступно для досрочного погашения долга сверх", out)
 
